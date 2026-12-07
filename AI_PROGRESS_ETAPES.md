@@ -1,0 +1,188 @@
+# AI Session Progress & Handoff Tracker (`AI_PROGRESS_ETAPES.md`)
+
+> **Purpose:** This file documents every *étape* (step) completed, in progress, and planned for the **Noorify (Quran & Halal Music Spotify-Style Flutter App)** project. Any future AI session or developer can read this file to understand the exact architecture, completed steps, modified files, tested commands, and where to continue next.
+>
+> **Rule:** Update this file immediately upon completing each étape.
+
+---
+
+## Project Snapshot
+- **Project Name:** `quran_app` (Display Name: **Noorify** — Quran & Halal Audio)
+- **Workspace:** `e:\my project\quran-app`
+- **Framework / SDK:** Flutter `3.47.5` (stable) / Dart `3.13.4`
+- **Target Platforms:** Cross-platform Flutter (Android, iOS, Windows Desktop, Web)
+- **Core Concept:**
+  - Spotify-inspired dark luxury Islamic audio streaming experience (deep obsidian surfaces, emerald green `#1DB954` / `#10B981` + warm gold `#D4AF37` accents).
+  - Main home screen lets users seamlessly browse & pick **Quran Playlists / Famous Reciters** (Yasser Al-Dosari, Mishary Alafasy, Abdul Rahman Al-Sudais, Maher Al-Muaiqly, Saad Al-Ghamdi, Abdul Basit, etc.) OR **Halal Music / Nasheeds** (vocal-only & duff percussion nasheeds, calming Islamic ambient, morning/evening dhikr vibes).
+  - Full audio player (mini-player bar + Spotify-style full-screen Now Playing view with play/pause, seek bar, next/prev, shuffle, repeat, playback speed, sleep timer, and Surah/artist metadata).
+  - **Smart AI Companion ("Noor AI"):** Built-in mood, topic, & situation-based Quran & Halal Nasheed recommender (e.g., anxious/stressed, sleep, morning energy, gratitude, study/focus, Ramadan, heartbreak) with instant playlist generation, smart natural-language search, and an extensible provider interface so a live LLM API key (e.g., Gemini) can be plugged in later.
+
+---
+
+## Étapes (Step-by-Step Progress)
+
+### [x] Étape 1 — Project Initialization & Progress Handoff File
+- **Status:** Completed
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Inspected local Flutter SDK (`3.47.5`) and Dart (`3.13.4`), plus connected targets (`Windows desktop`, `Chrome web`).
+  - Scaffolded Flutter project using `flutter create . --project-name quran_app --org com.noorify.app`.
+  - Created `AI_PROGRESS_ETAPES.md` as the persistent cross-session AI handoff log.
+- **Files Created/Updated:**
+  - Scaffolded standard Flutter project files (`pubspec.yaml`, `lib/main.dart`, `android/`, `ios/`, `windows/`, `web/`, `test/`).
+  - `AI_PROGRESS_ETAPES.md`
+
+---
+
+### [x] Étape 2 — Verify Audio APIs & Core Dependencies
+- **Status:** Completed
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Verified `https://www.mp3quran.net/api/v3/reciters?language=en` (244 reciters) and confirmed direct HTTP `200 OK` (`audio/mpeg`, range + CORS enabled) MP3 streaming for **Yasser Al-Dosari** (`https://cdn.mp3quran.net/audio/yasser-dosari/r1/001.mp3`), **Mishary Alafasy** (`https://cdn.mp3quran.net/audio/mishary-alafasy/r1/`), **Abdulrahman Al-Sudais**, **Maher Al-Muaiqly**, **Saad Al-Ghamdi**, **Mansour Al-Salmi**, **Nasser Al-Qatami**, **Mahmoud Khalil Al-Hussary**, **Abdulbasit Abdulsamad**, and **Saud Al-Shuraim**.
+  - Fetched complete 114-Surah metadata from `https://api.alquran.cloud/v1/surah` and saved UTF-8 JSON to `assets/data/surahs.json` (19,276 bytes), registered in `pubspec.yaml`.
+  - Verified live HTTP `200 OK` (`audio/mpeg`, CORS `*`) Archive.org MP3 streams for vocal-only & duff Halal Nasheeds (Maher Zain Vocal-Only tracks, Mishary Alafasy nasheeds, Mishary Al-Aradah *Ya Rajai* / *Farshy Al-Turab*, Ahmed Bukhatir *Sejadt*, Muhammad Al-Muqit, and *Asma Ul Husna*).
+  - Installed `provider ^6.1.5+1`, `audioplayers ^6.8.1`, `http ^1.6.0`, and `shared_preferences ^2.5.6`.
+- **Files Created/Updated:**
+  - `pubspec.yaml`
+  - `pubspec.lock`
+  - `assets/data/surahs.json`
+  - `AI_PROGRESS_ETAPES.md`
+
+---
+
+### [x] Étape 3 — Core Architecture: Theme, Models, Catalog & Audio Engine
+- **Status:** Completed
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Created Spotify-inspired dark luxury theme (`AppTheme`) with obsidian surfaces (`#0A0F0D`), emerald primary (`#1DB954`), and warm gold (`#D4AF37`).
+  - Built core domain models (`AudioKind`, `SurahInfo`, `Reciter`, `AudioTrack`, `AudioPlaylist`, `UserCustomPlaylist`, `AiRecommendationResult`).
+  - Created `QuranCatalog` loading all 114 Surahs from `assets/data/surahs.json`, pre-configured with 10 top reciters (**Yasser Al-Dosari**, **Mishary Alafasy**, **Abdul Rahman Al-Sudais**, **Maher Al-Muaiqly**, **Saad Al-Ghamdi**, **Mansour Al-Salmi**, **Nasser Al-Qatami**, **Al-Husary**, **Abdul Basit**, **Saud Al-Shuraim**), curated Quran playlists, plus on-demand `fetchAdditionalReciters()` against MP3Quran v3 API.
+  - Created `HalalMusicCatalog` with 16 verified HTTP `200 OK` vocal-only & duff Halal Nasheeds and 4 curated Halal Music playlists.
+  - Built `StorageService` (SharedPreferences persistence for likes, recently played, custom playlists), `AudioPlayerService` (testable `AudioBackend` abstraction + queue, shuffle, repeat, playback speed, sleep timer), `NoorAiService` (smart mood/reciter/topic AI recommender), and `CatalogProvider`.
+- **Files Created/Updated:**
+  - `lib/core/theme/app_theme.dart`
+  - `lib/models/audio_models.dart`
+  - `lib/data/quran_catalog.dart`
+  - `lib/data/halal_music_catalog.dart`
+  - `lib/services/storage_service.dart`
+  - `lib/services/audio_player_service.dart`
+  - `lib/services/noor_ai_service.dart`
+  - `lib/services/catalog_provider.dart`
+  - `AI_PROGRESS_ETAPES.md`
+
+---
+
+### [x] Étape 4 — Main Page (Spotify-Style Home), Category Picker & Playlist Views
+- **Status:** Completed
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Created `ArtworkTile` (geometric Islamic gradient covers with optional Arabic calligraphy and active playing equalizer overlay).
+  - Created `TrackTile` & `showAddToPlaylistDialog` (Spotify-style track rows with `QURAN`/`VOCAL` tags, live emerald highlight, like toggle, add-to-queue, and save-to-custom-playlist sheet).
+  - Created `HomeScreen` featuring the **Holy Quran vs. Halal Music** dual path selector cards, quick filter pills (`All`, `Holy Quran`, `Halal Music & Nasheeds`, `AI Mood Mix`), Jump Back In 2-column grid, Famous Quran Reciters horizontal carousel (led by Yasser Al-Dosari, with on-demand MP3Quran API loader), Curated Quran Playlists, Halal Music & Nasheed Playlists, Noor AI CTA banner, and Recently Played strip.
+  - Created `PlaylistDetailScreen` with collapsing gradient header, Play All / Shuffle buttons, and live track filter search for 114-Surah reciters.
+- **Files Created/Updated:**
+  - `lib/widgets/artwork_tile.dart`
+  - `lib/widgets/track_tile.dart`
+  - `lib/screens/home_screen.dart`
+  - `lib/screens/playlist_detail_screen.dart`
+  - `AI_PROGRESS_ETAPES.md`
+
+---
+
+### [x] Étape 5 — Full-Screen Now Playing Player & Audio Controls
+- **Status:** Completed
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Created `MiniPlayer` docked above the bottom navigation bar with dynamic accent gradient, live buffering/error indicators, hairline progress bar, Like toggle, and Play/Pause button.
+  - Created `FullPlayerScreen` modal with animated equalizer visualizer, interactive scrubber seek bar, shuffle, repeat (`off`/`all`/`one`), playback speed sheet (`0.75x`–`1.5x`), sleep timer sheet (`10m`–`60m` or end of track), queue sheet, and add-to-playlist action.
+- **Files Created/Updated:**
+  - `lib/widgets/mini_player.dart`
+  - `lib/screens/full_player_screen.dart`
+  - `AI_PROGRESS_ETAPES.md`
+
+---
+
+### [x] Étape 6 — Noor AI (Smart Mood & Topic Recommender), Search & Library
+- **Status:** Completed
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Built `NoorAiScreen` with natural-language prompt bar, spiritual mood chips, curated AI Mix card with spiritual reflection note, 1-tap Play AI Mix, and refinement chips.
+  - Built `SearchScreen` with instant search across 114 Surahs, reciters, and Halal Nasheeds, preferred reciter selector pill, and colorful Browse Playlists grid.
+  - Built `LibraryScreen` with Liked Surahs & Nasheeds, Recently Played history, and custom playlist creation/deletion persisted via `SharedPreferences`.
+  - Updated `main.dart` with `NoorifyApp` (`MultiProvider`) and `MainShell` (4 tabs + docked `MiniPlayer`).
+- **Files Created/Updated:**
+  - `lib/screens/noor_ai_screen.dart`
+  - `lib/screens/search_screen.dart`
+  - `lib/screens/library_screen.dart`
+  - `lib/main.dart`
+  - `AI_PROGRESS_ETAPES.md`
+
+---
+
+### [x] Étape 7 — Quality Verification, Tests & Build Check
+- **Status:** Completed
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Renamed `RepeatMode` to `PlayerRepeatMode` to avoid Flutter 3.47 `material.dart` name collision and cleaned all lint hints.
+  - Ran `flutter analyze`: **No issues found! (0 errors, 0 warnings, 0 infos)**.
+  - Created unit & widget test suites with `FakeAudioBackend` abstraction so tests run fast without platform audio channels:
+    - `test/audio_player_service_test.dart` (2 tests: playback, queue navigation, pause/resume, repeat cycle, speed, error + retry recovery).
+    - `test/noor_ai_service_test.dart` (3 tests: Yasser Al-Dosari matching, Halal-only filter, Quran-only filter).
+    - `test/widget_test.dart` (full app smoke test: Home Quran/Halal Music chooser, Yasser Al-Dosari playlist navigation, playback into `MiniPlayer`, `FullPlayerScreen`, Halal Music filter, Search, Noor AI, and Library tabs).
+  - Ran `flutter test`: **All 6 tests passed!**
+  - Ran `flutter build web`: **Built `build\web` cleanly (Wasm dry run succeeded).**
+- **Files Created/Updated:**
+  - `lib/services/audio_player_service.dart`
+  - `lib/screens/full_player_screen.dart`
+  - `lib/data/quran_catalog.dart`
+  - `lib/services/storage_service.dart`
+  - `test/audio_player_service_test.dart`
+  - `test/noor_ai_service_test.dart`
+  - `test/widget_test.dart`
+  - `AI_PROGRESS_ETAPES.md`
+
+---
+
+### [x] Étape 8 — Android Cross-Drive Build Fix & Permissions
+- **Status:** Completed
+- **Date:** 2026-12-08
+- **Context:** Running `flutter run` on Android device (`23090RA98G`) hit a Windows cross-drive Kotlin incremental cache exception (`this and base files have different roots: C:\...\Pub\Cache\... and E:\my project\quran-app\android`) while compiling `audioplayers_android` and `shared_preferences_android`.
+- **Actions Done:**
+  - Added `kotlin.incremental=false` in `android/gradle.properties` to avoid cross-drive relative-path cache issues on Windows.
+  - Added `INTERNET` and `WAKE_LOCK` permissions and updated app label to `Noorify` in `android/app/src/main/AndroidManifest.xml`.
+  - Verified `flutter build apk --debug` succeeded cleanly (`build\app\outputs\flutter-apk\app-debug.apk`, 156,582,450 bytes).
+- **Files Created/Updated:**
+  - `android/gradle.properties`
+  - `android/app/src/main/AndroidManifest.xml`
+  - `AI_PROGRESS_ETAPES.md`
+
+---
+
+## How Another AI Session Should Resume From Here
+1. **Read This File First:** Check completed Étapes `1`–`8` above and pick up starting at **Étape 9+** below.
+2. **Verify Baseline Before Editing:**
+   ```powershell
+   flutter analyze
+   flutter test
+   ```
+3. **Run the App Locally:**
+   - Chrome / Web: `flutter run -d chrome`
+   - Windows Desktop: `flutter run -d windows`
+   - Android / iOS Emulator or Device: `flutter run`
+4. **Architecture Map:**
+   - Entry & Navigation Shell: `lib/main.dart` (`NoorifyApp`, `MainShell`)
+   - Theme: `lib/core/theme/app_theme.dart`
+   - Models: `lib/models/audio_models.dart`
+   - Data & Streams: `lib/data/quran_catalog.dart`, `lib/data/halal_music_catalog.dart`, `assets/data/surahs.json`
+   - State & Services: `lib/services/catalog_provider.dart`, `lib/services/audio_player_service.dart`, `lib/services/storage_service.dart`, `lib/services/noor_ai_service.dart`
+   - Screens: `lib/screens/home_screen.dart`, `lib/screens/playlist_detail_screen.dart`, `lib/screens/full_player_screen.dart`, `lib/screens/noor_ai_screen.dart`, `lib/screens/search_screen.dart`, `lib/screens/library_screen.dart`
+   - Widgets: `lib/widgets/artwork_tile.dart`, `lib/widgets/track_tile.dart`, `lib/widgets/mini_player.dart`
+
+---
+
+## Future Roadmap (Next Étapes for Future AI Sessions)
+- **[ ] Étape 9 — Offline Downloads & Audio Caching:** Integrate `dio` + `path_provider` for downloading Surahs/Nasheeds locally so users can listen offline.
+- **[ ] Étape 10 — Background Media Controls & Lock Screen:** Integrate `audio_service` / `just_audio_background` for Android/iOS notification shade and lock-screen controls.
+- **[ ] Étape 11 — Synced Ayah Text, Translation & Tafsir:** Integrate `api.quran.com` / `api.alquran.cloud` verse-by-verse Arabic text + English/French translation inside `FullPlayerScreen`.
+- **[ ] Étape 12 — Live Gemini AI Integration:** Extend `NoorAiService` with an optional live Gemini API endpoint / user key for conversational Islamic audio curation and Tafsir Q&A.
+- **[ ] Étape 13 — Cloud Sync & Auth:** Add optional user accounts and cloud sync for liked tracks and custom playlists.

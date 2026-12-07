@@ -1,0 +1,145 @@
+import 'dart:convert';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/audio_models.dart';
+
+/// Persists liked tracks, recently played items, and custom user playlists.
+class StorageService extends ChangeNotifier {
+  StorageService({this.skipPrefsInit = false});
+
+  static const _likedKey = 'noorify_liked_tracks_v1';
+  static const _recentKey = 'noorify_recent_tracks_v1';
+  static const _playlistsKey = 'noorify_custom_playlists_v1';
+
+  final bool skipPrefsInit;
+  SharedPreferences? _prefs;
+
+  final List<String> _likedIds = [];
+  final List<AudioTrack> _recentTracks = [];
+  final List<UserCustomPlaylist> _customPlaylists = [];
+  bool _initialized = false;
+
+  bool get initialized => _initialized;
+  List<String> get likedIds => List.unmodifiable(_likedIds);
+  List<AudioTrack> get recentTracks => List.unmodifiable(_recentTracks);
+  List<UserCustomPlaylist> get customPlaylists =>
+      List.unmodifiable(_customPlaylists);
+
+  Future<void> init() async {
+    if (_initialized) return;
+    if (!skipPrefsInit) {
+      try {
+        _prefs = await SharedPreferences.getInstance();
+        _loadFromPrefs();
+      } catch (_) {
+        // Safe fallback to in-memory persistence if platform storage unavailable.
+      }
+    }
+    _initialized = true;
+    notifyListeners();
+  }
+
+  void _loadFromPrefs() {
+    final prefs = _prefs;
+    if (prefs == null) return;
+
+    final liked = prefs.getStringList(_likedKey);
+    if (liked != null) {
+      _likedIds
+        ..clear()
+        ..addAll(liked);
+    }
+
+    final recentRaw = prefs.getString(_recentKey);
+    if (recentRaw != null && recentRaw.isNotEmpty) {
+      try {
+        final list = jsonDecode(recentRaw) as List<dynamic>;
+        _recentTracks
+          ..clear()
+          ..addAll(
+            list.map((e) => AudioTrack.fromJson(e as Map<String, dynamic>)),
+          );
+      } catch (_) {}
+    }
+
+    final playlistsRaw = prefs.getString(_playlistsKey);
+    if (playlistsRaw != null && playlistsRaw.isNotEmpty) {
+      try {
+        final list = jsonDecode(playlistsRaw) as List<dynamic>;
+        _customPlaylists
+          ..clear()
+          ..addAll(
+            list.map(
+              (e) => UserCustomPlaylist.fromJson(e as Map<String, dynamic>),
+            ),
+          );
+      } catch (_) {}
+    }
+  }
+
+  bool isLiked(String trackId) => _likedIds.contains(trackId);
+
+  Future<void> toggleLike(AudioTrack track) async {
+    if (_likedIds.contains(track.id)) {
+      _likedIds.remove(track.id);
+    } else {
+      _likedIds.insert(0, track.id);
+    }
+    notifyListeners();
+    await _prefs?.setStringList(_likedKey, _likedIds);
+  }
+
+  Future<void> recordRecent(AudioTrack track) async {
+    _recentTracks.removeWhere((t) => t.id == track.id);
+    _recentTracks.insert(0, track);
+    if (_recentTracks.length > 25) {
+      _recentTracks.removeRange(25, _recentTracks.length);
+    }
+    notifyListeners();
+    await _prefs?.setString(
+      _recentKey,
+      jsonEncode(_recentTracks.map((t) => t.toJson()).toList()),
+    );
+  }
+
+  Future<UserCustomPlaylist> createPlaylist(String name) async {
+    final trimmed = name.trim();
+    final playlist = UserCustomPlaylist(
+      id: 'user-pl-${DateTime.now().millisecondsSinceEpoch}',
+      name: trimmed.isEmpty ? 'My Islamic Mix' : trimmed,
+      trackIds: const [],
+    );
+    _customPlaylists.insert(0, playlist);
+    notifyListeners();
+    await _savePlaylists();
+    return playlist;
+  }
+
+  Future<void> addTrackToPlaylist(String playlistId, String trackId) async {
+    final index = _customPlaylists.indexWhere((p) => p.id == playlistId);
+    if (index == -1) return;
+    final current = _customPlaylists[index];
+    if (current.trackIds.contains(trackId)) return;
+    _customPlaylists[index] = UserCustomPlaylist(
+      id: current.id,
+      name: current.name,
+      trackIds: [...current.trackIds, trackId],
+    );
+    notifyListeners();
+    await _savePlaylists();
+  }
+
+  Future<void> deletePlaylist(String playlistId) async {
+    _customPlaylists.removeWhere((p) => p.id == playlistId);
+    notifyListeners();
+    await _savePlaylists();
+  }
+
+  Future<void> _savePlaylists() async {
+    await _prefs?.setString(
+      _playlistsKey,
+      jsonEncode(_customPlaylists.map((p) => p.toJson()).toList()),
+    );
+  }
+}

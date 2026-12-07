@@ -1,0 +1,152 @@
+import 'dart:async';
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:quran_app/models/audio_models.dart';
+import 'package:quran_app/services/audio_player_service.dart';
+import 'package:quran_app/services/storage_service.dart';
+
+class FakeAudioBackend implements AudioBackend {
+  final positionController = StreamController<Duration>.broadcast();
+  final durationController = StreamController<Duration>.broadcast();
+  final stateController = StreamController<PlayerState>.broadcast();
+  final completeController = StreamController<void>.broadcast();
+
+  final List<String> playedUrls = [];
+  bool throwOnPlay = false;
+  bool paused = false;
+  bool stopped = false;
+  double lastRate = 1.0;
+
+  @override
+  Stream<Duration> get onPositionChanged => positionController.stream;
+
+  @override
+  Stream<Duration> get onDurationChanged => durationController.stream;
+
+  @override
+  Stream<PlayerState> get onPlayerStateChanged => stateController.stream;
+
+  @override
+  Stream<void> get onPlayerComplete => completeController.stream;
+
+  @override
+  Future<void> playUrl(String url) async {
+    if (throwOnPlay) throw Exception('network offline');
+    paused = false;
+    stopped = false;
+    playedUrls.add(url);
+    stateController.add(PlayerState.playing);
+  }
+
+  @override
+  Future<void> pause() async {
+    paused = true;
+    stateController.add(PlayerState.paused);
+  }
+
+  @override
+  Future<void> resume() async {
+    paused = false;
+    stateController.add(PlayerState.playing);
+  }
+
+  @override
+  Future<void> stop() async {
+    stopped = true;
+    stateController.add(PlayerState.stopped);
+  }
+
+  @override
+  Future<void> seek(Duration position) async {
+    positionController.add(position);
+  }
+
+  @override
+  Future<void> setPlaybackRate(double rate) async {
+    lastRate = rate;
+  }
+
+  @override
+  Future<void> dispose() async {
+    await positionController.close();
+    await durationController.close();
+    await stateController.close();
+    await completeController.close();
+  }
+}
+
+void main() {
+  const track1 = AudioTrack(
+    id: 'quran:yasser-dosari:1',
+    title: '1. Surah Al-Faatiha',
+    subtitle: 'The Opening • 7 Ayahs',
+    artist: 'Yasser Al-Dosari',
+    kind: AudioKind.quran,
+    streamUrl: 'https://cdn.mp3quran.net/audio/yasser-dosari/r1/001.mp3',
+    accentHex: 0xFF10B981,
+  );
+  const track2 = AudioTrack(
+    id: 'halal:assalamu-alayka-ar',
+    title: 'Assalamu Alayka (Arabic Vocal)',
+    subtitle: 'Vocal-Only Nasheed',
+    artist: 'Maher Zain',
+    kind: AudioKind.halalMusic,
+    streamUrl: 'https://example.com/assalamu.mp3',
+    accentHex: 0xFFD4AF37,
+    durationSeconds: 199,
+  );
+
+  group('AudioPlayerService', () {
+    test('plays track, advances queue, toggles pause and repeat', () async {
+      final backend = FakeAudioBackend();
+      final storage = StorageService(skipPrefsInit: true);
+      await storage.init();
+
+      final service = AudioPlayerService(backend: backend, storage: storage);
+      await service.playTrack(track1, contextQueue: const [track1, track2]);
+
+      expect(service.currentTrack?.id, track1.id);
+      expect(service.isPlaying, isTrue);
+      expect(backend.playedUrls.last, track1.streamUrl);
+      expect(storage.recentTracks.first.id, track1.id);
+
+      await service.togglePlayPause();
+      expect(service.isPlaying, isFalse);
+
+      await service.togglePlayPause();
+      expect(service.isPlaying, isTrue);
+
+      await service.playNext();
+      expect(service.currentTrack?.id, track2.id);
+      expect(service.duration.inSeconds, 199);
+
+      service.cycleRepeatMode();
+      expect(service.repeatMode, PlayerRepeatMode.all);
+      await service.playNext();
+      expect(service.currentTrack?.id, track1.id);
+
+      await service.setSpeed(1.25);
+      expect(backend.lastRate, 1.25);
+
+      service.dispose();
+    });
+
+    test('sets friendly error message when stream fails and recovers on retry',
+        () async {
+      final backend = FakeAudioBackend()..throwOnPlay = true;
+      final service = AudioPlayerService(backend: backend);
+
+      await service.playTrack(track1);
+      expect(service.isPlaying, isFalse);
+      expect(service.errorMessage, isNotNull);
+
+      backend.throwOnPlay = false;
+      await service.retryCurrent();
+      expect(service.isPlaying, isTrue);
+      expect(service.errorMessage, isNull);
+
+      service.dispose();
+    });
+  });
+}

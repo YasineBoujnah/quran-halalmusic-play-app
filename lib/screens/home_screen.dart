@@ -1,0 +1,973 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../core/theme/app_theme.dart';
+import '../models/audio_models.dart';
+import '../services/audio_player_service.dart';
+import '../services/catalog_provider.dart';
+import '../services/storage_service.dart';
+import '../widgets/artwork_tile.dart';
+import 'playlist_detail_screen.dart';
+
+enum HomeFilter { all, quran, halalMusic }
+
+/// Main Spotify-style Home Screen to pick Quran or Halal Music playlists and reciters.
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({
+    super.key,
+    required this.onOpenAiTab,
+    required this.onOpenSearchTab,
+  });
+
+  final VoidCallback onOpenAiTab;
+  final VoidCallback onOpenSearchTab;
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  HomeFilter _filter = HomeFilter.all;
+
+  String _greeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Sabah al-Khair';
+    if (hour < 17) return 'Assalamu Alaikum';
+    return 'Peaceful Evening';
+  }
+
+  void _openPlaylist(
+    BuildContext context,
+    AudioPlaylist playlist, {
+    String? arabicHeader,
+  }) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => PlaylistDetailScreen(
+          playlist: playlist,
+          arabicHeader: arabicHeader,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final catalog = context.watch<CatalogProvider>();
+    final player = context.read<AudioPlayerService>();
+    final storage = context.watch<StorageService>();
+
+    final showQuran =
+        _filter == HomeFilter.all || _filter == HomeFilter.quran;
+    final showHalal =
+        _filter == HomeFilter.all || _filter == HomeFilter.halalMusic;
+
+    final quickPicks = <AudioPlaylist>[
+      if (catalog.quranPlaylists.isNotEmpty) catalog.quranPlaylists[0],
+      if (catalog.halalPlaylists.isNotEmpty) catalog.halalPlaylists[0],
+      if (catalog.quranPlaylists.length > 1) catalog.quranPlaylists[1],
+      if (catalog.halalPlaylists.length > 1) catalog.halalPlaylists[1],
+      if (catalog.quranPlaylists.length > 2) catalog.quranPlaylists[2],
+      if (catalog.halalPlaylists.length > 2) catalog.halalPlaylists[2],
+    ];
+
+    return Container(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color(0xFF103024),
+            AppTheme.background,
+            AppTheme.background,
+          ],
+          stops: [0.0, 0.28, 1.0],
+        ),
+      ),
+      child: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [AppTheme.emerald, Color(0xFF065F46)],
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: const Icon(
+                            Icons.mosque_rounded,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _greeting(),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineMedium
+                                    ?.copyWith(fontSize: 22),
+                              ),
+                              const Text(
+                                'Noorify • Quran & Halal Audio',
+                                style: TextStyle(
+                                  color: AppTheme.textSecondary,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Search Surahs & Nasheeds',
+                          onPressed: widget.onOpenSearchTab,
+                          icon: const Icon(Icons.search_rounded),
+                        ),
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor:
+                                AppTheme.gold.withValues(alpha: 0.18),
+                            foregroundColor: AppTheme.goldSoft,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                              side: BorderSide(
+                                color: AppTheme.gold.withValues(alpha: 0.4),
+                              ),
+                            ),
+                          ),
+                          onPressed: widget.onOpenAiTab,
+                          icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+                          label: const Text(
+                            'Noor AI',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    // Spotify-style filter pills
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _FilterPill(
+                            label: 'All',
+                            selected: _filter == HomeFilter.all,
+                            onTap: () =>
+                                setState(() => _filter = HomeFilter.all),
+                          ),
+                          const SizedBox(width: 8),
+                          _FilterPill(
+                            label: 'Holy Quran',
+                            selected: _filter == HomeFilter.quran,
+                            onTap: () =>
+                                setState(() => _filter = HomeFilter.quran),
+                          ),
+                          const SizedBox(width: 8),
+                          _FilterPill(
+                            label: 'Halal Music & Nasheeds',
+                            selected: _filter == HomeFilter.halalMusic,
+                            onTap: () =>
+                                setState(() => _filter = HomeFilter.halalMusic),
+                          ),
+                          const SizedBox(width: 8),
+                          _FilterPill(
+                            label: 'AI Mood Mix',
+                            selected: false,
+                            isGold: true,
+                            onTap: widget.onOpenAiTab,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    // Primary Quran vs Halal Music Playlist Chooser Cards
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _PathChooserCard(
+                            title: 'Quran Playlists',
+                            subtitle: 'Yasser Al-Dosari, Alafasy & 114 Surahs',
+                            arabicLabel: 'القرآن الكريم',
+                            icon: Icons.menu_book_rounded,
+                            gradientColors: const [
+                              Color(0xFF10B981),
+                              Color(0xFF064E3B),
+                            ],
+                            selected: _filter == HomeFilter.quran,
+                            onTap: () {
+                              setState(() {
+                                _filter = _filter == HomeFilter.quran
+                                    ? HomeFilter.all
+                                    : HomeFilter.quran;
+                              });
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _PathChooserCard(
+                            title: 'Halal Music',
+                            subtitle: 'Vocal-Only & Duff Nasheeds',
+                            arabicLabel: 'أناشيد حلال',
+                            icon: Icons.music_note_rounded,
+                            gradientColors: const [
+                              Color(0xFFD4AF37),
+                              Color(0xFF6B4F0E),
+                            ],
+                            selected: _filter == HomeFilter.halalMusic,
+                            onTap: () {
+                              setState(() {
+                                _filter = _filter == HomeFilter.halalMusic
+                                    ? HomeFilter.all
+                                    : HomeFilter.halalMusic;
+                              });
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 20),
+                    if (_filter == HomeFilter.all && quickPicks.isNotEmpty) ...[
+                      Text(
+                        'Jump Back In',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 12),
+                      GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: quickPicks.length,
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 2,
+                          mainAxisSpacing: 10,
+                          crossAxisSpacing: 10,
+                          childAspectRatio: 2.95,
+                        ),
+                        itemBuilder: (context, index) {
+                          final pl = quickPicks[index];
+                          return _QuickPickTile(
+                            playlist: pl,
+                            onTap: () => _openPlaylist(context, pl),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 24),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (showQuran) ...[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Famous Quran Reciters',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          const Text(
+                            'Tap a Sheikh to browse & play all 114 Surahs',
+                            style: TextStyle(
+                              color: AppTheme.textSecondary,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (!catalog.fetchedMoreReciters)
+                      TextButton.icon(
+                        onPressed: catalog.loadingMoreReciters
+                            ? null
+                            : catalog.loadMoreOnlineReciters,
+                        icon: catalog.loadingMoreReciters
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.cloud_download_outlined, size: 17),
+                        label: Text(
+                          catalog.loadingMoreReciters
+                              ? 'Loading...'
+                              : 'More Reciters',
+                          style: const TextStyle(color: AppTheme.emerald),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 205,
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: catalog.reciters.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 14),
+                  itemBuilder: (context, index) {
+                    final reciter = catalog.reciters[index];
+                    return _ReciterCard(
+                      reciter: reciter,
+                      onTap: () => _openPlaylist(
+                        context,
+                        catalog.playlistForReciter(reciter),
+                        arabicHeader: reciter.arabicName.isNotEmpty
+                            ? reciter.arabicName
+                            : reciter.name,
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
+                child: Text(
+                  'Curated Quran Playlists',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 222,
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: catalog.quranPlaylists.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 14),
+                  itemBuilder: (context, index) {
+                    final pl = catalog.quranPlaylists[index];
+                    return _PlaylistCard(
+                      playlist: pl,
+                      onTap: () => _openPlaylist(context, pl),
+                      onPlay: () => player.playPlaylist(pl),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+          if (showHalal) ...[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Halal Music & Nasheed Playlists',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const Text(
+                      '100% Vocal-Only & Duff percussion • Uplifting Islamic songs',
+                      style: TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 222,
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: catalog.halalPlaylists.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 14),
+                  itemBuilder: (context, index) {
+                    final pl = catalog.halalPlaylists[index];
+                    return _PlaylistCard(
+                      playlist: pl,
+                      onTap: () => _openPlaylist(context, pl),
+                      onPlay: () => player.playPlaylist(pl),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ],
+          // Smart AI CTA Banner + Recent Activity
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 22, 16, 120),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _NoorAiBanner(onTap: widget.onOpenAiTab),
+                  if (storage.recentTracks.isNotEmpty) ...[
+                    const SizedBox(height: 22),
+                    Text(
+                      'Recently Played',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 140,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: storage.recentTracks.take(8).length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 12),
+                        itemBuilder: (context, idx) {
+                          final track = storage.recentTracks[idx];
+                          return GestureDetector(
+                            onTap: () => player.playTrack(
+                              track,
+                              contextQueue: storage.recentTracks,
+                            ),
+                            child: SizedBox(
+                              width: 110,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ArtworkTile(
+                                    kind: track.kind,
+                                    accentColor: track.accentColor,
+                                    size: 92,
+                                    borderRadius: 12,
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    track.title,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppTheme.textPrimary,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  Text(
+                                    track.artist,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppTheme.textSecondary,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FilterPill extends StatelessWidget {
+  const _FilterPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.isGold = false,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final bool isGold;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = selected
+        ? AppTheme.emerald
+        : isGold
+            ? AppTheme.gold.withValues(alpha: 0.16)
+            : AppTheme.surfaceElevated;
+    final fg = selected
+        ? Colors.black
+        : isGold
+            ? AppTheme.goldSoft
+            : AppTheme.textPrimary;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: selected
+                ? AppTheme.emerald
+                : isGold
+                    ? AppTheme.gold.withValues(alpha: 0.4)
+                    : AppTheme.divider,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: fg,
+            fontWeight: FontWeight.w600,
+            fontSize: 13,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PathChooserCard extends StatelessWidget {
+  const _PathChooserCard({
+    required this.title,
+    required this.subtitle,
+    required this.arabicLabel,
+    required this.icon,
+    required this.gradientColors,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final String arabicLabel;
+  final IconData icon;
+  final List<Color> gradientColors;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: gradientColors,
+          ),
+          border: Border.all(
+            color: selected
+                ? Colors.white
+                : Colors.white.withValues(alpha: 0.15),
+            width: selected ? 2 : 1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: gradientColors.first.withValues(alpha: 0.25),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Icon(icon, color: Colors.white, size: 24),
+                Text(
+                  arabicLabel,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(
+              title,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 15.5,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.85),
+                fontSize: 11.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickPickTile extends StatelessWidget {
+  const _QuickPickTile({
+    required this.playlist,
+    required this.onTap,
+  });
+
+  final AudioPlaylist playlist;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: AppTheme.surfaceElevated,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Row(
+          children: [
+            ArtworkTile(
+              kind: playlist.kind,
+              accentColor: playlist.accentColor,
+              secondaryColor: playlist.secondaryColor,
+              size: 56,
+              borderRadius: 10,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Text(
+                  playlist.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppTheme.textPrimary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReciterCard extends StatelessWidget {
+  const _ReciterCard({
+    required this.reciter,
+    required this.onTap,
+  });
+
+  final Reciter reciter;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: SizedBox(
+        width: 142,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
+              children: [
+                Container(
+                  width: 142,
+                  height: 142,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        reciter.accentColor,
+                        Color.lerp(reciter.accentColor, Colors.black, 0.7) ??
+                            AppTheme.surface,
+                      ],
+                    ),
+                    border: Border.all(
+                      color: reciter.featured
+                          ? AppTheme.gold.withValues(alpha: 0.7)
+                          : Colors.white.withValues(alpha: 0.14),
+                      width: 2,
+                    ),
+                  ),
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(
+                            Icons.record_voice_over_rounded,
+                            color: Colors.white70,
+                            size: 26,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            reciter.arabicName.isNotEmpty
+                                ? reciter.arabicName
+                                : reciter.name,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                if (reciter.featured)
+                  Positioned(
+                    right: 6,
+                    bottom: 6,
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: const BoxDecoration(
+                        color: AppTheme.emerald,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.play_arrow_rounded,
+                        color: Colors.black,
+                        size: 18,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              reciter.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AppTheme.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 13.5,
+              ),
+            ),
+            Text(
+              '${reciter.surahTotal} Surahs • ${reciter.country}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AppTheme.textSecondary,
+                fontSize: 11.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PlaylistCard extends StatelessWidget {
+  const _PlaylistCard({
+    required this.playlist,
+    required this.onTap,
+    required this.onPlay,
+  });
+
+  final AudioPlaylist playlist;
+  final VoidCallback onTap;
+  final VoidCallback onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: SizedBox(
+        width: 158,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
+              children: [
+                ArtworkTile(
+                  kind: playlist.kind,
+                  accentColor: playlist.accentColor,
+                  secondaryColor: playlist.secondaryColor,
+                  size: 158,
+                  borderRadius: 14,
+                  arabicText: playlist.kind == AudioKind.quran
+                      ? 'القرآن الكريم'
+                      : 'أناشيد حلال',
+                  badgeText: playlist.badge,
+                ),
+                Positioned(
+                  right: 8,
+                  bottom: 8,
+                  child: Material(
+                    color: AppTheme.emerald,
+                    shape: const CircleBorder(),
+                    elevation: 4,
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: onPlay,
+                      child: const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Icon(
+                          Icons.play_arrow_rounded,
+                          color: Colors.black,
+                          size: 22,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              playlist.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AppTheme.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 14,
+              ),
+            ),
+            Text(
+              playlist.subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: AppTheme.textSecondary,
+                fontSize: 11.5,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NoorAiBanner extends StatelessWidget {
+  const _NoorAiBanner({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF153B2E),
+              Color(0xFF0E2019),
+            ],
+          ),
+          border: Border.all(
+            color: AppTheme.gold.withValues(alpha: 0.45),
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 50,
+              height: 50,
+              decoration: BoxDecoration(
+                color: AppTheme.gold.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Icon(
+                Icons.auto_awesome_rounded,
+                color: AppTheme.goldSoft,
+                size: 28,
+              ),
+            ),
+            const SizedBox(width: 14),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Not sure what to listen to?',
+                    style: TextStyle(
+                      color: AppTheme.textPrimary,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15.5,
+                    ),
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    'Ask Noor AI for a Quran & Halal Nasheed mix matched to your mood, prayer time, or sleep.',
+                    style: TextStyle(
+                      color: AppTheme.textSecondary,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.arrow_forward_ios_rounded,
+              color: AppTheme.goldSoft,
+              size: 16,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
