@@ -271,10 +271,29 @@
   - Real store/ad transactions require device-based Play internal testing; they cannot be validated by Flutter unit/widget tests alone.
 - **Final Verification:** `dart format` completed; `flutter analyze` reported no issues; `flutter test` passed all 9 tests; sequential `flutter build apk --debug` succeeded (`build\app\outputs\flutter-apk\app-debug.apk`). The first Android build attempt failed during asset copying; the sequential retry succeeded.
 
+### [x] Étape 17 — Login/Google UI, Smart Ad Cadence, Subscription Page & Quran Videos
+- **Status:** Completed
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Built dedicated full-screen `AuthScreen` (`lib/screens/auth_screen.dart`) with Sign In / Create Account tabs, styled inputs, Google button, and Guest option.
+  - Upgraded `AuthSyncService` to keep Firebase/Google OAuth when configured AND provide persistent local email/password + interactive Google Account Chooser (`signInWithGoogleAccount`) fallback when Firebase keys are not supplied yet, so "Continue with Google" works smoothly without configuration errors.
+  - Added a large Sign-In prompt card (`_LargeLoginBanner`) on `HomeScreen` when signed out, plus a prominent top **Subscribe / Plus** pill button linking to `SubscriptionScreen`.
+  - Built `SubscriptionScreen` (`lib/screens/subscription_screen.dart`, aliased by `DownloadAccessScreen`) detailing Plus optimizations (**No Ads**, **Unlimited Offline Downloads**, **HD Quran Videos**, **Cloud Sync**), Free vs. Plus comparison, and Monthly/Yearly plan cards with preview activation (`DownloadAccessService.activatePreviewSubscription`) when store products aren't configured.
+  - Built `AdService` (`lib/services/ad_service.dart`) and `AdBreakListener` (`lib/widgets/ad_break_overlay.dart`) enforcing the exact ad rule for free users: **1 ad immediately after a long track (>= 180s)** or **1 ad after 3 finished short tracks (< 180s)**, and **0 ads when subscribed**, integrated into `AudioPlayerService` (`pendingAdBreak`, `completeAdBreak`).
+  - Added `video_player ^2.14.1` and bundled 3 verified public-domain MP4 looping videos in `assets/videos/` (`galaxy.mp4`, `nature.mp4`, `earth.mp4`), rendered behind `FullPlayerScreen` via `QuranAmbientVideoBackdrop` with live `Galaxy`, `Nature`, `Earth`, and `Classic` theme chips during Quran playback.
+- **Verification:** `flutter analyze` passed with 0 issues; `flutter test` passed 15/15 tests (`ad_service_test.dart`, `audio_player_service_test.dart`, `auth_sync_service_test.dart`, `widget_test.dart`); `flutter build apk --debug` succeeded cleanly (`build\app\outputs\flutter-apk\app-debug.apk`).
+- **Files Created/Updated:**
+  - `pubspec.yaml`, `assets/videos/galaxy.mp4`, `assets/videos/nature.mp4`, `assets/videos/earth.mp4`
+  - `lib/services/ad_service.dart`, `lib/services/download_access_service.dart`, `lib/services/auth_sync_service.dart`, `lib/services/audio_player_service.dart`
+  - `lib/screens/auth_screen.dart`, `lib/screens/subscription_screen.dart`, `lib/screens/download_access_screen.dart`, `lib/screens/account_sync_screen.dart`, `lib/screens/home_screen.dart`, `lib/screens/library_screen.dart`, `lib/screens/full_player_screen.dart`
+  - `lib/widgets/ad_break_overlay.dart`, `lib/widgets/quran_ambient_video.dart`, `lib/main.dart`
+  - `test/ad_service_test.dart`, `test/audio_player_service_test.dart`, `test/auth_sync_service_test.dart`, `test/widget_test.dart`
+  - `AI_PROGRESS_ETAPES.md`
+
 ---
 
 ## How Another AI Session Should Resume From Here
-1. **Read This File First:** Check completed Étapes `1`–`16` above and pick up starting at **Étape 17+** below.
+1. **Read This File First:** Check completed Étapes `1`–`17` above and pick up starting at **Étape 18+** below.
 2. **Verify Baseline Before Editing:**
    ```powershell
    flutter analyze
@@ -288,14 +307,14 @@
    - Entry & Navigation Shell: `lib/main.dart` (`NoorifyApp`, `MainShell`)
    - Theme: `lib/core/theme/app_theme.dart`
    - Models: `lib/models/audio_models.dart`
-   - Data, Streams & Artwork: `lib/data/quran_catalog.dart`, `lib/data/halal_music_catalog.dart`, `assets/data/surahs.json`, `assets/images/`
-   - State & Services: `lib/services/catalog_provider.dart`, `lib/services/audio_player_service.dart`, `lib/services/background_audio_handler.dart`, `lib/services/download_service.dart`, `lib/services/download_access_service.dart`, `lib/services/storage_service.dart`, `lib/services/auth_sync_service.dart`
-   - Screens: `lib/screens/home_screen.dart`, `lib/screens/playlist_detail_screen.dart`, `lib/screens/full_player_screen.dart`, `lib/screens/search_screen.dart`, `lib/screens/library_screen.dart`, `lib/screens/account_sync_screen.dart`, `lib/screens/download_access_screen.dart`
-   - Widgets: `lib/widgets/artwork_tile.dart`, `lib/widgets/track_tile.dart`, `lib/widgets/mini_player.dart`
+   - Data, Streams & Media: `lib/data/quran_catalog.dart`, `lib/data/halal_music_catalog.dart`, `assets/data/surahs.json`, `assets/images/`, `assets/videos/`
+   - State & Services: `lib/services/catalog_provider.dart`, `lib/services/audio_player_service.dart`, `lib/services/background_audio_handler.dart`, `lib/services/ad_service.dart`, `lib/services/download_service.dart`, `lib/services/download_access_service.dart`, `lib/services/storage_service.dart`, `lib/services/auth_sync_service.dart`
+   - Screens: `lib/screens/home_screen.dart`, `lib/screens/auth_screen.dart`, `lib/screens/subscription_screen.dart`, `lib/screens/playlist_detail_screen.dart`, `lib/screens/full_player_screen.dart`, `lib/screens/search_screen.dart`, `lib/screens/library_screen.dart`, `lib/screens/account_sync_screen.dart`
+   - Widgets: `lib/widgets/artwork_tile.dart`, `lib/widgets/track_tile.dart`, `lib/widgets/mini_player.dart`, `lib/widgets/ad_break_overlay.dart`, `lib/widgets/quran_ambient_video.dart`
 
 ---
 
 ## Future Roadmap (Next Étapes for Future AI Sessions)
-- **[ ] Étape 17 — Synced Ayah Text, Translation & Tafsir:** Integrate `api.quran.com` / `api.alquran.cloud` verse-by-verse Arabic text + English/French translation inside `FullPlayerScreen`.
-- **[ ] Étape 18 — Production Monetization Validation:** Add trusted server-side store receipt/subscription validation before production release; verify Google Play renewal/expiration and AdMob reward flows on test accounts.
-- **[ ] Étape 19 — Additional Licensed Reciter Portraits:** Add authentic, licensed portraits for other reciters after verifying source, identity, and attribution requirements.
+- **[ ] Étape 18 — Synced Ayah Text, Translation & Tafsir:** Integrate `api.quran.com` / `api.alquran.cloud` verse-by-verse Arabic text + English/French translation inside `FullPlayerScreen`.
+- **[ ] Étape 19 — Production Monetization Validation:** Add trusted server-side store receipt/subscription validation before production release; verify Google Play renewal/expiration and AdMob interstitial/reward flows on test accounts.
+- **[ ] Étape 20 — Additional Licensed Reciter Portraits:** Add authentic, licensed portraits for other reciters after verifying source, identity, and attribution requirements.

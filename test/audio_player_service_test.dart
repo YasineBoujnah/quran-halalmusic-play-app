@@ -273,7 +273,10 @@ void main() {
     test(
       'requires download authorization before downloading a track',
       () async {
-        final access = DownloadAccessService(skipInitialization: true);
+        final access = DownloadAccessService(
+          skipInitialization: true,
+          skipPrefsInit: true,
+        );
         await access.init();
         final downloads = DownloadService(skipPrefsInit: true, access: access);
         await downloads.init();
@@ -281,8 +284,12 @@ void main() {
         final downloaded = await downloads.downloadTrack(track1);
 
         expect(downloaded, isFalse);
-        expect(downloads.lastError, contains('Billing is disabled'));
+        expect(downloads.lastError, contains('Subscribe to Noorify Plus'));
         expect(downloads.isDownloaded(track1.id), isFalse);
+
+        await access.activatePreviewSubscription();
+        expect(await access.authorizeDownload(), isTrue);
+
         access.dispose();
         downloads.dispose();
       },

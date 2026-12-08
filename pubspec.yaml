@@ -46,6 +46,7 @@ dependencies:
   google_sign_in: ^7.2.0
   in_app_purchase: ^3.3.1
   google_mobile_ads: ^9.2.0
+  video_player: ^2.14.1
 
 dev_dependencies:
   flutter_test:
@@ -72,6 +73,7 @@ flutter:
   assets:
     - assets/data/surahs.json
     - assets/images/
+    - assets/videos/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

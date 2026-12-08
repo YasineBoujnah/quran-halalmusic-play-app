@@ -22,6 +22,7 @@ class AuthSyncService extends ChangeNotifier {
        _providedGoogleSignIn = googleSignIn;
 
   static const _accountKey = 'noorify_user_account_v1';
+  static const _localUsersKey = 'noorify_local_users_v1';
   static const _lastSyncKey = 'noorify_last_sync_iso_v1';
   static const _endpointKey = 'noorify_cloud_sync_endpoint_v1';
   static const _apiKeyStorageKey = 'noorify_cloud_sync_apikey_v1';
@@ -58,6 +59,7 @@ class AuthSyncService extends ChangeNotifier {
   String? get statusMessage => _statusMessage;
   bool get initialized => _initialized;
   String? get pendingVerificationEmail => _pendingVerificationEmail;
+  bool get usesFirebaseAuth => _firebaseConfigurationAvailable;
 
   Future<void> init() async {
     if (_initialized) return;
@@ -75,9 +77,9 @@ class AuthSyncService extends ChangeNotifier {
       } catch (error) {
         _statusMessage = 'Firebase sign-in is unavailable: $error';
       }
-    } else {
+    } else if (_account == null) {
       _statusMessage =
-          'Add Firebase configuration to enable email and Google sign-in.';
+          'Local profile mode active. Add Firebase keys for live Google OAuth.';
     }
     _initialized = true;
     notifyListeners();
@@ -178,6 +180,25 @@ class AuthSyncService extends ChangeNotifier {
     required String email,
     required String password,
   }) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail.contains('@')) {
+      throw StateError('Please enter a valid email address.');
+    }
+    if (password.length < 6) {
+      throw StateError('Password must be at least 6 characters.');
+    }
+
+    if (!_firebaseConfigurationAvailable) {
+      final users = _readLocalUsers();
+      final name = displayName.trim().isEmpty
+          ? cleanEmail.split('@').first
+          : displayName.trim();
+      users[cleanEmail] = {'name': name, 'password': password};
+      await _prefs?.setString(_localUsersKey, jsonEncode(users));
+      await _activateLocalAccount(displayName: name, email: cleanEmail);
+      return;
+    }
+
     final auth = await _auth();
     final credential = await auth.createUserWithEmailAndPassword(
       email: email.trim(),
@@ -201,6 +222,24 @@ class AuthSyncService extends ChangeNotifier {
     required String email,
     required String password,
   }) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail.contains('@') || password.isEmpty) {
+      throw StateError('Enter a valid email and password.');
+    }
+
+    if (!_firebaseConfigurationAvailable) {
+      final users = _readLocalUsers();
+      final record = users[cleanEmail];
+      if (record == null || record['password'] != password) {
+        throw StateError(
+          'No matching local account found. Switch to Create Account or try Google Sign-In.',
+        );
+      }
+      final name = (record['name'] as String?) ?? cleanEmail.split('@').first;
+      await _activateLocalAccount(displayName: name, email: cleanEmail);
+      return;
+    }
+
     final auth = await _auth();
     final credential = await auth.signInWithEmailAndPassword(
       email: email.trim(),
@@ -225,6 +264,51 @@ class AuthSyncService extends ChangeNotifier {
       return;
     }
     await _acceptUser(refreshedUser);
+  }
+
+  /// Signs in locally when Firebase Google OAuth client IDs are not configured yet.
+  Future<void> signInWithGoogleAccount({
+    required String displayName,
+    required String email,
+  }) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail.contains('@')) {
+      throw StateError('Enter a valid Gmail / Google email address.');
+    }
+    final cleanName = displayName.trim().isEmpty
+        ? cleanEmail.split('@').first
+        : displayName.trim();
+    await _activateLocalAccount(displayName: cleanName, email: cleanEmail);
+  }
+
+  Map<String, Map<String, dynamic>> _readLocalUsers() {
+    final raw = _prefs?.getString(_localUsersKey);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      return decoded.map(
+        (k, v) => MapEntry(k, Map<String, dynamic>.from(v as Map)),
+      );
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> _activateLocalAccount({
+    required String displayName,
+    required String email,
+  }) async {
+    _account = UserAccount(
+      id: 'local-${email.hashCode.abs()}',
+      displayName: displayName,
+      email: email,
+      createdAtIso: DateTime.now().toUtc().toIso8601String(),
+    );
+    _pendingVerificationEmail = null;
+    _statusMessage = 'Signed in as $displayName';
+    await _prefs?.setString(_accountKey, jsonEncode(_account!.toJson()));
+    notifyListeners();
+    if (_autoSync) await syncNow();
   }
 
   Future<void> checkEmailVerification() async {
@@ -286,6 +370,17 @@ class AuthSyncService extends ChangeNotifier {
   void _loadPrefs() {
     final prefs = _prefs;
     if (prefs == null) return;
+
+    if (!_firebaseConfigurationAvailable) {
+      final rawAccount = prefs.getString(_accountKey);
+      if (rawAccount != null && rawAccount.isNotEmpty) {
+        try {
+          _account = UserAccount.fromJson(
+            jsonDecode(rawAccount) as Map<String, dynamic>,
+          );
+        } catch (_) {}
+      }
+    }
 
     final syncIso = prefs.getString(_lastSyncKey);
     if (syncIso != null && syncIso.isNotEmpty) {

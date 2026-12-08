@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../core/theme/app_theme.dart';
 import '../services/auth_sync_service.dart';
 import '../services/storage_service.dart';
+import 'auth_screen.dart';
 
 /// Optional User Account & Cloud Sync settings screen.
 class AccountSyncScreen extends StatefulWidget {
@@ -254,7 +255,17 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
             OutlinedButton.icon(
               onPressed: _authBusy
                   ? null
-                  : () => _runAuthAction(sync.signInWithGoogle),
+                  : () {
+                      if (sync.usesFirebaseAuth) {
+                        _runAuthAction(sync.signInWithGoogle);
+                      } else {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const AuthScreen(),
+                          ),
+                        );
+                      }
+                    },
               icon: const Icon(Icons.g_mobiledata_rounded, size: 27),
               label: const Text('Continue with Google'),
             ),

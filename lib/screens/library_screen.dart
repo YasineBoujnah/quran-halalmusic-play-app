@@ -10,8 +10,9 @@ import '../services/download_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/artwork_tile.dart';
 import 'account_sync_screen.dart';
-import 'download_access_screen.dart';
+import 'auth_screen.dart';
 import 'playlist_detail_screen.dart';
+import 'subscription_screen.dart';
 
 /// User Library tab displaying Liked Audio, Recently Played, and Custom Playlists.
 class LibraryScreen extends StatelessWidget {
@@ -134,18 +135,20 @@ class LibraryScreen extends StatelessWidget {
           _LibraryTile(
             title: authSync.isSignedIn
                 ? '${authSync.account!.displayName} • Cloud Sync'
-                : 'Account & Cloud Sync',
+                : 'Sign In / Create Account',
             subtitle: authSync.isSignedIn
                 ? 'Synced profile • Tap to manage backup & sync code'
-                : 'Sign in or use Sync Code across devices',
+                : 'Sign in with Google or Email to sync your library',
             icon: authSync.isSignedIn
                 ? Icons.cloud_done_rounded
-                : Icons.cloud_sync_outlined,
+                : Icons.login_rounded,
             accentColor: const Color(0xFF0D9488),
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => const AccountSyncScreen(),
+                  builder: (_) => authSync.isSignedIn
+                      ? const AccountSyncScreen()
+                      : const AuthScreen(),
                 ),
               );
             },
@@ -154,10 +157,10 @@ class LibraryScreen extends StatelessWidget {
           _LibraryTile(
             title: access.hasSubscription
                 ? 'Noorify Plus • Active'
-                : 'Downloads & Noorify Plus',
+                : 'Noorify Plus Subscription',
             subtitle: access.hasSubscription
-                ? 'Unlimited offline downloads'
-                : 'Subscribe or watch a rewarded ad per download',
+                ? 'Ad-free • Unlimited offline downloads'
+                : 'Unlock zero ads & unlimited offline downloads',
             icon: access.hasSubscription
                 ? Icons.verified_rounded
                 : Icons.workspace_premium_outlined,
@@ -165,7 +168,7 @@ class LibraryScreen extends StatelessWidget {
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => const DownloadAccessScreen(),
+                  builder: (_) => const SubscriptionScreen(),
                 ),
               );
             },

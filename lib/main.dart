@@ -5,12 +5,14 @@ import 'core/theme/app_theme.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/search_screen.dart';
+import 'services/ad_service.dart';
 import 'services/audio_player_service.dart';
 import 'services/auth_sync_service.dart';
 import 'services/catalog_provider.dart';
 import 'services/download_access_service.dart';
 import 'services/download_service.dart';
 import 'services/storage_service.dart';
+import 'widgets/ad_break_overlay.dart';
 import 'widgets/mini_player.dart';
 
 void main() {
@@ -28,6 +30,7 @@ class NoorifyApp extends StatefulWidget {
     this.downloadService,
     this.downloadAccessService,
     this.authSyncService,
+    this.adService,
   });
 
   final CatalogProvider? catalogProvider;
@@ -36,22 +39,28 @@ class NoorifyApp extends StatefulWidget {
   final DownloadService? downloadService;
   final DownloadAccessService? downloadAccessService;
   final AuthSyncService? authSyncService;
+  final AdService? adService;
 
   @override
   State<NoorifyApp> createState() => _NoorifyAppState();
 }
 
 class _NoorifyAppState extends State<NoorifyApp> {
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
   late final StorageService _storage;
   late final DownloadService _downloads;
   late final DownloadAccessService _downloadAccess;
   late final AuthSyncService _authSync;
+  late final AdService _ads;
   late final CatalogProvider _catalog;
   late final AudioPlayerService _player;
+
   late final bool _ownsStorage;
   late final bool _ownsDownloads;
   late final bool _ownsDownloadAccess;
   late final bool _ownsAuthSync;
+  late final bool _ownsAds;
   late final bool _ownsCatalog;
   late final bool _ownsPlayer;
 
@@ -62,6 +71,7 @@ class _NoorifyAppState extends State<NoorifyApp> {
     _ownsDownloads = widget.downloadService == null;
     _ownsDownloadAccess = widget.downloadAccessService == null;
     _ownsAuthSync = widget.authSyncService == null;
+    _ownsAds = widget.adService == null;
     _ownsCatalog = widget.catalogProvider == null;
     _ownsPlayer = widget.audioPlayerService == null;
 
@@ -70,11 +80,16 @@ class _NoorifyAppState extends State<NoorifyApp> {
     _downloads =
         widget.downloadService ?? DownloadService(access: _downloadAccess);
     _authSync = widget.authSyncService ?? AuthSyncService(storage: _storage);
+    _ads = widget.adService ?? AdService();
     _catalog = widget.catalogProvider ?? CatalogProvider();
     _player =
         widget.audioPlayerService ??
-        (AudioPlayerService(storage: _storage, downloads: _downloads)
-          ..initBackgroundControls());
+        (AudioPlayerService(
+          storage: _storage,
+          downloads: _downloads,
+          ads: _ads,
+          downloadAccess: _downloadAccess,
+        )..initBackgroundControls());
     _initializeLocalState();
   }
 
@@ -86,6 +101,7 @@ class _NoorifyAppState extends State<NoorifyApp> {
       _authSync.init(),
       _catalog.init(),
     ]);
+    _ads.preloadInterstitial();
     await _player.restoreLastSession();
   }
 
@@ -93,6 +109,7 @@ class _NoorifyAppState extends State<NoorifyApp> {
   void dispose() {
     if (_ownsPlayer) _player.dispose();
     if (_ownsCatalog) _catalog.dispose();
+    if (_ownsAds) _ads.dispose();
     if (_ownsAuthSync) _authSync.dispose();
     if (_ownsDownloads) _downloads.dispose();
     if (_ownsDownloadAccess) _downloadAccess.dispose();
@@ -110,13 +127,19 @@ class _NoorifyAppState extends State<NoorifyApp> {
           value: _downloadAccess,
         ),
         ChangeNotifierProvider<AuthSyncService>.value(value: _authSync),
+        ChangeNotifierProvider<AdService>.value(value: _ads),
         ChangeNotifierProvider<CatalogProvider>.value(value: _catalog),
         ChangeNotifierProvider<AudioPlayerService>.value(value: _player),
       ],
       child: MaterialApp(
+        navigatorKey: _navigatorKey,
         title: 'Noorify • Quran & Halal Audio',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.darkTheme(),
+        builder: (context, child) => AdBreakListener(
+          navigatorKey: _navigatorKey,
+          child: child ?? const SizedBox.shrink(),
+        ),
         home: const MainShell(),
       ),
     );

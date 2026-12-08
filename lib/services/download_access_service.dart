@@ -4,32 +4,42 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Store subscription access plus one rewarded-ad download authorization.
 class DownloadAccessService extends ChangeNotifier {
-  DownloadAccessService({this.skipInitialization = false, InAppPurchase? store})
-    : _providedStore = store;
+  DownloadAccessService({
+    this.skipInitialization = false,
+    this.skipPrefsInit = false,
+    InAppPurchase? store,
+  }) : _providedStore = store;
 
+  static const _previewSubKey = 'noorify_preview_subscription_v1';
   static const subscriptionProductId = 'noorify_plus_monthly';
   static const _androidTestRewardedId =
       'ca-app-pub-3940256099942544/5224354917';
   static const _iosTestRewardedId = 'ca-app-pub-3940256099942544/1712485313';
 
   final bool skipInitialization;
+  final bool skipPrefsInit;
   final InAppPurchase? _providedStore;
   InAppPurchase get _store => _providedStore ?? InAppPurchase.instance;
 
+  SharedPreferences? _prefs;
   StreamSubscription<List<PurchaseDetails>>? _purchaseSubscription;
   ProductDetails? _subscriptionProduct;
   bool _storeAvailable = false;
-  bool _hasSubscription = false;
+  bool _hasStoreSubscription = false;
+  bool _hasPreviewSubscription = false;
   bool _initialized = false;
   bool _busy = false;
   String? _statusMessage;
 
   bool get initialized => _initialized;
   bool get storeAvailable => _storeAvailable;
-  bool get hasSubscription => _hasSubscription;
+  bool get hasSubscription => _hasStoreSubscription || _hasPreviewSubscription;
+  bool get hasPreviewSubscription => _hasPreviewSubscription;
+  bool get storeProductReady => _storeAvailable && _subscriptionProduct != null;
   bool get busy => _busy;
   String? get statusMessage => _statusMessage;
   ProductDetails? get subscriptionProduct => _subscriptionProduct;
@@ -39,9 +49,16 @@ class DownloadAccessService extends ChangeNotifier {
   Future<void> init() async {
     if (_initialized) return;
     _initialized = true;
+    if (!skipPrefsInit) {
+      try {
+        _prefs = await SharedPreferences.getInstance();
+        _hasPreviewSubscription = _prefs?.getBool(_previewSubKey) ?? false;
+      } catch (_) {}
+    }
     if (skipInitialization || !_supportsNativeStore) {
-      _statusMessage =
-          'Store purchases and rewarded ads require Android or iOS.';
+      _statusMessage = _hasPreviewSubscription
+          ? 'Noorify Plus preview is active.'
+          : 'Store billing requires Google Play / App Store; preview plan available below.';
       notifyListeners();
       return;
     }
@@ -86,6 +103,21 @@ class DownloadAccessService extends ChangeNotifier {
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
+
+  /// Activates local Noorify Plus subscription preview when store billing isn't configured.
+  Future<void> activatePreviewSubscription() async {
+    _hasPreviewSubscription = true;
+    _statusMessage = 'Noorify Plus is active! Enjoy ad-free listening & offline downloads.';
+    notifyListeners();
+    await _prefs?.setBool(_previewSubKey, true);
+  }
+
+  Future<void> cancelPreviewSubscription() async {
+    _hasPreviewSubscription = false;
+    _statusMessage = 'Switched back to Free plan (ads enabled).';
+    notifyListeners();
+    await _prefs?.setBool(_previewSubKey, false);
+  }
 
   Future<void> buySubscription() async {
     final product = _subscriptionProduct;
@@ -141,7 +173,7 @@ class DownloadAccessService extends ChangeNotifier {
           (purchase.status == PurchaseStatus.purchased ||
               purchase.status == PurchaseStatus.restored) &&
           purchase.verificationData.serverVerificationData.isNotEmpty) {
-        _hasSubscription = true;
+        _hasStoreSubscription = true;
         _statusMessage = 'Noorify Plus is active on this store account.';
       } else if (purchase.status == PurchaseStatus.pending) {
         _statusMessage = 'Purchase is pending store approval.';
@@ -163,9 +195,9 @@ class DownloadAccessService extends ChangeNotifier {
   }
 
   Future<bool> authorizeDownload() async {
-    if (_hasSubscription) return true;
+    if (hasSubscription) return true;
     if (skipInitialization) {
-      _statusMessage = 'Billing is disabled in this build.';
+      _statusMessage = 'Subscribe to Noorify Plus to unlock offline downloads.';
       notifyListeners();
       return false;
     }

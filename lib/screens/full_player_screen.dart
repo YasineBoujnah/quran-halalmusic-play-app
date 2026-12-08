@@ -10,12 +10,18 @@ import '../services/download_access_service.dart';
 import '../services/download_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/artwork_tile.dart';
+import '../widgets/quran_ambient_video.dart';
 import '../widgets/track_tile.dart';
 import 'download_access_screen.dart';
 
-/// Full-screen Spotify-style audio player modal with visualizer, timer, and queue.
+/// Full-screen Spotify-style audio player modal with Quran ambient video, timer, and queue.
 class FullPlayerScreen extends StatefulWidget {
-  const FullPlayerScreen({super.key});
+  const FullPlayerScreen({
+    super.key,
+    this.enableVideoPlayback = true,
+  });
+
+  final bool enableVideoPlayback;
 
   @override
   State<FullPlayerScreen> createState() => _FullPlayerScreenState();
@@ -25,6 +31,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _waveController;
   double? _draggingSeconds;
+  QuranVideoTheme _videoTheme = QuranVideoTheme.galaxy;
 
   @override
   void initState() {
@@ -276,14 +283,12 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
           fit: StackFit.expand,
           children: [
             Positioned.fill(
-              child: AnimatedBuilder(
-                animation: _waveController,
-                builder: (_, _) => CustomPaint(
-                  painter: _CosmosPainter(
-                    progress: _waveController.value,
-                    accentColor: track.accentColor,
-                  ),
-                ),
+              child: QuranAmbientVideoBackdrop(
+                theme: track.kind == AudioKind.quran
+                    ? _videoTheme
+                    : QuranVideoTheme.classic,
+                accentColor: track.accentColor,
+                enableVideoPlayback: widget.enableVideoPlayback,
               ),
             ),
             SafeArea(
@@ -337,11 +342,59 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
                         ),
                       ],
                     ),
-                    const SizedBox(height: 18),
-                    // Large Artwork Card
+                    if (track.kind == AudioKind.quran) ...[
+                      const SizedBox(height: 10),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            for (final theme in QuranVideoTheme.values)
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 4),
+                                child: ChoiceChip(
+                                  avatar: Icon(
+                                    theme.icon,
+                                    size: 15,
+                                    color: _videoTheme == theme
+                                        ? Colors.black
+                                        : AppTheme.goldSoft,
+                                  ),
+                                  label: Text(theme.label),
+                                  selected: _videoTheme == theme,
+                                  selectedColor: AppTheme.emerald,
+                                  backgroundColor:
+                                      Colors.black.withValues(alpha: 0.45),
+                                  side: BorderSide(
+                                    color: _videoTheme == theme
+                                        ? AppTheme.emerald
+                                        : Colors.white.withValues(alpha: 0.2),
+                                  ),
+                                  labelStyle: TextStyle(
+                                    color: _videoTheme == theme
+                                        ? Colors.black
+                                        : AppTheme.textPrimary,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  onSelected: (_) =>
+                                      setState(() => _videoTheme = theme),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    // Large Artwork Card (compact glass frame when Quran video plays)
                     LayoutBuilder(
                       builder: (_, constraints) {
-                        final artSize = min(constraints.maxWidth - 16, 300.0);
+                        final isVideoMode = track.kind == AudioKind.quran &&
+                            _videoTheme != QuranVideoTheme.classic;
+                        final artSize = isVideoMode
+                            ? min(constraints.maxWidth - 48, 220.0)
+                            : min(constraints.maxWidth - 16, 300.0);
                         return ArtworkTile(
                           kind: track.kind,
                           accentColor: track.accentColor,
@@ -679,52 +732,4 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
       ),
     );
   }
-}
-
-class _CosmosPainter extends CustomPainter {
-  const _CosmosPainter({required this.progress, required this.accentColor});
-
-  final double progress;
-  final Color accentColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height * 0.38);
-    final glowPaint = Paint()
-      ..color = accentColor.withValues(alpha: 0.08 + progress * 0.06)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 34);
-    canvas.drawCircle(center, size.width * 0.34, glowPaint);
-
-    final orbitPaint = Paint()
-      ..color = AppTheme.gold.withValues(alpha: 0.11)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.8;
-    canvas.save();
-    canvas.translate(center.dx, center.dy);
-    canvas.rotate((progress - 0.5) * 0.25);
-    canvas.drawOval(
-      Rect.fromCenter(
-        center: Offset.zero,
-        width: size.width * 0.92,
-        height: size.width * 0.42,
-      ),
-      orbitPaint,
-    );
-    canvas.restore();
-
-    for (var i = 0; i < 54; i++) {
-      final x = ((i * 73 + 19) % 101) / 101 * size.width;
-      final y = ((i * 37 + 13) % 103) / 103 * size.height;
-      final twinkle = (sin(progress * 2 * pi + i * 0.61) + 1) / 2;
-      final radius = 0.7 + (i % 3) * 0.45;
-      final starPaint = Paint()
-        ..color = Colors.white.withValues(alpha: 0.16 + twinkle * 0.48);
-      canvas.drawCircle(Offset(x, y), radius, starPaint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_CosmosPainter oldDelegate) =>
-      oldDelegate.progress != progress ||
-      oldDelegate.accentColor != accentColor;
 }

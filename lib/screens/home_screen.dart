@@ -6,10 +6,13 @@ import '../models/audio_models.dart';
 import '../services/audio_player_service.dart';
 import '../services/auth_sync_service.dart';
 import '../services/catalog_provider.dart';
+import '../services/download_access_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/artwork_tile.dart';
 import 'account_sync_screen.dart';
+import 'auth_screen.dart';
 import 'playlist_detail_screen.dart';
+import 'subscription_screen.dart';
 
 enum HomeFilter { all, quran, halalMusic }
 
@@ -54,6 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final player = context.read<AudioPlayerService>();
     final storage = context.watch<StorageService>();
     final authSync = context.watch<AuthSyncService>();
+    final access = context.watch<DownloadAccessService>();
 
     final showQuran = _filter == HomeFilter.all || _filter == HomeFilter.quran;
     final showHalal =
@@ -134,19 +138,75 @@ class _HomeScreenState extends State<HomeScreen> {
                             ],
                           ),
                         ),
+                        // Prominent Top Subscription Button
+                        FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: access.hasSubscription
+                                ? AppTheme.emerald.withValues(alpha: 0.2)
+                                : AppTheme.gold,
+                            foregroundColor: access.hasSubscription
+                                ? AppTheme.emerald
+                                : Colors.black,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 8,
+                            ),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                              side: access.hasSubscription
+                                  ? const BorderSide(color: AppTheme.emerald)
+                                  : BorderSide.none,
+                            ),
+                          ),
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const SubscriptionScreen(),
+                              ),
+                            );
+                          },
+                          icon: Icon(
+                            access.hasSubscription
+                                ? Icons.verified_rounded
+                                : Icons.workspace_premium_rounded,
+                            size: 16,
+                          ),
+                          label: Text(
+                            access.hasSubscription ? 'Plus' : 'Subscribe',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
                         IconButton(
                           tooltip: 'Search Surahs & Nasheeds',
+                          constraints: const BoxConstraints(
+                            minWidth: 36,
+                            minHeight: 36,
+                          ),
+                          padding: EdgeInsets.zero,
                           onPressed: widget.onOpenSearchTab,
                           icon: const Icon(Icons.search_rounded),
                         ),
                         IconButton(
                           tooltip: authSync.isSignedIn
                               ? 'Account (${authSync.account!.displayName})'
-                              : 'Account & Cloud Sync',
+                              : 'Sign In / Create Account',
+                          constraints: const BoxConstraints(
+                            minWidth: 36,
+                            minHeight: 36,
+                          ),
+                          padding: EdgeInsets.zero,
                           onPressed: () {
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
-                                builder: (_) => const AccountSyncScreen(),
+                                builder: (_) => authSync.isSignedIn
+                                    ? const AccountSyncScreen()
+                                    : const AuthScreen(),
                               ),
                             );
                           },
@@ -192,6 +252,26 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ),
                     const SizedBox(height: 18),
+                    if (!authSync.isSignedIn) ...[
+                      _LargeLoginBanner(
+                        onSignInTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => const AuthScreen(),
+                            ),
+                          );
+                        },
+                        onCreateAccountTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  const AuthScreen(initialCreateAccount: true),
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(height: 18),
+                    ],
                     // Primary Quran vs Halal Music Playlist Chooser Cards
                     Row(
                       children: [
@@ -968,6 +1048,135 @@ class _PlaylistCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _LargeLoginBanner extends StatelessWidget {
+  const _LargeLoginBanner({
+    required this.onSignInTap,
+    required this.onCreateAccountTap,
+  });
+
+  final VoidCallback onSignInTap;
+  final VoidCallback onCreateAccountTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF1A4331),
+            Color(0xFF0E2019),
+          ],
+        ),
+        border: Border.all(
+          color: AppTheme.gold.withValues(alpha: 0.48),
+          width: 1.3,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.emerald.withValues(alpha: 0.16),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.asset(
+                  'assets/images/noorify_logo.jpg',
+                  width: 48,
+                  height: 48,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const Icon(
+                    Icons.account_circle_rounded,
+                    color: AppTheme.emerald,
+                    size: 46,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 14),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Sign in to Noorify',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
+                      ),
+                    ),
+                    SizedBox(height: 3),
+                    Text(
+                      'Save favorite Surahs, sync playlists across devices, and personalize your Quran & Nasheed experience.',
+                      style: TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 12.5,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppTheme.emerald,
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                  ),
+                  onPressed: onSignInTap,
+                  icon: const Icon(Icons.login_rounded, size: 18),
+                  label: const Text(
+                    'Sign In / Google',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTheme.textPrimary,
+                  side: BorderSide(color: Colors.white.withValues(alpha: 0.25)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 13,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                ),
+                onPressed: onCreateAccountTap,
+                child: const Text(
+                  'Sign Up',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

@@ -85,5 +85,31 @@ void main() {
       expect(auth.statusMessage, 'Synced to cloud endpoint');
       expect(auth.lastSyncedAt, isNotNull);
     });
+
+    test('supports local email sign-up, sign-in, and Google account fallback',
+        () async {
+      final storage = StorageService(skipPrefsInit: true);
+      await storage.init();
+      final auth = AuthSyncService(storage: storage, skipPrefsInit: true);
+      await auth.init();
+
+      await auth.registerWithEmail(
+        displayName: 'Bilal',
+        email: 'bilal@example.com',
+        password: 'password123',
+      );
+      expect(auth.isSignedIn, isTrue);
+      expect(auth.account?.displayName, 'Bilal');
+
+      await auth.signOut();
+      expect(auth.isSignedIn, isFalse);
+
+      await auth.signInWithGoogleAccount(
+        displayName: 'Bilal Google',
+        email: 'bilal@gmail.com',
+      );
+      expect(auth.isSignedIn, isTrue);
+      expect(auth.account?.email, 'bilal@gmail.com');
+    });
   });
 }

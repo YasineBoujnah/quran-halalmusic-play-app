@@ -6,7 +6,9 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/audio_models.dart';
+import 'ad_service.dart';
 import 'background_audio_handler.dart';
+import 'download_access_service.dart';
 import 'download_service.dart';
 import 'storage_service.dart';
 
@@ -79,6 +81,8 @@ class AudioPlayerService extends ChangeNotifier {
     AudioBackend? backend,
     this.storage,
     this.downloads,
+    this.ads,
+    this.downloadAccess,
     this.enableBackgroundService = true,
   }) : _backend = backend ?? AudioplayersBackend() {
     _subscriptions.addAll([
@@ -111,6 +115,8 @@ class AudioPlayerService extends ChangeNotifier {
   final AudioBackend _backend;
   final StorageService? storage;
   final DownloadService? downloads;
+  final AdService? ads;
+  final DownloadAccessService? downloadAccess;
   final bool enableBackgroundService;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   final Random _random = Random();
@@ -118,6 +124,8 @@ class AudioPlayerService extends ChangeNotifier {
   int _lastSyncedSecond = -1;
   bool _playingOfflineFile = false;
   bool _restoredNeedsStart = false;
+  bool _pendingAdBreak = false;
+  AudioTrack? _lastCompletedTrack;
 
   List<AudioTrack> _queue = [];
   int _currentIndex = -1;
@@ -156,6 +164,8 @@ class AudioPlayerService extends ChangeNotifier {
   bool get stopAfterCurrent => _stopAfterCurrent;
   bool get playingOfflineFile => _playingOfflineFile;
   bool get backgroundControlsReady => _bgHandler != null;
+  bool get pendingAdBreak => _pendingAdBreak;
+  AudioTrack? get lastCompletedTrack => _lastCompletedTrack;
 
   /// Registers Android/iOS lock-screen and notification shade media controls.
   Future<void> initBackgroundControls() async {
@@ -464,6 +474,7 @@ class AudioPlayerService extends ChangeNotifier {
   Future<void> _handleTrackComplete() async {
     final completedTrack = currentTrack;
     if (completedTrack != null) {
+      _lastCompletedTrack = completedTrack;
       await storage?.recordCompleted(completedTrack);
     }
     if (_stopAfterCurrent) {
@@ -473,12 +484,50 @@ class AudioPlayerService extends ChangeNotifier {
       notifyListeners();
       return;
     }
+
+    final hasNextPlayback =
+        _repeatMode == PlayerRepeatMode.one ||
+        _repeatMode == PlayerRepeatMode.all ||
+        (_shuffle && _queue.length > 1) ||
+        (_currentIndex + 1 < _queue.length);
+
+    if (completedTrack != null && hasNextPlayback && ads != null) {
+      final adDue = ads!.recordCompletedTrackAndCheckAd(
+        track: completedTrack,
+        observedDuration: _duration,
+        isSubscribed: downloadAccess?.hasSubscription ?? false,
+      );
+      if (adDue) {
+        _pendingAdBreak = true;
+        _playerState = PlayerState.paused;
+        _syncBackground();
+        notifyListeners();
+        return;
+      }
+    }
+
     if (_repeatMode == PlayerRepeatMode.one) {
       await _startCurrent();
       return;
     }
     await playNext();
   }
+
+  /// Resumes advancing to the next track after the user finishes an ad break.
+  Future<void> completeAdBreak() async {
+    if (!_pendingAdBreak) return;
+    _pendingAdBreak = false;
+    notifyListeners();
+    if (_repeatMode == PlayerRepeatMode.one) {
+      await _startCurrent();
+      return;
+    }
+    await playNext();
+  }
+
+  /// Exposes completion handling for deterministic unit tests and ad-break demos.
+  @visibleForTesting
+  Future<void> handleTrackCompleteForTest() => _handleTrackComplete();
 
   @override
   void dispose() {
