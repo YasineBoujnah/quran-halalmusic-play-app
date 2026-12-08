@@ -7,6 +7,7 @@ import '../services/audio_player_service.dart';
 import '../services/download_service.dart';
 import '../widgets/artwork_tile.dart';
 import '../widgets/track_tile.dart';
+import 'download_access_screen.dart';
 
 /// Spotify-style playlist or reciter detail page with Play/Shuffle and filter bar.
 class PlaylistDetailScreen extends StatefulWidget {
@@ -75,7 +76,8 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                           imageAsset: playlist.imageAsset,
                           size: 132,
                           borderRadius: 16,
-                          arabicText: widget.arabicHeader ??
+                          arabicText:
+                              widget.arabicHeader ??
                               (playlist.kind == AudioKind.quran
                                   ? 'القرآن الكريم'
                                   : 'أناشيد إسلامية'),
@@ -176,8 +178,8 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                           onPressed: tracks.isEmpty
                               ? null
                               : () => player.playPlaylist(
-                                    playlist.copyWith(tracks: tracks),
-                                  ),
+                                  playlist.copyWith(tracks: tracks),
+                                ),
                           icon: const Icon(Icons.play_arrow_rounded, size: 24),
                           label: const Text(
                             'Play All',
@@ -204,13 +206,14 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                         onPressed: tracks.isEmpty
                             ? null
                             : () => player.playPlaylist(
-                                  playlist.copyWith(tracks: tracks),
-                                  shuffled: true,
-                                ),
+                                playlist.copyWith(tracks: tracks),
+                                shuffled: true,
+                              ),
                         icon: const Icon(Icons.shuffle_rounded, size: 20),
                         label: const Text('Shuffle'),
                       ),
-                      if (downloads.supportedOnPlatform && tracks.isNotEmpty) ...[
+                      if (downloads.supportedOnPlatform &&
+                          tracks.isNotEmpty) ...[
                         const SizedBox(width: 8),
                         IconButton.outlined(
                           tooltip: 'Download first 5 tracks offline',
@@ -228,6 +231,25 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                               ),
                             );
                             await downloads.downloadTracks(subset);
+                            if (!context.mounted) return;
+                            if (downloads.lastError != null) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(downloads.lastError!),
+                                  action: SnackBarAction(
+                                    label: 'Options',
+                                    onPressed: () {
+                                      Navigator.of(context).push(
+                                        MaterialPageRoute<void>(
+                                          builder: (_) =>
+                                              const DownloadAccessScreen(),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              );
+                            }
                           },
                           icon: const Icon(
                             Icons.download_for_offline_outlined,
@@ -282,10 +304,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                     track: track,
                     indexNumber: index + 1,
                     showArtwork: playlist.tracks.length <= 20,
-                    onTap: () => player.playTrack(
-                      track,
-                      contextQueue: tracks,
-                    ),
+                    onTap: () => player.playTrack(track, contextQueue: tracks),
                   );
                 },
               ),

@@ -15,13 +15,8 @@ enum HomeFilter { all, quran, halalMusic }
 
 /// Main Spotify-style Home Screen to pick Quran or Halal Music playlists and reciters.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({
-    super.key,
-    required this.onOpenAiTab,
-    required this.onOpenSearchTab,
-  });
+  const HomeScreen({super.key, required this.onOpenSearchTab});
 
-  final VoidCallback onOpenAiTab;
   final VoidCallback onOpenSearchTab;
 
   @override
@@ -60,8 +55,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final storage = context.watch<StorageService>();
     final authSync = context.watch<AuthSyncService>();
 
-    final showQuran =
-        _filter == HomeFilter.all || _filter == HomeFilter.quran;
+    final showQuran = _filter == HomeFilter.all || _filter == HomeFilter.quran;
     final showHalal =
         _filter == HomeFilter.all || _filter == HomeFilter.halalMusic;
 
@@ -79,11 +73,7 @@ class _HomeScreenState extends State<HomeScreen> {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomCenter,
-          colors: [
-            Color(0xFF103024),
-            AppTheme.background,
-            AppTheme.background,
-          ],
+          colors: [Color(0xFF103024), AppTheme.background, AppTheme.background],
           stops: [0.0, 0.28, 1.0],
         ),
       ),
@@ -169,32 +159,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                 : AppTheme.textPrimary,
                           ),
                         ),
-                        FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor:
-                                AppTheme.gold.withValues(alpha: 0.18),
-                            foregroundColor: AppTheme.goldSoft,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(20),
-                              side: BorderSide(
-                                color: AppTheme.gold.withValues(alpha: 0.4),
-                              ),
-                            ),
-                          ),
-                          onPressed: widget.onOpenAiTab,
-                          icon: const Icon(Icons.auto_awesome_rounded, size: 16),
-                          label: const Text(
-                            'Noor AI',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12.5,
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 16),
@@ -224,12 +188,6 @@ class _HomeScreenState extends State<HomeScreen> {
                                 setState(() => _filter = HomeFilter.halalMusic),
                           ),
                           const SizedBox(width: 8),
-                          _FilterPill(
-                            label: 'AI Mood Mix',
-                            selected: false,
-                            isGold: true,
-                            onTap: widget.onOpenAiTab,
-                          ),
                         ],
                       ),
                     ),
@@ -295,11 +253,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         itemCount: quickPicks.length,
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          mainAxisSpacing: 10,
-                          crossAxisSpacing: 10,
-                          childAspectRatio: 2.95,
-                        ),
+                              crossAxisCount: 2,
+                              mainAxisSpacing: 10,
+                              crossAxisSpacing: 10,
+                              childAspectRatio: 2.95,
+                            ),
                         itemBuilder: (context, index) {
                           final pl = quickPicks[index];
                           return _QuickPickTile(
@@ -349,9 +307,14 @@ class _HomeScreenState extends State<HomeScreen> {
                             ? const SizedBox(
                                 width: 14,
                                 height: 14,
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               )
-                            : const Icon(Icons.cloud_download_outlined, size: 17),
+                            : const Icon(
+                                Icons.cloud_download_outlined,
+                                size: 17,
+                              ),
                         label: Text(
                           catalog.loadingMoreReciters
                               ? 'Loading...'
@@ -458,14 +421,38 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
           ],
-          // Smart AI CTA Banner + Recent Activity
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 22, 16, 120),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _NoorAiBanner(onTap: widget.onOpenAiTab),
+                  if (storage.playbackCheckpoint case final checkpoint?
+                      when !storage.isCompleted(checkpoint.currentTrack.id) &&
+                          !(player.currentTrack?.id ==
+                                  checkpoint.currentTrack.id &&
+                              player.isPlaying)) ...[
+                    Card(
+                      color: AppTheme.surface,
+                      child: ListTile(
+                        leading: const Icon(
+                          Icons.play_circle_fill_rounded,
+                          color: AppTheme.emerald,
+                          size: 38,
+                        ),
+                        title: const Text('Continue listening'),
+                        subtitle: Text(
+                          '${checkpoint.currentTrack.title} • '
+                          '${_formatCheckpoint(checkpoint.position)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: const Icon(Icons.play_arrow_rounded),
+                        onTap: player.resumeLastSession,
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                  ],
                   if (storage.recentTracks.isNotEmpty) ...[
                     const SizedBox(height: 22),
                     Text(
@@ -541,26 +528,16 @@ class _FilterPill extends StatelessWidget {
     required this.label,
     required this.selected,
     required this.onTap,
-    this.isGold = false,
   });
 
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  final bool isGold;
 
   @override
   Widget build(BuildContext context) {
-    final bg = selected
-        ? AppTheme.emerald
-        : isGold
-            ? AppTheme.gold.withValues(alpha: 0.16)
-            : AppTheme.surfaceElevated;
-    final fg = selected
-        ? Colors.black
-        : isGold
-            ? AppTheme.goldSoft
-            : AppTheme.textPrimary;
+    final bg = selected ? AppTheme.emerald : AppTheme.surfaceElevated;
+    final fg = selected ? Colors.black : AppTheme.textPrimary;
 
     return GestureDetector(
       onTap: onTap,
@@ -571,11 +548,7 @@ class _FilterPill extends StatelessWidget {
           color: bg,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: selected
-                ? AppTheme.emerald
-                : isGold
-                    ? AppTheme.gold.withValues(alpha: 0.4)
-                    : AppTheme.divider,
+            color: selected ? AppTheme.emerald : AppTheme.divider,
           ),
         ),
         child: Text(
@@ -715,10 +688,7 @@ class _PathChooserCard extends StatelessWidget {
 }
 
 class _QuickPickTile extends StatelessWidget {
-  const _QuickPickTile({
-    required this.playlist,
-    required this.onTap,
-  });
+  const _QuickPickTile({required this.playlist, required this.onTap});
 
   final AudioPlaylist playlist;
   final VoidCallback onTap;
@@ -765,10 +735,7 @@ class _QuickPickTile extends StatelessWidget {
 }
 
 class _ReciterCard extends StatelessWidget {
-  const _ReciterCard({
-    required this.reciter,
-    required this.onTap,
-  });
+  const _ReciterCard({required this.reciter, required this.onTap});
 
   final Reciter reciter;
   final VoidCallback onTap;
@@ -809,11 +776,21 @@ class _ReciterCard extends StatelessWidget {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        Image.asset(
-                          reciter.imageAsset ?? 'assets/images/quran_cover.jpg',
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                        ),
+                        if (reciter.imageAsset != null)
+                          Image.asset(
+                            reciter.imageAsset!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                          )
+                        else
+                          const ColoredBox(
+                            color: AppTheme.surfaceElevated,
+                            child: Icon(
+                              Icons.person_rounded,
+                              color: AppTheme.textSecondary,
+                              size: 56,
+                            ),
+                          ),
                         DecoratedBox(
                           decoration: BoxDecoration(
                             gradient: LinearGradient(
@@ -906,6 +883,12 @@ class _ReciterCard extends StatelessWidget {
   }
 }
 
+String _formatCheckpoint(Duration value) {
+  final minutes = value.inMinutes;
+  final seconds = value.inSeconds.remainder(60).toString().padLeft(2, '0');
+  return '$minutes:$seconds';
+}
+
 class _PlaylistCard extends StatelessWidget {
   const _PlaylistCard({
     required this.playlist,
@@ -982,82 +965,6 @@ class _PlaylistCard extends StatelessWidget {
                 color: AppTheme.textSecondary,
                 fontSize: 11.5,
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _NoorAiBanner extends StatelessWidget {
-  const _NoorAiBanner({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Color(0xFF153B2E),
-              Color(0xFF0E2019),
-            ],
-          ),
-          border: Border.all(
-            color: AppTheme.gold.withValues(alpha: 0.45),
-          ),
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 50,
-              height: 50,
-              decoration: BoxDecoration(
-                color: AppTheme.gold.withValues(alpha: 0.2),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Icon(
-                Icons.auto_awesome_rounded,
-                color: AppTheme.goldSoft,
-                size: 28,
-              ),
-            ),
-            const SizedBox(width: 14),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Not sure what to listen to?',
-                    style: TextStyle(
-                      color: AppTheme.textPrimary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15.5,
-                    ),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    'Ask Noor AI for a Quran & Halal Nasheed mix matched to your mood, prayer time, or sleep.',
-                    style: TextStyle(
-                      color: AppTheme.textSecondary,
-                      fontSize: 12.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const Icon(
-              Icons.arrow_forward_ios_rounded,
-              color: AppTheme.goldSoft,
-              size: 16,
             ),
           ],
         ),

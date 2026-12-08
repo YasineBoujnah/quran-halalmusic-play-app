@@ -1,6 +1,6 @@
-# AI Session Progress & Handoff Tracker (`AI_PROGRESS_ETAPES.md`)
+# Session Progress & Handoff Tracker (`AI_PROGRESS_ETAPES.md`)
 
-> **Purpose:** This file documents every *étape* (step) completed, in progress, and planned for the **Noorify (Quran & Halal Music Spotify-Style Flutter App)** project. Any future AI session or developer can read this file to understand the exact architecture, completed steps, modified files, tested commands, and where to continue next.
+> **Purpose:** This file documents each completed and planned *étape* (step) for **Noorify (Quran & Halal Audio)**. Read it to understand the architecture, implemented features, tested commands, provider setup still required, and where to continue.
 >
 > **Rule:** Update this file immediately upon completing each étape.
 
@@ -15,7 +15,8 @@
   - Spotify-inspired dark luxury Islamic audio streaming experience (deep obsidian surfaces, emerald green `#1DB954` / `#10B981` + warm gold `#D4AF37` accents).
   - Main home screen lets users seamlessly browse & pick **Quran Playlists / Famous Reciters** (Yasser Al-Dosari, Mishary Alafasy, Abdul Rahman Al-Sudais, Maher Al-Muaiqly, Saad Al-Ghamdi, Abdul Basit, etc.) OR **Halal Music / Nasheeds** (vocal-only & duff percussion nasheeds, calming Islamic ambient, morning/evening dhikr vibes).
   - Full audio player (mini-player bar + Spotify-style full-screen Now Playing view with play/pause, seek bar, next/prev, shuffle, repeat, playback speed, sleep timer, and Surah/artist metadata).
-  - **Smart AI Companion ("Noor AI"):** Built-in mood, topic, & situation-based Quran & Halal Nasheed recommender (e.g., anxious/stressed, sleep, morning energy, gratitude, study/focus, Ramadan, heartbreak) with instant playlist generation, smart natural-language search, and an extensible provider interface so a live LLM API key (e.g., Gemini) can be plugged in later.
+  - Optional Firebase email/password authentication with verified email links and Google sign-in.
+  - Local playback recovery, rewarded-ad downloads, and a store subscription path.
 
 ---
 
@@ -231,10 +232,49 @@
   - `test/widget_test.dart`
   - `AI_PROGRESS_ETAPES.md`
 
+### [x] Étape 13 — Resume Playback & Track Completion
+- **Status:** Completed
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Persisted the current queue, track index, and exact playback position; restore the last selection paused on app startup and resume it at the saved position.
+  - Persisted completed track IDs when the audio completion event fires and show a completion check in track rows.
+  - Added a Home `Continue listening` action and included playback/completion state in sync snapshots.
+- **Verification:** Added service tests for exact-position restoration and completion state.
+
+### [x] Étape 14 — Remove Noor AI & Add Ambient Player Visual
+- **Status:** Completed
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Removed Noor AI from the home screen and bottom navigation and deleted its screen, recommender service, and dedicated tests.
+  - Replaced the player equalizer-only presentation with a looping, locally drawn cosmic animation while retaining the audio controls.
+  - This is an animated visualizer, not a short video asset.
+
+### [x] Étape 15 — Authentic Reciter Artwork
+- **Status:** Completed with licensed portraits for two featured reciters
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Added attributed Wikimedia Commons portraits of Yasser Al-Dosari and Abdul Rahman Al-Sudais to their featured reciter cards.
+  - Removed unrelated stock-style art from all other reciter cards; those without sourced/licensed portraits now show a neutral icon.
+  - Added image attribution and license details to `README.md`.
+
+### [x] Étape 16 — Firebase Authentication & Download Access
+- **Status:** Client integration implemented; provider/store setup required before live transactions
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Replaced local email-only profile creation with Firebase email/password sign-up and sign-in; new email accounts require Firebase's verification link before account activation.
+  - Added Firebase Google sign-in, Google profile photo support, verification refresh, and explicit configuration errors.
+  - Added Google Play Billing subscription handling (`noorify_plus_monthly`), purchase restoration, and one rewarded ad per free download. Added test AdMob IDs and Android app-ID configuration.
+  - Added a download access screen and enforced download authorization in the app's `DownloadService`.
+- **Setup Still Required:**
+  - Firebase project/API values, enabled auth providers, and Google OAuth client IDs must be configured using the steps in `README.md`.
+  - The Google Play subscription product and AdMob production app/ad IDs must be configured in their respective consoles. Android uses test AdMob identifiers until then.
+  - Real store/ad transactions require device-based Play internal testing; they cannot be validated by Flutter unit/widget tests alone.
+- **Final Verification:** `dart format` completed; `flutter analyze` reported no issues; `flutter test` passed all 9 tests; sequential `flutter build apk --debug` succeeded (`build\app\outputs\flutter-apk\app-debug.apk`). The first Android build attempt failed during asset copying; the sequential retry succeeded.
+
 ---
 
 ## How Another AI Session Should Resume From Here
-1. **Read This File First:** Check completed Étapes `1`–`12` above and pick up starting at **Étape 13+** below.
+1. **Read This File First:** Check completed Étapes `1`–`16` above and pick up starting at **Étape 17+** below.
 2. **Verify Baseline Before Editing:**
    ```powershell
    flutter analyze
@@ -249,12 +289,13 @@
    - Theme: `lib/core/theme/app_theme.dart`
    - Models: `lib/models/audio_models.dart`
    - Data, Streams & Artwork: `lib/data/quran_catalog.dart`, `lib/data/halal_music_catalog.dart`, `assets/data/surahs.json`, `assets/images/`
-   - State & Services: `lib/services/catalog_provider.dart`, `lib/services/audio_player_service.dart`, `lib/services/background_audio_handler.dart`, `lib/services/download_service.dart`, `lib/services/storage_service.dart`, `lib/services/auth_sync_service.dart`, `lib/services/noor_ai_service.dart`
-   - Screens: `lib/screens/home_screen.dart`, `lib/screens/playlist_detail_screen.dart`, `lib/screens/full_player_screen.dart`, `lib/screens/noor_ai_screen.dart`, `lib/screens/search_screen.dart`, `lib/screens/library_screen.dart`, `lib/screens/account_sync_screen.dart`
+   - State & Services: `lib/services/catalog_provider.dart`, `lib/services/audio_player_service.dart`, `lib/services/background_audio_handler.dart`, `lib/services/download_service.dart`, `lib/services/download_access_service.dart`, `lib/services/storage_service.dart`, `lib/services/auth_sync_service.dart`
+   - Screens: `lib/screens/home_screen.dart`, `lib/screens/playlist_detail_screen.dart`, `lib/screens/full_player_screen.dart`, `lib/screens/search_screen.dart`, `lib/screens/library_screen.dart`, `lib/screens/account_sync_screen.dart`, `lib/screens/download_access_screen.dart`
    - Widgets: `lib/widgets/artwork_tile.dart`, `lib/widgets/track_tile.dart`, `lib/widgets/mini_player.dart`
 
 ---
 
 ## Future Roadmap (Next Étapes for Future AI Sessions)
-- **[ ] Étape 13 — Synced Ayah Text, Translation & Tafsir:** Integrate `api.quran.com` / `api.alquran.cloud` verse-by-verse Arabic text + English/French translation inside `FullPlayerScreen`.
-- **[ ] Étape 14 — Live Gemini AI Integration:** Extend `NoorAiService` with an optional live Gemini API endpoint / user key for conversational Islamic audio curation and Tafsir Q&A.
+- **[ ] Étape 17 — Synced Ayah Text, Translation & Tafsir:** Integrate `api.quran.com` / `api.alquran.cloud` verse-by-verse Arabic text + English/French translation inside `FullPlayerScreen`.
+- **[ ] Étape 18 — Production Monetization Validation:** Add trusted server-side store receipt/subscription validation before production release; verify Google Play renewal/expiration and AdMob reward flows on test accounts.
+- **[ ] Étape 19 — Additional Licensed Reciter Portraits:** Add authentic, licensed portraits for other reciters after verifying source, identity, and attribution requirements.

@@ -7,18 +7,18 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/audio_models.dart';
+import 'download_access_service.dart';
 
 /// Downloads and caches MP3 audio tracks locally using Dio + path_provider.
 class DownloadService extends ChangeNotifier {
-  DownloadService({
-    Dio? dio,
-    this.skipPrefsInit = false,
-  }) : _dio = dio ?? Dio();
+  DownloadService({Dio? dio, this.skipPrefsInit = false, this.access})
+    : _dio = dio ?? Dio();
 
   static const _downloadsKey = 'noorify_downloaded_tracks_v1';
 
   final Dio _dio;
   final bool skipPrefsInit;
+  final DownloadAccessService? access;
   SharedPreferences? _prefs;
 
   final Map<String, String> _localPaths = {};
@@ -26,8 +26,10 @@ class DownloadService extends ChangeNotifier {
   final Map<String, double> _progress = {};
   final Map<String, CancelToken> _cancelTokens = {};
   bool _initialized = false;
+  String? _lastError;
 
   bool get initialized => _initialized;
+  String? get lastError => _lastError;
   bool get supportedOnPlatform => !kIsWeb;
 
   List<AudioTrack> get downloadedTracks =>
@@ -83,6 +85,20 @@ class DownloadService extends ChangeNotifier {
   Future<bool> downloadTrack(AudioTrack track) async {
     if (kIsWeb) return false;
     if (isDownloaded(track.id) || isDownloading(track.id)) return true;
+    if (access != null) {
+      try {
+        if (!await access!.authorizeDownload()) {
+          _lastError =
+              access!.statusMessage ?? 'Watch an ad or subscribe to download.';
+          notifyListeners();
+          return false;
+        }
+      } catch (error) {
+        _lastError = 'Could not authorize this download: $error';
+        notifyListeners();
+        return false;
+      }
+    }
 
     final token = CancelToken();
     _cancelTokens[track.id] = token;
@@ -91,7 +107,9 @@ class DownloadService extends ChangeNotifier {
 
     try {
       final docsDir = await getApplicationDocumentsDirectory();
-      final audioDir = Directory('${docsDir.path}${Platform.pathSeparator}noorify_audio');
+      final audioDir = Directory(
+        '${docsDir.path}${Platform.pathSeparator}noorify_audio',
+      );
       if (!audioDir.existsSync()) {
         await audioDir.create(recursive: true);
       }
@@ -115,10 +133,18 @@ class DownloadService extends ChangeNotifier {
       _cancelTokens.remove(track.id);
       _localPaths[track.id] = filePath;
       _downloadedMeta[track.id] = track;
+      _lastError = null;
       await _persist();
       notifyListeners();
       return true;
-    } catch (_) {
+    } on DioException catch (error) {
+      _lastError = 'Download failed: ${error.message ?? 'network error'}';
+      _progress.remove(track.id);
+      _cancelTokens.remove(track.id);
+      notifyListeners();
+      return false;
+    } catch (error) {
+      _lastError = 'Download failed: $error';
       _progress.remove(track.id);
       _cancelTokens.remove(track.id);
       notifyListeners();
@@ -159,10 +185,7 @@ class DownloadService extends ChangeNotifier {
   Future<void> _persist() async {
     final payload = _downloadedMeta.entries
         .map(
-          (e) => {
-            'localPath': _localPaths[e.key],
-            'track': e.value.toJson(),
-          },
+          (e) => {'localPath': _localPaths[e.key], 'track': e.value.toJson()},
         )
         .toList();
     await _prefs?.setString(_downloadsKey, jsonEncode(payload));

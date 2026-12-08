@@ -5,10 +5,12 @@ import '../core/theme/app_theme.dart';
 import '../models/audio_models.dart';
 import '../services/auth_sync_service.dart';
 import '../services/catalog_provider.dart';
+import '../services/download_access_service.dart';
 import '../services/download_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/artwork_tile.dart';
 import 'account_sync_screen.dart';
+import 'download_access_screen.dart';
 import 'playlist_detail_screen.dart';
 
 /// User Library tab displaying Liked Audio, Recently Played, and Custom Playlists.
@@ -59,6 +61,7 @@ class LibraryScreen extends StatelessWidget {
     final storage = context.watch<StorageService>();
     final catalog = context.watch<CatalogProvider>();
     final downloads = context.watch<DownloadService>();
+    final access = context.watch<DownloadAccessService>();
     final authSync = context.watch<AuthSyncService>();
 
     final downloadedPlaylist = AudioPlaylist(
@@ -113,9 +116,7 @@ class LibraryScreen extends StatelessWidget {
             children: [
               Text(
                 'Your Library',
-                style: Theme.of(context)
-                    .textTheme
-                    .headlineMedium
+                style: Theme.of(context).textTheme.headlineMedium
                     ?.copyWith(fontSize: 26),
               ),
               IconButton.filledTonal(
@@ -150,11 +151,30 @@ class LibraryScreen extends StatelessWidget {
             },
           ),
           const SizedBox(height: 10),
+          _LibraryTile(
+            title: access.hasSubscription
+                ? 'Noorify Plus • Active'
+                : 'Downloads & Noorify Plus',
+            subtitle: access.hasSubscription
+                ? 'Unlimited offline downloads'
+                : 'Subscribe or watch a rewarded ad per download',
+            icon: access.hasSubscription
+                ? Icons.verified_rounded
+                : Icons.workspace_premium_outlined,
+            accentColor: AppTheme.gold,
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const DownloadAccessScreen(),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
           if (downloads.supportedOnPlatform) ...[
             _LibraryTile(
               title: downloadedPlaylist.title,
-              subtitle:
-                  '${downloads.downloadedTracks.length} offline tracks',
+              subtitle: '${downloads.downloadedTracks.length} offline tracks',
               icon: Icons.download_done_rounded,
               accentColor: const Color(0xFF15803D),
               onTap: () {
@@ -190,7 +210,8 @@ class LibraryScreen extends StatelessWidget {
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
-                  builder: (_) => PlaylistDetailScreen(playlist: recentPlaylist),
+                  builder: (_) =>
+                      PlaylistDetailScreen(playlist: recentPlaylist),
                 ),
               );
             },

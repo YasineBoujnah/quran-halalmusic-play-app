@@ -3,8 +3,10 @@ import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:quran_app/models/audio_models.dart';
 import 'package:quran_app/services/audio_player_service.dart';
+import 'package:quran_app/services/download_access_service.dart';
 import 'package:quran_app/services/download_service.dart';
 import 'package:quran_app/services/storage_service.dart';
 
@@ -16,6 +18,7 @@ class FakeAudioBackend implements AudioBackend {
 
   final List<String> playedUrls = [];
   final List<String> playedFiles = [];
+  final List<Duration> seekPositions = [];
   bool throwOnPlay = false;
   bool paused = false;
   bool stopped = false;
@@ -71,6 +74,7 @@ class FakeAudioBackend implements AudioBackend {
 
   @override
   Future<void> seek(Duration position) async {
+    seekPositions.add(position);
     positionController.add(position);
   }
 
@@ -148,51 +152,140 @@ void main() {
       service.dispose();
     });
 
-    test('sets friendly error message when stream fails and recovers on retry',
-        () async {
-      final backend = FakeAudioBackend()..throwOnPlay = true;
-      final service = AudioPlayerService(
-        backend: backend,
-        enableBackgroundService: false,
-      );
+    test(
+      'sets friendly error message when stream fails and recovers on retry',
+      () async {
+        final backend = FakeAudioBackend()..throwOnPlay = true;
+        final service = AudioPlayerService(
+          backend: backend,
+          enableBackgroundService: false,
+        );
 
-      await service.playTrack(track1);
-      expect(service.isPlaying, isFalse);
-      expect(service.errorMessage, isNotNull);
+        await service.playTrack(track1);
+        expect(service.isPlaying, isFalse);
+        expect(service.errorMessage, isNotNull);
 
-      backend.throwOnPlay = false;
-      await service.retryCurrent();
-      expect(service.isPlaying, isTrue);
-      expect(service.errorMessage, isNull);
+        backend.throwOnPlay = false;
+        await service.retryCurrent();
+        expect(service.isPlaying, isTrue);
+        expect(service.errorMessage, isNull);
 
-      service.dispose();
-    });
+        service.dispose();
+      },
+    );
 
-    test('plays local offline file when downloaded via DownloadService',
-        () async {
-      final tempDir = await Directory.systemTemp.createTemp('noorify_dl_test');
-      final fakeMp3 = File('${tempDir.path}${Platform.pathSeparator}001.mp3');
-      await fakeMp3.writeAsBytes([1, 2, 3, 4]);
-
-      final downloads = DownloadService(skipPrefsInit: true);
-      await downloads.init();
-      downloads.debugRegisterDownload(track1, fakeMp3.path);
-
+    test('marks a track completed when playback reaches its end', () async {
       final backend = FakeAudioBackend();
+      final storage = StorageService(skipPrefsInit: true);
+      await storage.init();
       final service = AudioPlayerService(
         backend: backend,
-        downloads: downloads,
+        storage: storage,
         enableBackgroundService: false,
       );
 
       await service.playTrack(track1);
-      expect(service.playingOfflineFile, isTrue);
-      expect(backend.playedFiles.single, fakeMp3.path);
-      expect(backend.playedUrls, isEmpty);
+      backend.completeController.add(null);
+      await Future<void>.delayed(Duration.zero);
 
+      expect(storage.isCompleted(track1.id), isTrue);
       service.dispose();
-      downloads.dispose();
-      await tempDir.delete(recursive: true);
     });
+
+    test('restores the saved queue and exact playback position', () async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = StorageService();
+      await storage.init();
+      final firstBackend = FakeAudioBackend();
+      final firstSession = AudioPlayerService(
+        backend: firstBackend,
+        storage: storage,
+        enableBackgroundService: false,
+      );
+      await firstSession.playTrack(
+        track1,
+        contextQueue: const [track1, track2],
+      );
+      firstBackend.positionController.add(const Duration(seconds: 43));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await storage.savePlaybackCheckpoint(
+        queue: firstSession.queue,
+        currentIndex: firstSession.currentIndex,
+        position: firstSession.position,
+      );
+      firstSession.dispose();
+
+      final restoredStorage = StorageService();
+      await restoredStorage.init();
+      final restoredBackend = FakeAudioBackend();
+      final restoredSession = AudioPlayerService(
+        backend: restoredBackend,
+        storage: restoredStorage,
+        enableBackgroundService: false,
+      );
+      await restoredSession.restoreLastSession();
+
+      expect(restoredSession.currentTrack?.id, track1.id);
+      expect(restoredSession.queue, hasLength(2));
+      expect(restoredSession.position, const Duration(seconds: 43));
+
+      await restoredSession.togglePlayPause();
+      expect(restoredBackend.playedUrls.single, track1.streamUrl);
+      expect(
+        restoredBackend.seekPositions,
+        contains(const Duration(seconds: 43)),
+      );
+
+      restoredSession.dispose();
+    });
+
+    test(
+      'plays local offline file when downloaded via DownloadService',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'noorify_dl_test',
+        );
+        final fakeMp3 = File('${tempDir.path}${Platform.pathSeparator}001.mp3');
+        await fakeMp3.writeAsBytes([1, 2, 3, 4]);
+
+        final downloads = DownloadService(skipPrefsInit: true);
+        await downloads.init();
+        downloads.debugRegisterDownload(track1, fakeMp3.path);
+
+        final backend = FakeAudioBackend();
+        final service = AudioPlayerService(
+          backend: backend,
+          downloads: downloads,
+          enableBackgroundService: false,
+        );
+
+        await service.playTrack(track1);
+        expect(service.playingOfflineFile, isTrue);
+        expect(backend.playedFiles.single, fakeMp3.path);
+        expect(backend.playedUrls, isEmpty);
+
+        service.dispose();
+        downloads.dispose();
+        await tempDir.delete(recursive: true);
+      },
+    );
+
+    test(
+      'requires download authorization before downloading a track',
+      () async {
+        final access = DownloadAccessService(skipInitialization: true);
+        await access.init();
+        final downloads = DownloadService(skipPrefsInit: true, access: access);
+        await downloads.init();
+
+        final downloaded = await downloads.downloadTrack(track1);
+
+        expect(downloaded, isFalse);
+        expect(downloads.lastError, contains('Billing is disabled'));
+        expect(downloads.isDownloaded(track1.id), isFalse);
+        access.dispose();
+        downloads.dispose();
+      },
+    );
   });
 }

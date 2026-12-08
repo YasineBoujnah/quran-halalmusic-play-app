@@ -84,6 +84,7 @@ class AudioPlayerService extends ChangeNotifier {
     _subscriptions.addAll([
       _backend.onPositionChanged.listen((pos) {
         _position = pos;
+        _saveCheckpoint();
         if ((pos.inSeconds - _lastSyncedSecond).abs() >= 1) {
           _lastSyncedSecond = pos.inSeconds;
           _syncBackground();
@@ -116,6 +117,7 @@ class AudioPlayerService extends ChangeNotifier {
   NoorifyAudioHandler? _bgHandler;
   int _lastSyncedSecond = -1;
   bool _playingOfflineFile = false;
+  bool _restoredNeedsStart = false;
 
   List<AudioTrack> _queue = [];
   int _currentIndex = -1;
@@ -135,8 +137,8 @@ class AudioPlayerService extends ChangeNotifier {
   int get currentIndex => _currentIndex;
   AudioTrack? get currentTrack =>
       (_currentIndex >= 0 && _currentIndex < _queue.length)
-          ? _queue[_currentIndex]
-          : null;
+      ? _queue[_currentIndex]
+      : null;
   bool get isPlaying => _playerState == PlayerState.playing;
   bool get isBuffering => _isBuffering;
   Duration get position => _position;
@@ -174,6 +176,7 @@ class AudioPlayerService extends ChangeNotifier {
           await _backend.stop();
           _playerState = PlayerState.stopped;
           _position = Duration.zero;
+          _saveCheckpoint();
           _syncBackground();
           notifyListeners();
         },
@@ -227,6 +230,7 @@ class AudioPlayerService extends ChangeNotifier {
 
     _queue = targetQueue;
     _currentIndex = idx;
+    _restoredNeedsStart = false;
     await _startCurrent();
   }
 
@@ -245,16 +249,45 @@ class AudioPlayerService extends ChangeNotifier {
       _currentIndex = startIndex.clamp(0, list.length - 1);
     }
     _queue = list;
+    _restoredNeedsStart = false;
     await _startCurrent();
   }
 
-  Future<void> _startCurrent() async {
+  Future<void> restoreLastSession() async {
+    final checkpoint = storage?.playbackCheckpoint;
+    if (checkpoint == null) return;
+    _queue = List<AudioTrack>.from(checkpoint.queue);
+    _currentIndex = checkpoint.currentIndex;
+    _position = checkpoint.position;
+    _duration = Duration(seconds: currentTrack?.durationSeconds ?? 0);
+    _playerState = PlayerState.paused;
+    _restoredNeedsStart = true;
+    _syncBackground();
+    notifyListeners();
+  }
+
+  Future<void> resumeLastSession() async {
+    if (currentTrack == null) return;
+    await togglePlayPause();
+  }
+
+  void _saveCheckpoint() {
+    final store = storage;
+    if (store == null || currentTrack == null) return;
+    store.savePlaybackCheckpoint(
+      queue: _queue,
+      currentIndex: _currentIndex,
+      position: _position,
+    );
+  }
+
+  Future<void> _startCurrent({Duration resumePosition = Duration.zero}) async {
     final track = currentTrack;
     if (track == null) return;
 
     _errorMessage = null;
     _isBuffering = true;
-    _position = Duration.zero;
+    _position = resumePosition;
     _lastSyncedSecond = -1;
     _duration = track.durationSeconds > 0
         ? Duration(seconds: track.durationSeconds)
@@ -274,8 +307,13 @@ class AudioPlayerService extends ChangeNotifier {
       if (_playbackSpeed != 1.0) {
         await _backend.setPlaybackRate(_playbackSpeed);
       }
+      if (resumePosition > Duration.zero) {
+        await _backend.seek(resumePosition);
+      }
       _playerState = PlayerState.playing;
       _isBuffering = false;
+      _restoredNeedsStart = false;
+      _saveCheckpoint();
       await storage?.recordRecent(track);
     } catch (e) {
       _isBuffering = false;
@@ -284,6 +322,7 @@ class AudioPlayerService extends ChangeNotifier {
       _errorMessage = 'Could not stream audio. Check connection and tap retry.';
     }
     _syncBackground();
+    _saveCheckpoint();
     notifyListeners();
   }
 
@@ -292,12 +331,15 @@ class AudioPlayerService extends ChangeNotifier {
     if (isPlaying) {
       await _backend.pause();
       _playerState = PlayerState.paused;
+    } else if (_playerState == PlayerState.paused && _restoredNeedsStart) {
+      await _startCurrent(resumePosition: _position);
     } else if (_playerState == PlayerState.paused) {
       await _backend.resume();
       _playerState = PlayerState.playing;
     } else {
       await _startCurrent();
     }
+    _saveCheckpoint();
     _syncBackground();
     notifyListeners();
   }
@@ -308,6 +350,7 @@ class AudioPlayerService extends ChangeNotifier {
     _position = target;
     _syncBackground();
     notifyListeners();
+    _saveCheckpoint();
     try {
       await _backend.seek(target);
     } catch (_) {}
@@ -336,6 +379,7 @@ class AudioPlayerService extends ChangeNotifier {
       await _backend.stop();
       _playerState = PlayerState.stopped;
       _position = Duration.zero;
+      _saveCheckpoint();
       notifyListeners();
     }
   }
@@ -418,6 +462,10 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   Future<void> _handleTrackComplete() async {
+    final completedTrack = currentTrack;
+    if (completedTrack != null) {
+      await storage?.recordCompleted(completedTrack);
+    }
     if (_stopAfterCurrent) {
       _stopAfterCurrent = false;
       _playerState = PlayerState.stopped;

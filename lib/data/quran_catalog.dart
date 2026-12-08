@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:http/http.dart' as http;
 
@@ -24,7 +25,7 @@ class QuranCatalog {
       accentHex: 0xFF10B981,
       tagline: 'Imam of Masjid al-Haram — deeply moving, soul-stirring cadence',
       featured: true,
-      imageAsset: 'assets/images/quran_cover.jpg',
+      imageAsset: 'assets/images/yasser_al_dosari.jpg',
     ),
     Reciter(
       id: 'mishary-alafasy',
@@ -37,7 +38,6 @@ class QuranCatalog {
       accentHex: 0xFF0D9488,
       tagline: 'Crystal-clear Tajweed and serene melodic flow',
       featured: true,
-      imageAsset: 'assets/images/reciter_madinah.jpg',
     ),
     Reciter(
       id: 'abdulrahman-sudais',
@@ -50,7 +50,7 @@ class QuranCatalog {
       accentHex: 0xFFD4AF37,
       tagline: 'Iconic Masjid al-Haram Taraweeh & Hajj voice',
       featured: true,
-      imageAsset: 'assets/images/quran_cover.jpg',
+      imageAsset: 'assets/images/abdul_rahman_al_sudais.png',
     ),
     Reciter(
       id: 'maher-muaiqly',
@@ -63,7 +63,6 @@ class QuranCatalog {
       accentHex: 0xFF2E7D32,
       tagline: 'Calm, balanced, and deeply comforting night recitation',
       featured: true,
-      imageAsset: 'assets/images/nasheed_peace.jpg',
     ),
     Reciter(
       id: 'saad-ghamdi',
@@ -76,7 +75,6 @@ class QuranCatalog {
       accentHex: 0xFF059669,
       tagline: 'Beloved clarity for memorization & daily listening',
       featured: true,
-      imageAsset: 'assets/images/reciter_madinah.jpg',
     ),
     Reciter(
       id: 'mansour-salimi',
@@ -88,7 +86,6 @@ class QuranCatalog {
       surahTotal: 114,
       accentHex: 0xFF14B8A6,
       tagline: 'Heart-softening pauses for quiet contemplation',
-      imageAsset: 'assets/images/nasheed_peace.jpg',
     ),
     Reciter(
       id: 'nasser-qatami',
@@ -100,7 +97,6 @@ class QuranCatalog {
       surahTotal: 114,
       accentHex: 0xFFB45309,
       tagline: 'Rich, resonant tone for deep spiritual focus',
-      imageAsset: 'assets/images/reciter_classical.jpg',
     ),
     Reciter(
       id: 'mahmoud-husary',
@@ -112,7 +108,6 @@ class QuranCatalog {
       surahTotal: 114,
       accentHex: 0xFF15803D,
       tagline: 'Gold-standard classical Egyptian Tajweed precision',
-      imageAsset: 'assets/images/reciter_classical.jpg',
     ),
     Reciter(
       id: 'abdulbasit-abdulsamad',
@@ -124,7 +119,6 @@ class QuranCatalog {
       surahTotal: 114,
       accentHex: 0xFFCA8A04,
       tagline: 'Timeless golden voice revered across generations',
-      imageAsset: 'assets/images/reciter_classical.jpg',
     ),
     Reciter(
       id: 'saud-shuraim',
@@ -136,29 +130,147 @@ class QuranCatalog {
       surahTotal: 114,
       accentHex: 0xFF047857,
       tagline: 'Brisk, clear, and majestic Haramain rhythm',
-      imageAsset: 'assets/images/quran_cover.jpg',
     ),
   ];
 
   /// Minimal offline fallback list in case asset loading fails in isolated tests.
   static const List<SurahInfo> fallbackSurahs = [
-    SurahInfo(number: 1, arabicName: 'سُورَةُ ٱلْفَاتِحَةِ', englishName: 'Al-Faatiha', meaning: 'The Opening', ayahCount: 7, revelationType: 'Meccan'),
-    SurahInfo(number: 2, arabicName: 'سُورَةُ البَقَرَةِ', englishName: 'Al-Baqara', meaning: 'The Cow', ayahCount: 286, revelationType: 'Medinan'),
-    SurahInfo(number: 12, arabicName: 'سُورَةُ يُوسُفَ', englishName: 'Yusuf', meaning: 'Joseph', ayahCount: 111, revelationType: 'Meccan'),
-    SurahInfo(number: 18, arabicName: 'سُورَةُ الكَهۡفِ', englishName: 'Al-Kahf', meaning: 'The Cave', ayahCount: 110, revelationType: 'Meccan'),
-    SurahInfo(number: 19, arabicName: 'سُورَةُ مَرۡيَمَ', englishName: 'Maryam', meaning: 'Mary', ayahCount: 98, revelationType: 'Meccan'),
-    SurahInfo(number: 36, arabicName: 'سُورَةُ يسٓ', englishName: 'Yaseen', meaning: 'Yaseen', ayahCount: 83, revelationType: 'Meccan'),
-    SurahInfo(number: 55, arabicName: 'سُورَةُ الرَّحۡمَٰن', englishName: 'Ar-Rahmaan', meaning: 'The Beneficent', ayahCount: 78, revelationType: 'Medinan'),
-    SurahInfo(number: 56, arabicName: 'سُورَةُ الوَاقِعَةِ', englishName: 'Al-Waaqia', meaning: 'The Inevitable', ayahCount: 96, revelationType: 'Meccan'),
-    SurahInfo(number: 67, arabicName: 'سُورَةُ المُلۡكِ', englishName: 'Al-Mulk', meaning: 'The Sovereignty', ayahCount: 30, revelationType: 'Meccan'),
-    SurahInfo(number: 78, arabicName: 'سُورَةُ النَّبَإِ', englishName: 'An-Naba', meaning: 'The Announcement', ayahCount: 40, revelationType: 'Meccan'),
-    SurahInfo(number: 87, arabicName: 'سُورَةُ الأَعۡلَىٰ', englishName: 'Al-A\'laa', meaning: 'The Most High', ayahCount: 19, revelationType: 'Meccan'),
-    SurahInfo(number: 93, arabicName: 'سُورَةُ الضُّحَىٰ', englishName: 'Ad-Dhuhaa', meaning: 'The Morning Hours', ayahCount: 11, revelationType: 'Meccan'),
-    SurahInfo(number: 94, arabicName: 'سُورَةُ الشَّرۡحِ', englishName: 'Ash-Sharh', meaning: 'The Consolation', ayahCount: 8, revelationType: 'Meccan'),
-    SurahInfo(number: 97, arabicName: 'سُورَةُ القَدۡرِ', englishName: 'Al-Qadr', meaning: 'The Power, Fate', ayahCount: 5, revelationType: 'Meccan'),
-    SurahInfo(number: 112, arabicName: 'سُورَةُ الإِخۡلَاصِ', englishName: 'Al-Ikhlaas', meaning: 'Sincerity', ayahCount: 4, revelationType: 'Meccan'),
-    SurahInfo(number: 113, arabicName: 'سُورَةُ الفَلَقِ', englishName: 'Al-Falaq', meaning: 'The Dawn', ayahCount: 5, revelationType: 'Meccan'),
-    SurahInfo(number: 114, arabicName: 'سُورَةُ النَّاسِ', englishName: 'An-Naas', meaning: 'Mankind', ayahCount: 6, revelationType: 'Meccan'),
+    SurahInfo(
+      number: 1,
+      arabicName: 'سُورَةُ ٱلْفَاتِحَةِ',
+      englishName: 'Al-Faatiha',
+      meaning: 'The Opening',
+      ayahCount: 7,
+      revelationType: 'Meccan',
+    ),
+    SurahInfo(
+      number: 2,
+      arabicName: 'سُورَةُ البَقَرَةِ',
+      englishName: 'Al-Baqara',
+      meaning: 'The Cow',
+      ayahCount: 286,
+      revelationType: 'Medinan',
+    ),
+    SurahInfo(
+      number: 12,
+      arabicName: 'سُورَةُ يُوسُفَ',
+      englishName: 'Yusuf',
+      meaning: 'Joseph',
+      ayahCount: 111,
+      revelationType: 'Meccan',
+    ),
+    SurahInfo(
+      number: 18,
+      arabicName: 'سُورَةُ الكَهۡفِ',
+      englishName: 'Al-Kahf',
+      meaning: 'The Cave',
+      ayahCount: 110,
+      revelationType: 'Meccan',
+    ),
+    SurahInfo(
+      number: 19,
+      arabicName: 'سُورَةُ مَرۡيَمَ',
+      englishName: 'Maryam',
+      meaning: 'Mary',
+      ayahCount: 98,
+      revelationType: 'Meccan',
+    ),
+    SurahInfo(
+      number: 36,
+      arabicName: 'سُورَةُ يسٓ',
+      englishName: 'Yaseen',
+      meaning: 'Yaseen',
+      ayahCount: 83,
+      revelationType: 'Meccan',
+    ),
+    SurahInfo(
+      number: 55,
+      arabicName: 'سُورَةُ الرَّحۡمَٰن',
+      englishName: 'Ar-Rahmaan',
+      meaning: 'The Beneficent',
+      ayahCount: 78,
+      revelationType: 'Medinan',
+    ),
+    SurahInfo(
+      number: 56,
+      arabicName: 'سُورَةُ الوَاقِعَةِ',
+      englishName: 'Al-Waaqia',
+      meaning: 'The Inevitable',
+      ayahCount: 96,
+      revelationType: 'Meccan',
+    ),
+    SurahInfo(
+      number: 67,
+      arabicName: 'سُورَةُ المُلۡكِ',
+      englishName: 'Al-Mulk',
+      meaning: 'The Sovereignty',
+      ayahCount: 30,
+      revelationType: 'Meccan',
+    ),
+    SurahInfo(
+      number: 78,
+      arabicName: 'سُورَةُ النَّبَإِ',
+      englishName: 'An-Naba',
+      meaning: 'The Announcement',
+      ayahCount: 40,
+      revelationType: 'Meccan',
+    ),
+    SurahInfo(
+      number: 87,
+      arabicName: 'سُورَةُ الأَعۡلَىٰ',
+      englishName: 'Al-A\'laa',
+      meaning: 'The Most High',
+      ayahCount: 19,
+      revelationType: 'Meccan',
+    ),
+    SurahInfo(
+      number: 93,
+      arabicName: 'سُورَةُ الضُّحَىٰ',
+      englishName: 'Ad-Dhuhaa',
+      meaning: 'The Morning Hours',
+      ayahCount: 11,
+      revelationType: 'Meccan',
+    ),
+    SurahInfo(
+      number: 94,
+      arabicName: 'سُورَةُ الشَّرۡحِ',
+      englishName: 'Ash-Sharh',
+      meaning: 'The Consolation',
+      ayahCount: 8,
+      revelationType: 'Meccan',
+    ),
+    SurahInfo(
+      number: 97,
+      arabicName: 'سُورَةُ القَدۡرِ',
+      englishName: 'Al-Qadr',
+      meaning: 'The Power, Fate',
+      ayahCount: 5,
+      revelationType: 'Meccan',
+    ),
+    SurahInfo(
+      number: 112,
+      arabicName: 'سُورَةُ الإِخۡلَاصِ',
+      englishName: 'Al-Ikhlaas',
+      meaning: 'Sincerity',
+      ayahCount: 4,
+      revelationType: 'Meccan',
+    ),
+    SurahInfo(
+      number: 113,
+      arabicName: 'سُورَةُ الفَلَقِ',
+      englishName: 'Al-Falaq',
+      meaning: 'The Dawn',
+      ayahCount: 5,
+      revelationType: 'Meccan',
+    ),
+    SurahInfo(
+      number: 114,
+      arabicName: 'سُورَةُ النَّاسِ',
+      englishName: 'An-Naas',
+      meaning: 'Mankind',
+      ayahCount: 6,
+      revelationType: 'Meccan',
+    ),
   ];
 
   /// Mood/topic tags mapped to well-known Surahs for AI and smart search.
@@ -181,7 +293,9 @@ class QuranCatalog {
       94 => ['relief', 'stress', 'anxious', 'study', 'focus', 'hope'],
       97 => ['ramadan', 'night', 'peace', 'blessing', 'sleep'],
       103 => ['time', 'focus', 'work', 'patience', 'short'],
-      112 || 113 || 114 => ['sleep', 'protection', 'morning', 'evening', 'anxiety', 'dhikr'],
+      112 ||
+      113 ||
+      114 => ['sleep', 'protection', 'morning', 'evening', 'anxiety', 'dhikr'],
       _ => ['quran', 'reflection', 'tilawah'],
     };
   }
@@ -269,9 +383,7 @@ class QuranCatalog {
     }
 
     List<AudioTrack> pickTracks(List<(String, int)> pairs) {
-      return [
-        for (final pair in pairs) ?trackFor(pair.$1, pair.$2),
-      ];
+      return [for (final pair in pairs) ?trackFor(pair.$1, pair.$2)];
     }
 
     return [
@@ -279,8 +391,7 @@ class QuranCatalog {
         id: 'pl-yasser-gems',
         title: 'Yasser Al-Dosari Essentials',
         subtitle: 'Heart-softening Haramain gems',
-        description:
-            'Sheikh Yasser Al-Dosari\'s most beloved emotional recitations — from Ad-Duha and Maryam to Al-Mulk and Yusuf.',
+        description: 'Sheikh Yasser Al-Dosari\'s most beloved emotional recitations — from Ad-Duha and Maryam to Al-Mulk and Yusuf.',
         kind: AudioKind.quran,
         accentHex: 0xFF10B981,
         secondaryHex: 0xFF064E3B,
@@ -301,8 +412,7 @@ class QuranCatalog {
         id: 'pl-night-sakina',
         title: 'Night Tranquility & Sleep',
         subtitle: 'Al-Mulk, Ar-Rahman & soothing Qira\'ah',
-        description:
-            'Calming night recitations curated for winding down before sleep and inviting sakina (serenity) into the heart.',
+        description: 'Calming night recitations curated for winding down before sleep and inviting sakina (serenity) into the heart.',
         kind: AudioKind.quran,
         accentHex: 0xFF0D9488,
         secondaryHex: 0xFF134E4A,
@@ -323,8 +433,7 @@ class QuranCatalog {
         id: 'pl-friday-kahf',
         title: 'Jumu\'ah & Friday Light',
         subtitle: 'Surah Al-Kahf across iconic voices',
-        description:
-            'Illuminate your Friday between the two Fridays with Surah Al-Kahf, Al-Jumu\'a, and Friday blessings.',
+        description: 'Illuminate your Friday between the two Fridays with Surah Al-Kahf, Al-Jumu\'a, and Friday blessings.',
         kind: AudioKind.quran,
         accentHex: 0xFFD4AF37,
         secondaryHex: 0xFF78350F,
@@ -343,8 +452,7 @@ class QuranCatalog {
         id: 'pl-morning-barakah',
         title: 'Morning Barakah & Protection',
         subtitle: 'Fajr clarity, Yasin & Al-Mu\'awwidhat',
-        description:
-            'Begin your morning with energy, gratitude, and protection from top Madinah and Makkah reciters.',
+        description: 'Begin your morning with energy, gratitude, and protection from top Madinah and Makkah reciters.',
         kind: AudioKind.quran,
         accentHex: 0xFF059669,
         secondaryHex: 0xFF065F46,
@@ -364,8 +472,7 @@ class QuranCatalog {
         id: 'pl-haramain-legends',
         title: 'Haramain & Classical Masters',
         subtitle: 'Sudais, Al-Husary, Abdul Basit & Shuraim',
-        description:
-            'Timeless voices from Makkah, Madinah, and classic Egyptian Tajweed masters.',
+        description: 'Timeless voices from Makkah, Madinah, and classic Egyptian Tajweed masters.',
         kind: AudioKind.quran,
         accentHex: 0xFFCA8A04,
         secondaryHex: 0xFF422006,
@@ -396,8 +503,9 @@ class QuranCatalog {
 
       final decoded = jsonDecode(response.body) as Map<String, dynamic>;
       final rawList = (decoded['reciters'] as List<dynamic>?) ?? const [];
-      final existingServers =
-          famousReciters.map((r) => r.serverUrl.toLowerCase()).toSet();
+      final existingServers = famousReciters
+          .map((r) => r.serverUrl.toLowerCase())
+          .toSet();
 
       final extras = <Reciter>[];
       for (final item in rawList) {

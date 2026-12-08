@@ -17,11 +17,14 @@ class AccountSyncScreen extends StatefulWidget {
 class _AccountSyncScreenState extends State<AccountSyncScreen> {
   final _nameController = TextEditingController();
   final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
   final _endpointController = TextEditingController();
   final _apiKeyController = TextEditingController();
   final _syncCodeController = TextEditingController();
   bool _autoSync = true;
   bool _showCloudForm = false;
+  bool _creatingAccount = true;
+  bool _authBusy = false;
 
   @override
   void initState() {
@@ -36,6 +39,7 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
   void dispose() {
     _nameController.dispose();
     _emailController.dispose();
+    _passwordController.dispose();
     _endpointController.dispose();
     _apiKeyController.dispose();
     _syncCodeController.dispose();
@@ -50,9 +54,7 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
 
     return Scaffold(
       backgroundColor: AppTheme.background,
-      appBar: AppBar(
-        title: const Text('Account & Cloud Sync'),
-      ),
+      appBar: AppBar(title: const Text('Account & Cloud Sync')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
         children: [
@@ -66,25 +68,23 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                 end: Alignment.bottomRight,
                 colors: [Color(0xFF143528), AppTheme.surface],
               ),
-              border: Border.all(
-                color: AppTheme.gold.withValues(alpha: 0.35),
-              ),
+              border: Border.all(color: AppTheme.gold.withValues(alpha: 0.35)),
             ),
             child: Row(
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Image.asset(
-                    'assets/images/noorify_logo.jpg',
-                    width: 56,
-                    height: 56,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const Icon(
-                      Icons.person_rounded,
-                      size: 48,
-                      color: AppTheme.emerald,
-                    ),
-                  ),
+                CircleAvatar(
+                  radius: 28,
+                  backgroundColor: AppTheme.surfaceHighlight,
+                  backgroundImage: account?.photoUrl == null
+                      ? null
+                      : NetworkImage(account!.photoUrl!),
+                  child: account?.photoUrl == null
+                      ? const Icon(
+                          Icons.person_rounded,
+                          size: 32,
+                          color: AppTheme.emerald,
+                        )
+                      : null,
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -133,15 +133,70 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
 
           if (account == null) ...[
             Text(
-              'Sign In or Create Profile (Optional)',
+              _creatingAccount ? 'Create your account' : 'Sign in',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
+            if (sync.pendingVerificationEmail != null) ...[
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppTheme.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: AppTheme.gold.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Verification link sent to ${sync.pendingVerificationEmail}',
+                      style: const TextStyle(color: AppTheme.textPrimary),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      sync.statusMessage ?? 'Open the link, then verify here.',
+                      style: const TextStyle(
+                        color: AppTheme.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: _authBusy
+                          ? null
+                          : () => _runAuthAction(sync.checkEmailVerification),
+                      child: const Text("I've verified my email"),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+            if (_creatingAccount) ...[
+              TextField(
+                controller: _nameController,
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(
+                  labelText: 'Display Name',
+                  hintText: 'e.g. Yassine',
+                  filled: true,
+                  fillColor: AppTheme.surface,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
             TextField(
-              controller: _nameController,
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
               decoration: InputDecoration(
-                labelText: 'Display Name',
-                hintText: 'e.g. Yassine',
+                labelText: 'Email',
+                hintText: 'you@example.com',
                 filled: true,
                 fillColor: AppTheme.surface,
                 border: OutlineInputBorder(
@@ -150,13 +205,13 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             TextField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
+              controller: _passwordController,
+              obscureText: true,
               decoration: InputDecoration(
-                labelText: 'Email',
-                hintText: 'you@example.com',
+                labelText: 'Password',
+                helperText: _creatingAccount ? 'At least 6 characters' : null,
                 filled: true,
                 fillColor: AppTheme.surface,
                 border: OutlineInputBorder(
@@ -175,33 +230,39 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                   borderRadius: BorderRadius.circular(24),
                 ),
               ),
-              onPressed: () async {
-                final email = _emailController.text.trim();
-                if (email.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Please enter an email')),
-                  );
-                  return;
-                }
-                await sync.signIn(
-                  displayName: _nameController.text,
-                  email: email,
-                );
-              },
+              onPressed: _authBusy ? null : () => _submitEmailAuth(sync),
               icon: const Icon(Icons.login_rounded),
-              label: const Text(
-                'Continue with Profile',
-                style: TextStyle(fontWeight: FontWeight.w700),
+              label: Text(
+                _authBusy
+                    ? 'Please wait...'
+                    : _creatingAccount
+                    ? 'Create account & verify email'
+                    : 'Sign in with email',
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
+            ),
+            TextButton(
+              onPressed: _authBusy
+                  ? null
+                  : () => setState(() => _creatingAccount = !_creatingAccount),
+              child: Text(
+                _creatingAccount
+                    ? 'Already have an account? Sign in'
+                    : 'New here? Create an account',
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: _authBusy
+                  ? null
+                  : () => _runAuthAction(sync.signInWithGoogle),
+              icon: const Icon(Icons.g_mobiledata_rounded, size: 27),
+              label: const Text('Continue with Google'),
             ),
             const SizedBox(height: 22),
           ],
 
           // Sync Controls
-          Text(
-            'Library Sync',
-            style: Theme.of(context).textTheme.titleLarge,
-          ),
+          Text('Library Sync', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.all(16),
@@ -269,10 +330,7 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                 const SizedBox(height: 4),
                 const Text(
                   'Copy your encrypted snapshot key to restore liked Surahs & playlists on another phone or browser.',
-                  style: TextStyle(
-                    color: AppTheme.textSecondary,
-                    fontSize: 12,
-                  ),
+                  style: TextStyle(color: AppTheme.textSecondary, fontSize: 12),
                 ),
                 const SizedBox(height: 10),
                 Row(
@@ -285,9 +343,7 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text(
-                                  'Sync Code copied to clipboard!',
-                                ),
+                                content: Text('Sync Code copied to clipboard!'),
                               ),
                             );
                           }
@@ -322,8 +378,9 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                     const SizedBox(width: 8),
                     FilledButton(
                       onPressed: () async {
-                        final ok =
-                            await sync.importSyncCode(_syncCodeController.text);
+                        final ok = await sync.importSyncCode(
+                          _syncCodeController.text,
+                        );
                         if (ok) _syncCodeController.clear();
                       },
                       child: const Text('Restore'),
@@ -347,7 +404,9 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
             ),
             backgroundColor: AppTheme.surface,
             collapsedBackgroundColor: AppTheme.surface,
-            title: const Text('Custom Cloud Endpoint (Firebase / Supabase REST)'),
+            title: const Text(
+              'Custom Cloud Endpoint (Firebase / Supabase REST)',
+            ),
             subtitle: Text(
               sync.remoteEndpoint.isEmpty
                   ? 'Optional remote URL for automatic cloud sync'
@@ -364,7 +423,8 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                       controller: _endpointController,
                       decoration: const InputDecoration(
                         labelText: 'JSON PUT/GET Endpoint URL',
-                        hintText: 'https://your-project.firebaseio.com/users/1.json',
+                        hintText:
+                            'https://your-project.firebaseio.com/users/1.json',
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -409,5 +469,41 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _submitEmailAuth(AuthSyncService sync) async {
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+    if (email.isEmpty || password.isEmpty) {
+      _showMessage('Enter your email and password.');
+      return;
+    }
+    await _runAuthAction(() async {
+      if (_creatingAccount) {
+        await sync.registerWithEmail(
+          displayName: _nameController.text,
+          email: email,
+          password: password,
+        );
+      } else {
+        await sync.signInWithEmail(email: email, password: password);
+      }
+    });
+  }
+
+  Future<void> _runAuthAction(Future<void> Function() action) async {
+    setState(() => _authBusy = true);
+    try {
+      await action();
+    } catch (error) {
+      _showMessage(error.toString());
+    } finally {
+      if (mounted) setState(() => _authBusy = false);
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 }

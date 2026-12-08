@@ -17,8 +17,7 @@ void main() {
   );
 
   group('AuthSyncService', () {
-    test('signs in, exports sync code, and restores onto second device storage',
-        () async {
+    test('exports sync code and restores onto second device storage', () async {
       final sourceStorage = StorageService(skipPrefsInit: true);
       await sourceStorage.init();
       await sourceStorage.toggleLike(sampleTrack);
@@ -30,10 +29,8 @@ void main() {
         skipPrefsInit: true,
       );
       await sourceAuth.init();
-      await sourceAuth.signIn(displayName: 'Yassine', email: 'y@example.com');
 
-      expect(sourceAuth.isSignedIn, isTrue);
-      expect(sourceAuth.account?.displayName, 'Yassine');
+      expect(sourceAuth.isSignedIn, isFalse);
 
       final code = sourceAuth.exportSyncCode();
       expect(code, startsWith('NOORIFY-SYNC:'));

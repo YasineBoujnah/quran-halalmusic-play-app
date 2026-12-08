@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -11,6 +12,8 @@ class StorageService extends ChangeNotifier {
   static const _likedKey = 'noorify_liked_tracks_v1';
   static const _recentKey = 'noorify_recent_tracks_v1';
   static const _playlistsKey = 'noorify_custom_playlists_v1';
+  static const _playbackKey = 'noorify_playback_checkpoint_v1';
+  static const _completedKey = 'noorify_completed_tracks_v1';
 
   final bool skipPrefsInit;
   SharedPreferences? _prefs;
@@ -18,6 +21,8 @@ class StorageService extends ChangeNotifier {
   final List<String> _likedIds = [];
   final List<AudioTrack> _recentTracks = [];
   final List<UserCustomPlaylist> _customPlaylists = [];
+  final Set<String> _completedTrackIds = {};
+  PlaybackCheckpoint? _playbackCheckpoint;
   bool _initialized = false;
 
   bool get initialized => _initialized;
@@ -25,6 +30,8 @@ class StorageService extends ChangeNotifier {
   List<AudioTrack> get recentTracks => List.unmodifiable(_recentTracks);
   List<UserCustomPlaylist> get customPlaylists =>
       List.unmodifiable(_customPlaylists);
+  List<String> get completedTrackIds => List.unmodifiable(_completedTrackIds);
+  PlaybackCheckpoint? get playbackCheckpoint => _playbackCheckpoint;
 
   Future<void> init() async {
     if (_initialized) return;
@@ -76,6 +83,19 @@ class StorageService extends ChangeNotifier {
           );
       } catch (_) {}
     }
+
+    final playbackRaw = prefs.getString(_playbackKey);
+    if (playbackRaw != null && playbackRaw.isNotEmpty) {
+      try {
+        _playbackCheckpoint = PlaybackCheckpoint.fromJson(
+          jsonDecode(playbackRaw) as Map<String, dynamic>,
+        );
+      } catch (_) {}
+    }
+
+    _completedTrackIds
+      ..clear()
+      ..addAll(prefs.getStringList(_completedKey) ?? const []);
   }
 
   bool isLiked(String trackId) => _likedIds.contains(trackId);
@@ -100,6 +120,33 @@ class StorageService extends ChangeNotifier {
     await _prefs?.setString(
       _recentKey,
       jsonEncode(_recentTracks.map((t) => t.toJson()).toList()),
+    );
+  }
+
+  bool isCompleted(String trackId) => _completedTrackIds.contains(trackId);
+
+  Future<void> recordCompleted(AudioTrack track) async {
+    if (!_completedTrackIds.add(track.id)) return;
+    notifyListeners();
+    await _prefs?.setStringList(_completedKey, _completedTrackIds.toList());
+  }
+
+  Future<void> savePlaybackCheckpoint({
+    required List<AudioTrack> queue,
+    required int currentIndex,
+    required Duration position,
+  }) async {
+    if (queue.isEmpty || currentIndex < 0 || currentIndex >= queue.length) {
+      return;
+    }
+    _playbackCheckpoint = PlaybackCheckpoint(
+      queue: List<AudioTrack>.unmodifiable(queue),
+      currentIndex: currentIndex,
+      position: position,
+    );
+    await _prefs?.setString(
+      _playbackKey,
+      jsonEncode(_playbackCheckpoint!.toJson()),
     );
   }
 
@@ -148,6 +195,8 @@ class StorageService extends ChangeNotifier {
     required List<String> likedIds,
     required List<UserCustomPlaylist> customPlaylists,
     required List<AudioTrack> recentTracks,
+    List<String> completedTrackIds = const [],
+    PlaybackCheckpoint? playbackCheckpoint,
   }) async {
     for (final id in likedIds.reversed) {
       if (!_likedIds.contains(id)) {
@@ -156,8 +205,9 @@ class StorageService extends ChangeNotifier {
     }
 
     for (final remotePl in customPlaylists) {
-      final existingIdx =
-          _customPlaylists.indexWhere((p) => p.id == remotePl.id);
+      final existingIdx = _customPlaylists.indexWhere(
+        (p) => p.id == remotePl.id,
+      );
       if (existingIdx == -1) {
         _customPlaylists.add(remotePl);
       } else {
@@ -181,6 +231,8 @@ class StorageService extends ChangeNotifier {
     if (_recentTracks.length > 25) {
       _recentTracks.removeRange(25, _recentTracks.length);
     }
+    _completedTrackIds.addAll(completedTrackIds);
+    _playbackCheckpoint ??= playbackCheckpoint;
 
     notifyListeners();
     await _prefs?.setStringList(_likedKey, _likedIds);
@@ -188,6 +240,48 @@ class StorageService extends ChangeNotifier {
     await _prefs?.setString(
       _recentKey,
       jsonEncode(_recentTracks.map((t) => t.toJson()).toList()),
+    );
+    await _prefs?.setStringList(_completedKey, _completedTrackIds.toList());
+    if (_playbackCheckpoint != null) {
+      await _prefs?.setString(
+        _playbackKey,
+        jsonEncode(_playbackCheckpoint!.toJson()),
+      );
+    }
+  }
+}
+
+class PlaybackCheckpoint {
+  const PlaybackCheckpoint({
+    required this.queue,
+    required this.currentIndex,
+    required this.position,
+  });
+
+  final List<AudioTrack> queue;
+  final int currentIndex;
+  final Duration position;
+
+  AudioTrack get currentTrack => queue[currentIndex];
+
+  Map<String, dynamic> toJson() => {
+    'queue': queue.map((track) => track.toJson()).toList(),
+    'currentIndex': currentIndex,
+    'positionMs': position.inMilliseconds,
+  };
+
+  factory PlaybackCheckpoint.fromJson(Map<String, dynamic> json) {
+    final tracks = (json['queue'] as List<dynamic>)
+        .map((item) => AudioTrack.fromJson(item as Map<String, dynamic>))
+        .toList();
+    final index = (json['currentIndex'] as int?) ?? 0;
+    if (tracks.isEmpty || index < 0 || index >= tracks.length) {
+      throw const FormatException('Invalid playback checkpoint queue');
+    }
+    return PlaybackCheckpoint(
+      queue: tracks,
+      currentIndex: index,
+      position: Duration(milliseconds: (json['positionMs'] as int?) ?? 0),
     );
   }
 }

@@ -1,6 +1,9 @@
 import 'dart:convert';
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -13,7 +16,10 @@ class AuthSyncService extends ChangeNotifier {
     required this.storage,
     this.client,
     this.skipPrefsInit = false,
-  });
+    FirebaseAuth? firebaseAuth,
+    GoogleSignIn? googleSignIn,
+  }) : _providedFirebaseAuth = firebaseAuth,
+       _providedGoogleSignIn = googleSignIn;
 
   static const _accountKey = 'noorify_user_account_v1';
   static const _lastSyncKey = 'noorify_last_sync_iso_v1';
@@ -25,8 +31,13 @@ class AuthSyncService extends ChangeNotifier {
   final StorageService storage;
   final http.Client? client;
   final bool skipPrefsInit;
+  final FirebaseAuth? _providedFirebaseAuth;
+  final GoogleSignIn? _providedGoogleSignIn;
 
   SharedPreferences? _prefs;
+  FirebaseAuth? _firebaseAuth;
+  GoogleSignIn? _googleSignIn;
+  bool _googleInitialized = false;
   UserAccount? _account;
   DateTime? _lastSyncedAt;
   String _remoteEndpoint = '';
@@ -35,6 +46,7 @@ class AuthSyncService extends ChangeNotifier {
   bool _isSyncing = false;
   String? _statusMessage;
   bool _initialized = false;
+  String? _pendingVerificationEmail;
 
   UserAccount? get account => _account;
   bool get isSignedIn => _account != null;
@@ -45,6 +57,7 @@ class AuthSyncService extends ChangeNotifier {
   bool get isSyncing => _isSyncing;
   String? get statusMessage => _statusMessage;
   bool get initialized => _initialized;
+  String? get pendingVerificationEmail => _pendingVerificationEmail;
 
   Future<void> init() async {
     if (_initialized) return;
@@ -54,22 +67,225 @@ class AuthSyncService extends ChangeNotifier {
         _loadPrefs();
       } catch (_) {}
     }
+    if (_firebaseConfigurationAvailable) {
+      try {
+        await _activateExistingFirebaseUser();
+      } on FirebaseException catch (error) {
+        _statusMessage = 'Firebase sign-in is unavailable: ${error.message}';
+      } catch (error) {
+        _statusMessage = 'Firebase sign-in is unavailable: $error';
+      }
+    } else {
+      _statusMessage =
+          'Add Firebase configuration to enable email and Google sign-in.';
+    }
     _initialized = true;
     notifyListeners();
+  }
+
+  bool get _firebaseConfigurationAvailable =>
+      _providedFirebaseAuth != null ||
+      Firebase.apps.isNotEmpty ||
+      (const String.fromEnvironment('FIREBASE_API_KEY').isNotEmpty &&
+          const String.fromEnvironment('FIREBASE_PROJECT_ID').isNotEmpty &&
+          const String.fromEnvironment('FIREBASE_MESSAGING_SENDER_ID')
+              .isNotEmpty &&
+          _firebaseAppId.isNotEmpty);
+
+  String get _firebaseAppId {
+    if (kIsWeb) return const String.fromEnvironment('FIREBASE_WEB_APP_ID');
+    return switch (defaultTargetPlatform) {
+      TargetPlatform.android => const String.fromEnvironment(
+        'FIREBASE_ANDROID_APP_ID',
+      ),
+      TargetPlatform.iOS => const String.fromEnvironment('FIREBASE_IOS_APP_ID'),
+      _ => '',
+    };
+  }
+
+  Future<FirebaseAuth> _auth() async {
+    if (_firebaseAuth != null) return _firebaseAuth!;
+    if (_providedFirebaseAuth != null) {
+      _firebaseAuth = _providedFirebaseAuth;
+      return _firebaseAuth!;
+    }
+
+    final app = Firebase.apps.isNotEmpty
+        ? Firebase.app()
+        : await Firebase.initializeApp(
+            options: FirebaseOptions(
+              apiKey: const String.fromEnvironment('FIREBASE_API_KEY'),
+              appId: _firebaseAppId,
+              messagingSenderId: const String.fromEnvironment(
+                'FIREBASE_MESSAGING_SENDER_ID',
+              ),
+              projectId: const String.fromEnvironment('FIREBASE_PROJECT_ID'),
+              authDomain: const String.fromEnvironment('FIREBASE_AUTH_DOMAIN'),
+              storageBucket: const String.fromEnvironment(
+                'FIREBASE_STORAGE_BUCKET',
+              ),
+            ),
+          );
+    _firebaseAuth = FirebaseAuth.instanceFor(app: app);
+    return _firebaseAuth!;
+  }
+
+  Future<void> _activateExistingFirebaseUser() async {
+    final auth = await _auth();
+    final user = auth.currentUser;
+    if (user == null) return;
+    await user.reload();
+    final refreshedUser = auth.currentUser;
+    if (refreshedUser == null) return;
+    if (refreshedUser.emailVerified || _isGoogleUser(refreshedUser)) {
+      await _acceptUser(refreshedUser);
+    } else {
+      _pendingVerificationEmail = refreshedUser.email;
+      _statusMessage =
+          'Verify your email using the link we sent, then return here.';
+    }
+  }
+
+  bool _isGoogleUser(User user) =>
+      user.providerData.any((provider) => provider.providerId == 'google.com');
+
+  Future<void> _acceptUser(User user) async {
+    final email = user.email;
+    if (email == null || email.isEmpty) {
+      throw StateError('The authenticated account did not provide an email.');
+    }
+    final name = user.displayName?.trim().isNotEmpty == true
+        ? user.displayName!.trim()
+        : email.split('@').first;
+    _account = UserAccount(
+      id: user.uid,
+      displayName: name,
+      email: email,
+      createdAtIso:
+          user.metadata.creationTime?.toUtc().toIso8601String() ??
+          DateTime.now().toUtc().toIso8601String(),
+      photoUrl: user.photoURL,
+    );
+    _pendingVerificationEmail = null;
+    _statusMessage = 'Signed in as $name';
+    await _prefs?.setString(_accountKey, jsonEncode(_account!.toJson()));
+    notifyListeners();
+    if (_autoSync) await syncNow();
+  }
+
+  Future<void> registerWithEmail({
+    required String displayName,
+    required String email,
+    required String password,
+  }) async {
+    final auth = await _auth();
+    final credential = await auth.createUserWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+    final user = credential.user;
+    if (user == null) {
+      throw StateError('Firebase did not return a newly created account.');
+    }
+    final name = displayName.trim();
+    if (name.isNotEmpty) await user.updateDisplayName(name);
+    await user.sendEmailVerification();
+    _account = null;
+    _pendingVerificationEmail = user.email;
+    _statusMessage = 'Verification link sent. Open it from your email, then tap Verify below.';
+    await _prefs?.remove(_accountKey);
+    notifyListeners();
+  }
+
+  Future<void> signInWithEmail({
+    required String email,
+    required String password,
+  }) async {
+    final auth = await _auth();
+    final credential = await auth.signInWithEmailAndPassword(
+      email: email.trim(),
+      password: password,
+    );
+    final user = credential.user;
+    if (user == null) {
+      throw StateError('Firebase did not return the signed-in account.');
+    }
+    await user.reload();
+    final refreshedUser = auth.currentUser;
+    if (refreshedUser == null) {
+      throw StateError('Could not reload the signed-in account.');
+    }
+    if (!refreshedUser.emailVerified) {
+      await refreshedUser.sendEmailVerification();
+      _account = null;
+      _pendingVerificationEmail = refreshedUser.email;
+      _statusMessage =
+          'This email is not verified yet. We sent another verification link.';
+      notifyListeners();
+      return;
+    }
+    await _acceptUser(refreshedUser);
+  }
+
+  Future<void> checkEmailVerification() async {
+    final auth = await _auth();
+    final user = auth.currentUser;
+    if (user == null) {
+      throw StateError('Sign in again before checking email verification.');
+    }
+    await user.reload();
+    final refreshedUser = auth.currentUser;
+    if (refreshedUser == null || !refreshedUser.emailVerified) {
+      _statusMessage = 'Email is not verified yet. Check your inbox and spam.';
+      notifyListeners();
+      return;
+    }
+    await _acceptUser(refreshedUser);
+  }
+
+  Future<void> signInWithGoogle() async {
+    final auth = await _auth();
+    if (kIsWeb) {
+      final result = await auth.signInWithPopup(GoogleAuthProvider());
+      final user = result.user;
+      if (user == null) {
+        throw StateError('Google sign-in did not return a Firebase account.');
+      }
+      await _acceptUser(user);
+      return;
+    }
+    final googleSignIn = _providedGoogleSignIn ?? GoogleSignIn.instance;
+    if (!_googleInitialized) {
+      final clientId = kIsWeb
+          ? null
+          : defaultTargetPlatform == TargetPlatform.iOS
+          ? const String.fromEnvironment('GOOGLE_IOS_CLIENT_ID')
+          : null;
+      final serverClientId = const String.fromEnvironment(
+        'GOOGLE_SERVER_CLIENT_ID',
+      );
+      await googleSignIn.initialize(
+        clientId: clientId?.isEmpty == true ? null : clientId,
+        serverClientId: serverClientId.isEmpty ? null : serverClientId,
+      );
+      _googleSignIn = googleSignIn;
+      _googleInitialized = true;
+    }
+    final googleUser = await googleSignIn.authenticate();
+    final credential = GoogleAuthProvider.credential(
+      idToken: googleUser.authentication.idToken,
+    );
+    final result = await auth.signInWithCredential(credential);
+    final user = result.user;
+    if (user == null || !_isGoogleUser(user)) {
+      throw StateError('Google sign-in did not return a verified account.');
+    }
+    await _acceptUser(user);
   }
 
   void _loadPrefs() {
     final prefs = _prefs;
     if (prefs == null) return;
-
-    final rawAccount = prefs.getString(_accountKey);
-    if (rawAccount != null && rawAccount.isNotEmpty) {
-      try {
-        _account = UserAccount.fromJson(
-          jsonDecode(rawAccount) as Map<String, dynamic>,
-        );
-      } catch (_) {}
-    }
 
     final syncIso = prefs.getString(_lastSyncKey);
     if (syncIso != null && syncIso.isNotEmpty) {
@@ -81,33 +297,15 @@ class AuthSyncService extends ChangeNotifier {
     _autoSync = prefs.getBool(_autoSyncKey) ?? true;
   }
 
-  /// Signs in or registers an optional local/cloud profile.
-  Future<void> signIn({
-    required String displayName,
-    required String email,
-  }) async {
-    final cleanEmail = email.trim().toLowerCase();
-    final cleanName = displayName.trim().isEmpty
-        ? (cleanEmail.contains('@') ? cleanEmail.split('@').first : 'Listener')
-        : displayName.trim();
-
-    _account = UserAccount(
-      id: 'usr-${cleanEmail.hashCode.abs()}',
-      displayName: cleanName,
-      email: cleanEmail,
-      createdAtIso: DateTime.now().toUtc().toIso8601String(),
-    );
-    _statusMessage = 'Signed in as $cleanName';
-    notifyListeners();
-
-    await _prefs?.setString(_accountKey, jsonEncode(_account!.toJson()));
-    if (_autoSync) {
-      await syncNow();
-    }
-  }
-
   Future<void> signOut() async {
+    if (_firebaseAuth != null) {
+      await _firebaseAuth!.signOut();
+    }
+    if (_googleInitialized) {
+      await _googleSignIn?.signOut();
+    }
     _account = null;
+    _pendingVerificationEmail = null;
     _statusMessage = 'Signed out — continuing in Guest mode';
     notifyListeners();
     await _prefs?.remove(_accountKey);
@@ -135,9 +333,12 @@ class AuthSyncService extends ChangeNotifier {
       'updatedAt': DateTime.now().toUtc().toIso8601String(),
       'account': _account?.toJson(),
       'likedIds': storage.likedIds,
-      'customPlaylists':
-          storage.customPlaylists.map((p) => p.toJson()).toList(),
+      'customPlaylists': storage.customPlaylists
+          .map((p) => p.toJson())
+          .toList(),
       'recentTracks': storage.recentTracks.map((t) => t.toJson()).toList(),
+      'completedTrackIds': storage.completedTrackIds,
+      'playbackCheckpoint': storage.playbackCheckpoint?.toJson(),
     };
   }
 
@@ -189,11 +390,7 @@ class AuthSyncService extends ChangeNotifier {
           };
           final uri = Uri.parse(_remoteEndpoint);
           final putResp = await httpClient
-              .put(
-                uri,
-                headers: headers,
-                body: jsonEncode(buildSnapshot()),
-              )
+              .put(uri, headers: headers, body: jsonEncode(buildSnapshot()))
               .timeout(const Duration(seconds: 10));
           if (putResp.statusCode >= 200 && putResp.statusCode < 300) {
             _statusMessage = 'Synced to cloud endpoint';
@@ -224,7 +421,8 @@ class AuthSyncService extends ChangeNotifier {
   }
 
   Future<void> _applySnapshot(Map<String, dynamic> map) async {
-    final liked = (map['likedIds'] as List<dynamic>?)
+    final liked =
+        (map['likedIds'] as List<dynamic>?)
             ?.map((e) => e.toString())
             .toList() ??
         const [];
@@ -236,11 +434,21 @@ class AuthSyncService extends ChangeNotifier {
     final recents = recentsRaw
         .map((e) => AudioTrack.fromJson(e as Map<String, dynamic>))
         .toList();
+    final completed =
+        (map['completedTrackIds'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        const [];
+    final checkpointRaw = map['playbackCheckpoint'] as Map<String, dynamic>?;
 
     await storage.mergeRemoteSnapshot(
       likedIds: liked,
       customPlaylists: playlists,
       recentTracks: recents,
+      completedTrackIds: completed,
+      playbackCheckpoint: checkpointRaw == null
+          ? null
+          : PlaybackCheckpoint.fromJson(checkpointRaw),
     );
   }
 }

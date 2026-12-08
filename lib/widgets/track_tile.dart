@@ -6,6 +6,7 @@ import '../models/audio_models.dart';
 import '../services/audio_player_service.dart';
 import '../services/download_service.dart';
 import '../services/storage_service.dart';
+import '../screens/download_access_screen.dart';
 import 'artwork_tile.dart';
 
 /// Displays an interactive Spotify-style track row with play, like, and menu actions.
@@ -100,6 +101,15 @@ class TrackTile extends StatelessWidget {
                             ),
                           ),
                         ),
+                        if (storage.isCompleted(track.id))
+                          const Tooltip(
+                            message: 'Completed',
+                            child: Icon(
+                              Icons.check_circle_rounded,
+                              color: AppTheme.emerald,
+                              size: 18,
+                            ),
+                          ),
                         if (track.arabicTitle != null &&
                             track.arabicTitle!.isNotEmpty) ...[
                           const SizedBox(width: 8),
@@ -195,8 +205,22 @@ class TrackTile extends StatelessWidget {
                         final ok = await downloads.downloadTrack(track);
                         if (!ok && context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Download failed. Check internet.'),
+                            SnackBar(
+                              content: Text(
+                                downloads.lastError ??
+                                    'Download failed. Check internet.',
+                              ),
+                              action: SnackBarAction(
+                                label: 'Options',
+                                onPressed: () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          const DownloadAccessScreen(),
+                                    ),
+                                  );
+                                },
+                              ),
                             ),
                           );
                         }
@@ -334,8 +358,9 @@ Future<void> showAddToPlaylistDialog(
                         foregroundColor: Colors.black,
                       ),
                       onPressed: () async {
-                        final created =
-                            await storage.createPlaylist(controller.text);
+                        final created = await storage.createPlaylist(
+                          controller.text,
+                        );
                         await storage.addTrackToPlaylist(created.id, track.id);
                         if (ctx.mounted) {
                           Navigator.pop(ctx);

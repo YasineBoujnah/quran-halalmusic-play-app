@@ -6,9 +6,9 @@ enum AudioKind {
   halalMusic;
 
   String get label => switch (this) {
-        AudioKind.quran => 'Holy Quran',
-        AudioKind.halalMusic => 'Halal Music',
-      };
+    AudioKind.quran => 'Holy Quran',
+    AudioKind.halalMusic => 'Halal Music',
+  };
 }
 
 /// Metadata for a single Surah of the Holy Quran.
@@ -120,21 +120,21 @@ class AudioTrack {
   Color get accentColor => Color(accentHex);
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'subtitle': subtitle,
-        'artist': artist,
-        'kind': kind.name,
-        'streamUrl': streamUrl,
-        'accentHex': accentHex,
-        'arabicTitle': arabicTitle,
-        'surahNumber': surahNumber,
-        'reciterId': reciterId,
-        'durationSeconds': durationSeconds,
-        'moodTags': moodTags,
-        'isVocalOnly': isVocalOnly,
-        'imageAsset': imageAsset,
-      };
+    'id': id,
+    'title': title,
+    'subtitle': subtitle,
+    'artist': artist,
+    'kind': kind.name,
+    'streamUrl': streamUrl,
+    'accentHex': accentHex,
+    'arabicTitle': arabicTitle,
+    'surahNumber': surahNumber,
+    'reciterId': reciterId,
+    'durationSeconds': durationSeconds,
+    'moodTags': moodTags,
+    'isVocalOnly': isVocalOnly,
+    'imageAsset': imageAsset,
+  };
 
   factory AudioTrack.fromJson(Map<String, dynamic> json) {
     return AudioTrack(
@@ -152,7 +152,8 @@ class AudioTrack {
       surahNumber: json['surahNumber'] as int?,
       reciterId: json['reciterId'] as String?,
       durationSeconds: (json['durationSeconds'] as int?) ?? 0,
-      moodTags: (json['moodTags'] as List<dynamic>?)
+      moodTags:
+          (json['moodTags'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
           const [],
@@ -174,7 +175,6 @@ class AudioPlaylist {
     required this.secondaryHex,
     required this.badge,
     required this.tracks,
-    this.isAiGenerated = false,
     this.isCustom = false,
     this.imageAsset,
   });
@@ -188,7 +188,6 @@ class AudioPlaylist {
   final int secondaryHex;
   final String badge;
   final List<AudioTrack> tracks;
-  final bool isAiGenerated;
   final bool isCustom;
   final String? imageAsset;
 
@@ -212,7 +211,6 @@ class AudioPlaylist {
       secondaryHex: secondaryHex,
       badge: badge,
       tracks: tracks ?? this.tracks,
-      isAiGenerated: isAiGenerated,
       isCustom: isCustom,
       imageAsset: imageAsset ?? this.imageAsset,
     );
@@ -232,40 +230,22 @@ class UserCustomPlaylist {
   final List<String> trackIds;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'name': name,
-        'trackIds': trackIds,
-      };
+    'id': id,
+    'name': name,
+    'trackIds': trackIds,
+  };
 
   factory UserCustomPlaylist.fromJson(Map<String, dynamic> json) {
     return UserCustomPlaylist(
       id: json['id'] as String,
       name: json['name'] as String,
-      trackIds: (json['trackIds'] as List<dynamic>?)
+      trackIds:
+          (json['trackIds'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
           const [],
     );
   }
-}
-
-/// Output from the Noor AI mood and intent recommender.
-class AiRecommendationResult {
-  const AiRecommendationResult({
-    required this.query,
-    required this.headline,
-    required this.spiritualNote,
-    required this.moodLabel,
-    required this.playlist,
-    required this.followUpChips,
-  });
-
-  final String query;
-  final String headline;
-  final String spiritualNote;
-  final String moodLabel;
-  final AudioPlaylist playlist;
-  final List<String> followUpChips;
 }
 
 /// Optional authenticated user profile for cross-device library sync.
@@ -275,19 +255,22 @@ class UserAccount {
     required this.displayName,
     required this.email,
     required this.createdAtIso,
+    this.photoUrl,
   });
 
   final String id;
   final String displayName;
   final String email;
   final String createdAtIso;
+  final String? photoUrl;
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'displayName': displayName,
-        'email': email,
-        'createdAtIso': createdAtIso,
-      };
+    'id': id,
+    'displayName': displayName,
+    'email': email,
+    'createdAtIso': createdAtIso,
+    'photoUrl': photoUrl,
+  };
 
   factory UserAccount.fromJson(Map<String, dynamic> json) {
     return UserAccount(
@@ -295,6 +278,7 @@ class UserAccount {
       displayName: (json['displayName'] as String?) ?? 'Muslim Listener',
       email: (json['email'] as String?) ?? '',
       createdAtIso: (json['createdAtIso'] as String?) ?? '',
+      photoUrl: json['photoUrl'] as String?,
     );
   }
 }

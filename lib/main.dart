@@ -4,11 +4,11 @@ import 'package:provider/provider.dart';
 import 'core/theme/app_theme.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
-import 'screens/noor_ai_screen.dart';
 import 'screens/search_screen.dart';
 import 'services/audio_player_service.dart';
 import 'services/auth_sync_service.dart';
 import 'services/catalog_provider.dart';
+import 'services/download_access_service.dart';
 import 'services/download_service.dart';
 import 'services/storage_service.dart';
 import 'widgets/mini_player.dart';
@@ -26,6 +26,7 @@ class NoorifyApp extends StatefulWidget {
     this.storageService,
     this.audioPlayerService,
     this.downloadService,
+    this.downloadAccessService,
     this.authSyncService,
   });
 
@@ -33,6 +34,7 @@ class NoorifyApp extends StatefulWidget {
   final StorageService? storageService;
   final AudioPlayerService? audioPlayerService;
   final DownloadService? downloadService;
+  final DownloadAccessService? downloadAccessService;
   final AuthSyncService? authSyncService;
 
   @override
@@ -42,11 +44,13 @@ class NoorifyApp extends StatefulWidget {
 class _NoorifyAppState extends State<NoorifyApp> {
   late final StorageService _storage;
   late final DownloadService _downloads;
+  late final DownloadAccessService _downloadAccess;
   late final AuthSyncService _authSync;
   late final CatalogProvider _catalog;
   late final AudioPlayerService _player;
   late final bool _ownsStorage;
   late final bool _ownsDownloads;
+  late final bool _ownsDownloadAccess;
   late final bool _ownsAuthSync;
   late final bool _ownsCatalog;
   late final bool _ownsPlayer;
@@ -56,20 +60,33 @@ class _NoorifyAppState extends State<NoorifyApp> {
     super.initState();
     _ownsStorage = widget.storageService == null;
     _ownsDownloads = widget.downloadService == null;
+    _ownsDownloadAccess = widget.downloadAccessService == null;
     _ownsAuthSync = widget.authSyncService == null;
     _ownsCatalog = widget.catalogProvider == null;
     _ownsPlayer = widget.audioPlayerService == null;
 
-    _storage = widget.storageService ?? (StorageService()..init());
-    _downloads = widget.downloadService ?? (DownloadService()..init());
-    _authSync = widget.authSyncService ??
-        (AuthSyncService(storage: _storage)..init());
-    _catalog = widget.catalogProvider ?? (CatalogProvider()..init());
-    _player = widget.audioPlayerService ??
-        (AudioPlayerService(
-          storage: _storage,
-          downloads: _downloads,
-        )..initBackgroundControls());
+    _storage = widget.storageService ?? StorageService();
+    _downloadAccess = widget.downloadAccessService ?? DownloadAccessService();
+    _downloads =
+        widget.downloadService ?? DownloadService(access: _downloadAccess);
+    _authSync = widget.authSyncService ?? AuthSyncService(storage: _storage);
+    _catalog = widget.catalogProvider ?? CatalogProvider();
+    _player =
+        widget.audioPlayerService ??
+        (AudioPlayerService(storage: _storage, downloads: _downloads)
+          ..initBackgroundControls());
+    _initializeLocalState();
+  }
+
+  Future<void> _initializeLocalState() async {
+    await Future.wait([
+      _storage.init(),
+      _downloads.init(),
+      _downloadAccess.init(),
+      _authSync.init(),
+      _catalog.init(),
+    ]);
+    await _player.restoreLastSession();
   }
 
   @override
@@ -78,6 +95,7 @@ class _NoorifyAppState extends State<NoorifyApp> {
     if (_ownsCatalog) _catalog.dispose();
     if (_ownsAuthSync) _authSync.dispose();
     if (_ownsDownloads) _downloads.dispose();
+    if (_ownsDownloadAccess) _downloadAccess.dispose();
     if (_ownsStorage) _storage.dispose();
     super.dispose();
   }
@@ -88,6 +106,9 @@ class _NoorifyAppState extends State<NoorifyApp> {
       providers: [
         ChangeNotifierProvider<StorageService>.value(value: _storage),
         ChangeNotifierProvider<DownloadService>.value(value: _downloads),
+        ChangeNotifierProvider<DownloadAccessService>.value(
+          value: _downloadAccess,
+        ),
         ChangeNotifierProvider<AuthSyncService>.value(value: _authSync),
         ChangeNotifierProvider<CatalogProvider>.value(value: _catalog),
         ChangeNotifierProvider<AudioPlayerService>.value(value: _player),
@@ -116,12 +137,8 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomeScreen(
-        onOpenAiTab: () => setState(() => _tabIndex = 2),
-        onOpenSearchTab: () => setState(() => _tabIndex = 1),
-      ),
+      HomeScreen(onOpenSearchTab: () => setState(() => _tabIndex = 1)),
       const SearchScreen(),
-      const NoorAiScreen(),
       const LibraryScreen(),
     ];
 
@@ -129,16 +146,8 @@ class _MainShellState extends State<MainShell> {
       backgroundColor: AppTheme.background,
       body: Stack(
         children: [
-          IndexedStack(
-            index: _tabIndex,
-            children: pages,
-          ),
-          const Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: MiniPlayer(),
-          ),
+          IndexedStack(index: _tabIndex, children: pages),
+          const Positioned(left: 0, right: 0, bottom: 0, child: MiniPlayer()),
         ],
       ),
       bottomNavigationBar: BottomNavigationBar(
@@ -153,11 +162,6 @@ class _MainShellState extends State<MainShell> {
           BottomNavigationBarItem(
             icon: Icon(Icons.search_rounded),
             label: 'Search',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.auto_awesome_outlined),
-            activeIcon: Icon(Icons.auto_awesome_rounded),
-            label: 'Noor AI',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.library_music_outlined),

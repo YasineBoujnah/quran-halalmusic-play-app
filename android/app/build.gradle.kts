@@ -27,6 +27,10 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["admobAppId"] =
+            providers.gradleProperty("admobAppId")
+                .orElse("ca-app-pub-3940256099942544~3347511713")
+                .get()
     }
 
     buildTypes {
