@@ -4,9 +4,11 @@ import 'package:provider/provider.dart';
 import '../core/theme/app_theme.dart';
 import '../models/audio_models.dart';
 import '../services/audio_player_service.dart';
+import '../services/auth_sync_service.dart';
 import '../services/catalog_provider.dart';
 import '../services/storage_service.dart';
 import '../widgets/artwork_tile.dart';
+import 'account_sync_screen.dart';
 import 'playlist_detail_screen.dart';
 
 enum HomeFilter { all, quran, halalMusic }
@@ -56,6 +58,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final catalog = context.watch<CatalogProvider>();
     final player = context.read<AudioPlayerService>();
     final storage = context.watch<StorageService>();
+    final authSync = context.watch<AuthSyncService>();
 
     final showQuran =
         _filter == HomeFilter.all || _filter == HomeFilter.quran;
@@ -97,18 +100,26 @@ class _HomeScreenState extends State<HomeScreen> {
                     Row(
                       children: [
                         Container(
-                          width: 38,
-                          height: 38,
+                          width: 40,
+                          height: 40,
                           decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [AppTheme.emerald, Color(0xFF065F46)],
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(
+                              color: AppTheme.gold.withValues(alpha: 0.65),
+                              width: 1.2,
                             ),
-                            borderRadius: BorderRadius.circular(10),
                           ),
-                          child: const Icon(
-                            Icons.mosque_rounded,
-                            color: Colors.white,
-                            size: 20,
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: Image.asset(
+                              'assets/images/noorify_logo.jpg',
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => const Icon(
+                                Icons.mosque_rounded,
+                                color: AppTheme.emerald,
+                                size: 22,
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -137,6 +148,26 @@ class _HomeScreenState extends State<HomeScreen> {
                           tooltip: 'Search Surahs & Nasheeds',
                           onPressed: widget.onOpenSearchTab,
                           icon: const Icon(Icons.search_rounded),
+                        ),
+                        IconButton(
+                          tooltip: authSync.isSignedIn
+                              ? 'Account (${authSync.account!.displayName})'
+                              : 'Account & Cloud Sync',
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => const AccountSyncScreen(),
+                              ),
+                            );
+                          },
+                          icon: Icon(
+                            authSync.isSignedIn
+                                ? Icons.cloud_done_rounded
+                                : Icons.account_circle_outlined,
+                            color: authSync.isSignedIn
+                                ? AppTheme.emerald
+                                : AppTheme.textPrimary,
+                          ),
                         ),
                         FilledButton.icon(
                           style: FilledButton.styleFrom(
@@ -216,6 +247,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               Color(0xFF10B981),
                               Color(0xFF064E3B),
                             ],
+                            imageAsset: 'assets/images/quran_cover.jpg',
                             selected: _filter == HomeFilter.quran,
                             onTap: () {
                               setState(() {
@@ -237,6 +269,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               Color(0xFFD4AF37),
                               Color(0xFF6B4F0E),
                             ],
+                            imageAsset: 'assets/images/halal_music_cover.jpg',
                             selected: _filter == HomeFilter.halalMusic,
                             onTap: () {
                               setState(() {
@@ -461,6 +494,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ArtworkTile(
                                     kind: track.kind,
                                     accentColor: track.accentColor,
+                                    imageAsset: track.imageAsset,
                                     size: 92,
                                     borderRadius: 12,
                                   ),
@@ -566,6 +600,7 @@ class _PathChooserCard extends StatelessWidget {
     required this.gradientColors,
     required this.selected,
     required this.onTap,
+    this.imageAsset,
   });
 
   final String title;
@@ -575,6 +610,7 @@ class _PathChooserCard extends StatelessWidget {
   final List<Color> gradientColors;
   final bool selected;
   final VoidCallback onTap;
+  final String? imageAsset;
 
   @override
   Widget build(BuildContext context) {
@@ -582,7 +618,6 @@ class _PathChooserCard extends StatelessWidget {
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
           gradient: LinearGradient(
@@ -593,7 +628,7 @@ class _PathChooserCard extends StatelessWidget {
           border: Border.all(
             color: selected
                 ? Colors.white
-                : Colors.white.withValues(alpha: 0.15),
+                : Colors.white.withValues(alpha: 0.18),
             width: selected ? 2 : 1,
           ),
           boxShadow: [
@@ -604,43 +639,75 @@ class _PathChooserCard extends StatelessWidget {
             ),
           ],
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Icon(icon, color: Colors.white, size: 24),
-                Text(
-                  arabicLabel,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(15),
+          child: Stack(
+            children: [
+              if (imageAsset != null)
+                Positioned.fill(
+                  child: Image.asset(
+                    imageAsset!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
                   ),
                 ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Text(
-              title,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-                fontSize: 15.5,
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        gradientColors.first.withValues(alpha: 0.65),
+                        Colors.black.withValues(alpha: 0.72),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              subtitle,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.85),
-                fontSize: 11.5,
+              Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Icon(icon, color: Colors.white, size: 24),
+                        Text(
+                          arabicLabel,
+                          style: const TextStyle(
+                            color: AppTheme.goldSoft,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15.5,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.9),
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -670,6 +737,7 @@ class _QuickPickTile extends StatelessWidget {
               kind: playlist.kind,
               accentColor: playlist.accentColor,
               secondaryColor: playlist.secondaryColor,
+              imageAsset: playlist.imageAsset,
               size: 56,
               borderRadius: 10,
             ),
@@ -737,33 +805,58 @@ class _ReciterCard extends StatelessWidget {
                       width: 2,
                     ),
                   ),
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(
-                            Icons.record_voice_over_rounded,
-                            color: Colors.white70,
-                            size: 26,
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            reciter.arabicName.isNotEmpty
-                                ? reciter.arabicName
-                                : reciter.name,
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14,
+                  child: ClipOval(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.asset(
+                          reciter.imageAsset ?? 'assets/images/quran_cover.jpg',
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Colors.black.withValues(alpha: 0.2),
+                                Colors.black.withValues(alpha: 0.7),
+                              ],
                             ),
                           ),
-                        ],
-                      ),
+                        ),
+                        Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                Text(
+                                  reciter.arabicName.isNotEmpty
+                                      ? reciter.arabicName
+                                      : reciter.name,
+                                  textAlign: TextAlign.center,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 14,
+                                    shadows: [
+                                      Shadow(
+                                        color: Colors.black,
+                                        blurRadius: 8,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 6),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -839,6 +932,7 @@ class _PlaylistCard extends StatelessWidget {
                   kind: playlist.kind,
                   accentColor: playlist.accentColor,
                   secondaryColor: playlist.secondaryColor,
+                  imageAsset: playlist.imageAsset,
                   size: 158,
                   borderRadius: 14,
                   arabicText: playlist.kind == AudioKind.quran

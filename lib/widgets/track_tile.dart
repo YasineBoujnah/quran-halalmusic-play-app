@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/theme/app_theme.dart';
 import '../models/audio_models.dart';
 import '../services/audio_player_service.dart';
+import '../services/download_service.dart';
 import '../services/storage_service.dart';
 import 'artwork_tile.dart';
 
@@ -26,9 +27,13 @@ class TrackTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final player = context.watch<AudioPlayerService>();
     final storage = context.watch<StorageService>();
+    final downloads = context.watch<DownloadService>();
     final isCurrent = player.currentTrack?.id == track.id;
     final isPlaying = isCurrent && player.isPlaying;
     final isLiked = storage.isLiked(track.id);
+    final isDownloaded = downloads.isDownloaded(track.id);
+    final isDownloading = downloads.isDownloading(track.id);
+    final dlProgress = downloads.progressFor(track.id);
 
     return Material(
       color: isCurrent
@@ -68,6 +73,7 @@ class TrackTile extends StatelessWidget {
                 ArtworkTile(
                   kind: track.kind,
                   accentColor: track.accentColor,
+                  imageAsset: track.imageAsset,
                   size: 48,
                   borderRadius: 9,
                   isPlaying: isPlaying,
@@ -153,6 +159,50 @@ class TrackTile extends StatelessWidget {
                   ],
                 ),
               ),
+              if (downloads.supportedOnPlatform)
+                if (isDownloading)
+                  IconButton(
+                    tooltip: 'Cancel download',
+                    onPressed: () => downloads.cancelDownload(track.id),
+                    icon: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        value: dlProgress > 0 ? dlProgress : null,
+                        strokeWidth: 2.2,
+                        color: AppTheme.emerald,
+                      ),
+                    ),
+                  )
+                else
+                  IconButton(
+                    tooltip: isDownloaded
+                        ? 'Downloaded offline (tap to remove)'
+                        : 'Download for offline',
+                    icon: Icon(
+                      isDownloaded
+                          ? Icons.download_done_rounded
+                          : Icons.download_for_offline_outlined,
+                      color: isDownloaded
+                          ? AppTheme.emerald
+                          : AppTheme.textMuted,
+                      size: 20,
+                    ),
+                    onPressed: () async {
+                      if (isDownloaded) {
+                        await downloads.deleteDownload(track.id);
+                      } else {
+                        final ok = await downloads.downloadTrack(track);
+                        if (!ok && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Download failed. Check internet.'),
+                            ),
+                          );
+                        }
+                      }
+                    },
+                  ),
               IconButton(
                 icon: Icon(
                   isLiked

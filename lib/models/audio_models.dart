@@ -43,7 +43,7 @@ class SurahInfo {
   }
 }
 
-/// Represents a Quran reciter with an MP3 server path.
+/// Represents a Quran reciter with an MP3 server path and cover artwork.
 class Reciter {
   const Reciter({
     required this.id,
@@ -57,6 +57,7 @@ class Reciter {
     required this.tagline,
     this.featured = false,
     this.availableSurahs,
+    this.imageAsset,
   });
 
   final String id;
@@ -70,6 +71,7 @@ class Reciter {
   final String tagline;
   final bool featured;
   final List<int>? availableSurahs;
+  final String? imageAsset;
 
   Color get accentColor => Color(accentHex);
 
@@ -97,6 +99,7 @@ class AudioTrack {
     this.durationSeconds = 0,
     this.moodTags = const [],
     this.isVocalOnly = true,
+    this.imageAsset,
   });
 
   final String id;
@@ -112,6 +115,7 @@ class AudioTrack {
   final int durationSeconds;
   final List<String> moodTags;
   final bool isVocalOnly;
+  final String? imageAsset;
 
   Color get accentColor => Color(accentHex);
 
@@ -129,6 +133,7 @@ class AudioTrack {
         'durationSeconds': durationSeconds,
         'moodTags': moodTags,
         'isVocalOnly': isVocalOnly,
+        'imageAsset': imageAsset,
       };
 
   factory AudioTrack.fromJson(Map<String, dynamic> json) {
@@ -152,6 +157,7 @@ class AudioTrack {
               .toList() ??
           const [],
       isVocalOnly: (json['isVocalOnly'] as bool?) ?? true,
+      imageAsset: json['imageAsset'] as String?,
     );
   }
 }
@@ -170,6 +176,7 @@ class AudioPlaylist {
     required this.tracks,
     this.isAiGenerated = false,
     this.isCustom = false,
+    this.imageAsset,
   });
 
   final String id;
@@ -183,6 +190,7 @@ class AudioPlaylist {
   final List<AudioTrack> tracks;
   final bool isAiGenerated;
   final bool isCustom;
+  final String? imageAsset;
 
   Color get accentColor => Color(accentHex);
   Color get secondaryColor => Color(secondaryHex);
@@ -192,6 +200,7 @@ class AudioPlaylist {
     String? subtitle,
     String? description,
     List<AudioTrack>? tracks,
+    String? imageAsset,
   }) {
     return AudioPlaylist(
       id: id,
@@ -205,6 +214,7 @@ class AudioPlaylist {
       tracks: tracks ?? this.tracks,
       isAiGenerated: isAiGenerated,
       isCustom: isCustom,
+      imageAsset: imageAsset ?? this.imageAsset,
     );
   }
 }
@@ -256,4 +266,35 @@ class AiRecommendationResult {
   final String moodLabel;
   final AudioPlaylist playlist;
   final List<String> followUpChips;
+}
+
+/// Optional authenticated user profile for cross-device library sync.
+class UserAccount {
+  const UserAccount({
+    required this.id,
+    required this.displayName,
+    required this.email,
+    required this.createdAtIso,
+  });
+
+  final String id;
+  final String displayName;
+  final String email;
+  final String createdAtIso;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'displayName': displayName,
+        'email': email,
+        'createdAtIso': createdAtIso,
+      };
+
+  factory UserAccount.fromJson(Map<String, dynamic> json) {
+    return UserAccount(
+      id: json['id'] as String,
+      displayName: (json['displayName'] as String?) ?? 'Muslim Listener',
+      email: (json['email'] as String?) ?? '',
+      createdAtIso: (json['createdAtIso'] as String?) ?? '',
+    );
+  }
 }

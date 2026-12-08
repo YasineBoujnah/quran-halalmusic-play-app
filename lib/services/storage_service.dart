@@ -142,4 +142,52 @@ class StorageService extends ChangeNotifier {
       jsonEncode(_customPlaylists.map((p) => p.toJson()).toList()),
     );
   }
+
+  /// Merges synced likes, playlists, and recent tracks from a remote/sync snapshot.
+  Future<void> mergeRemoteSnapshot({
+    required List<String> likedIds,
+    required List<UserCustomPlaylist> customPlaylists,
+    required List<AudioTrack> recentTracks,
+  }) async {
+    for (final id in likedIds.reversed) {
+      if (!_likedIds.contains(id)) {
+        _likedIds.insert(0, id);
+      }
+    }
+
+    for (final remotePl in customPlaylists) {
+      final existingIdx =
+          _customPlaylists.indexWhere((p) => p.id == remotePl.id);
+      if (existingIdx == -1) {
+        _customPlaylists.add(remotePl);
+      } else {
+        final mergedIds = {
+          ..._customPlaylists[existingIdx].trackIds,
+          ...remotePl.trackIds,
+        }.toList();
+        _customPlaylists[existingIdx] = UserCustomPlaylist(
+          id: remotePl.id,
+          name: remotePl.name,
+          trackIds: mergedIds,
+        );
+      }
+    }
+
+    for (final t in recentTracks.reversed) {
+      if (!_recentTracks.any((r) => r.id == t.id)) {
+        _recentTracks.add(t);
+      }
+    }
+    if (_recentTracks.length > 25) {
+      _recentTracks.removeRange(25, _recentTracks.length);
+    }
+
+    notifyListeners();
+    await _prefs?.setStringList(_likedKey, _likedIds);
+    await _savePlaylists();
+    await _prefs?.setString(
+      _recentKey,
+      jsonEncode(_recentTracks.map((t) => t.toJson()).toList()),
+    );
+  }
 }

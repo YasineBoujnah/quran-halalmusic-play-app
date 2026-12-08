@@ -66,6 +66,7 @@ class CatalogProvider extends ChangeNotifier {
       accentHex: reciter.accentHex,
       secondaryHex: 0xFF0A1F17,
       badge: 'QURAN RECITER',
+      imageAsset: reciter.imageAsset ?? 'assets/images/quran_cover.jpg',
       tracks: tracksForReciter(reciter),
     );
   }
@@ -104,6 +105,7 @@ class CatalogProvider extends ChangeNotifier {
           surahNumber: surah.number,
           reciterId: reciter.id,
           moodTags: QuranCatalog.tagsForSurah(surah.number),
+          imageAsset: reciter.imageAsset ?? 'assets/images/quran_cover.jpg',
         );
       }
     }
@@ -159,6 +161,8 @@ class CatalogProvider extends ChangeNotifier {
             surahNumber: surah.number,
             reciterId: matchedReciter.id,
             moodTags: QuranCatalog.tagsForSurah(surah.number),
+            imageAsset:
+                matchedReciter.imageAsset ?? 'assets/images/quran_cover.jpg',
           ),
         );
       }

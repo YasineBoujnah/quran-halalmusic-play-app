@@ -24,6 +24,7 @@ class QuranCatalog {
       accentHex: 0xFF10B981,
       tagline: 'Imam of Masjid al-Haram — deeply moving, soul-stirring cadence',
       featured: true,
+      imageAsset: 'assets/images/quran_cover.jpg',
     ),
     Reciter(
       id: 'mishary-alafasy',
@@ -36,6 +37,7 @@ class QuranCatalog {
       accentHex: 0xFF0D9488,
       tagline: 'Crystal-clear Tajweed and serene melodic flow',
       featured: true,
+      imageAsset: 'assets/images/reciter_madinah.jpg',
     ),
     Reciter(
       id: 'abdulrahman-sudais',
@@ -48,6 +50,7 @@ class QuranCatalog {
       accentHex: 0xFFD4AF37,
       tagline: 'Iconic Masjid al-Haram Taraweeh & Hajj voice',
       featured: true,
+      imageAsset: 'assets/images/quran_cover.jpg',
     ),
     Reciter(
       id: 'maher-muaiqly',
@@ -60,6 +63,7 @@ class QuranCatalog {
       accentHex: 0xFF2E7D32,
       tagline: 'Calm, balanced, and deeply comforting night recitation',
       featured: true,
+      imageAsset: 'assets/images/nasheed_peace.jpg',
     ),
     Reciter(
       id: 'saad-ghamdi',
@@ -72,6 +76,7 @@ class QuranCatalog {
       accentHex: 0xFF059669,
       tagline: 'Beloved clarity for memorization & daily listening',
       featured: true,
+      imageAsset: 'assets/images/reciter_madinah.jpg',
     ),
     Reciter(
       id: 'mansour-salimi',
@@ -83,6 +88,7 @@ class QuranCatalog {
       surahTotal: 114,
       accentHex: 0xFF14B8A6,
       tagline: 'Heart-softening pauses for quiet contemplation',
+      imageAsset: 'assets/images/nasheed_peace.jpg',
     ),
     Reciter(
       id: 'nasser-qatami',
@@ -94,6 +100,7 @@ class QuranCatalog {
       surahTotal: 114,
       accentHex: 0xFFB45309,
       tagline: 'Rich, resonant tone for deep spiritual focus',
+      imageAsset: 'assets/images/reciter_classical.jpg',
     ),
     Reciter(
       id: 'mahmoud-husary',
@@ -105,6 +112,7 @@ class QuranCatalog {
       surahTotal: 114,
       accentHex: 0xFF15803D,
       tagline: 'Gold-standard classical Egyptian Tajweed precision',
+      imageAsset: 'assets/images/reciter_classical.jpg',
     ),
     Reciter(
       id: 'abdulbasit-abdulsamad',
@@ -116,6 +124,7 @@ class QuranCatalog {
       surahTotal: 114,
       accentHex: 0xFFCA8A04,
       tagline: 'Timeless golden voice revered across generations',
+      imageAsset: 'assets/images/reciter_classical.jpg',
     ),
     Reciter(
       id: 'saud-shuraim',
@@ -127,6 +136,7 @@ class QuranCatalog {
       surahTotal: 114,
       accentHex: 0xFF047857,
       tagline: 'Brisk, clear, and majestic Haramain rhythm',
+      imageAsset: 'assets/images/quran_cover.jpg',
     ),
   ];
 
@@ -214,6 +224,7 @@ class QuranCatalog {
             surahNumber: surah.number,
             reciterId: reciter.id,
             moodTags: tagsForSurah(surah.number),
+            imageAsset: reciter.imageAsset ?? 'assets/images/quran_cover.jpg',
           ),
         )
         .toList();
@@ -253,6 +264,7 @@ class QuranCatalog {
         surahNumber: surah.number,
         reciterId: reciter.id,
         moodTags: tagsForSurah(surah.number),
+        imageAsset: reciter.imageAsset ?? 'assets/images/quran_cover.jpg',
       );
     }
 
@@ -273,6 +285,7 @@ class QuranCatalog {
         accentHex: 0xFF10B981,
         secondaryHex: 0xFF064E3B,
         badge: 'FEATURED RECITER',
+        imageAsset: 'assets/images/quran_cover.jpg',
         tracks: pickTracks([
           ('yasser-dosari', 1),
           ('yasser-dosari', 93),
@@ -294,6 +307,7 @@ class QuranCatalog {
         accentHex: 0xFF0D9488,
         secondaryHex: 0xFF134E4A,
         badge: 'SLEEP & PEACE',
+        imageAsset: 'assets/images/nasheed_peace.jpg',
         tracks: pickTracks([
           ('yasser-dosari', 67),
           ('maher-muaiqly', 55),
@@ -315,6 +329,7 @@ class QuranCatalog {
         accentHex: 0xFFD4AF37,
         secondaryHex: 0xFF78350F,
         badge: 'FRIDAY SUNNAH',
+        imageAsset: 'assets/images/reciter_madinah.jpg',
         tracks: pickTracks([
           ('yasser-dosari', 18),
           ('mishary-alafasy', 18),
@@ -334,6 +349,7 @@ class QuranCatalog {
         accentHex: 0xFF059669,
         secondaryHex: 0xFF065F46,
         badge: 'MORNING DHIKR',
+        imageAsset: 'assets/images/reciter_madinah.jpg',
         tracks: pickTracks([
           ('mishary-alafasy', 1),
           ('saad-ghamdi', 36),
@@ -354,6 +370,7 @@ class QuranCatalog {
         accentHex: 0xFFCA8A04,
         secondaryHex: 0xFF422006,
         badge: 'HERITAGE',
+        imageAsset: 'assets/images/reciter_classical.jpg',
         tracks: pickTracks([
           ('abdulrahman-sudais', 1),
           ('abdulbasit-abdulsamad', 55),

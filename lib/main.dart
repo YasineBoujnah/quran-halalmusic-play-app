@@ -7,7 +7,9 @@ import 'screens/library_screen.dart';
 import 'screens/noor_ai_screen.dart';
 import 'screens/search_screen.dart';
 import 'services/audio_player_service.dart';
+import 'services/auth_sync_service.dart';
 import 'services/catalog_provider.dart';
+import 'services/download_service.dart';
 import 'services/storage_service.dart';
 import 'widgets/mini_player.dart';
 
@@ -23,11 +25,15 @@ class NoorifyApp extends StatefulWidget {
     this.catalogProvider,
     this.storageService,
     this.audioPlayerService,
+    this.downloadService,
+    this.authSyncService,
   });
 
   final CatalogProvider? catalogProvider;
   final StorageService? storageService;
   final AudioPlayerService? audioPlayerService;
+  final DownloadService? downloadService;
+  final AuthSyncService? authSyncService;
 
   @override
   State<NoorifyApp> createState() => _NoorifyAppState();
@@ -35,31 +41,44 @@ class NoorifyApp extends StatefulWidget {
 
 class _NoorifyAppState extends State<NoorifyApp> {
   late final StorageService _storage;
+  late final DownloadService _downloads;
+  late final AuthSyncService _authSync;
   late final CatalogProvider _catalog;
   late final AudioPlayerService _player;
-  late final bool _ownsServices;
+  late final bool _ownsStorage;
+  late final bool _ownsDownloads;
+  late final bool _ownsAuthSync;
+  late final bool _ownsCatalog;
+  late final bool _ownsPlayer;
 
   @override
   void initState() {
     super.initState();
-    _ownsServices = widget.catalogProvider == null &&
-        widget.storageService == null &&
-        widget.audioPlayerService == null;
-    _storage = widget.storageService ?? StorageService()
-      ..init();
-    _catalog = widget.catalogProvider ?? CatalogProvider()
-      ..init();
+    _ownsStorage = widget.storageService == null;
+    _ownsDownloads = widget.downloadService == null;
+    _ownsAuthSync = widget.authSyncService == null;
+    _ownsCatalog = widget.catalogProvider == null;
+    _ownsPlayer = widget.audioPlayerService == null;
+
+    _storage = widget.storageService ?? (StorageService()..init());
+    _downloads = widget.downloadService ?? (DownloadService()..init());
+    _authSync = widget.authSyncService ??
+        (AuthSyncService(storage: _storage)..init());
+    _catalog = widget.catalogProvider ?? (CatalogProvider()..init());
     _player = widget.audioPlayerService ??
-        AudioPlayerService(storage: _storage);
+        (AudioPlayerService(
+          storage: _storage,
+          downloads: _downloads,
+        )..initBackgroundControls());
   }
 
   @override
   void dispose() {
-    if (_ownsServices) {
-      _player.dispose();
-      _catalog.dispose();
-      _storage.dispose();
-    }
+    if (_ownsPlayer) _player.dispose();
+    if (_ownsCatalog) _catalog.dispose();
+    if (_ownsAuthSync) _authSync.dispose();
+    if (_ownsDownloads) _downloads.dispose();
+    if (_ownsStorage) _storage.dispose();
     super.dispose();
   }
 
@@ -68,6 +87,8 @@ class _NoorifyAppState extends State<NoorifyApp> {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider<StorageService>.value(value: _storage),
+        ChangeNotifierProvider<DownloadService>.value(value: _downloads),
+        ChangeNotifierProvider<AuthSyncService>.value(value: _authSync),
         ChangeNotifierProvider<CatalogProvider>.value(value: _catalog),
         ChangeNotifierProvider<AudioPlayerService>.value(value: _player),
       ],

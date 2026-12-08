@@ -158,8 +158,83 @@
 
 ---
 
+### [x] Étape 9 — Offline Downloads & Audio Caching (`dio` + `path_provider`)
+- **Status:** Completed
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Added `dio ^5.11.1` and `path_provider ^2.1.6`.
+  - Built `DownloadService` saving MP3 tracks into `noorify_audio/` inside app documents directory with real-time progress, cancellation, deletion, and `SharedPreferences` metadata persistence.
+  - Extended `AudioBackend` (`playFile` using `DeviceFileSource`) and updated `AudioPlayerService` so downloaded Surahs and Nasheeds automatically play offline (`playingOfflineFile` indicator in Mini-Player & Full-Screen Player).
+  - Added per-track download buttons in `TrackTile`, batch "Download first 5" button in `PlaylistDetailScreen`, offline button in `FullPlayerScreen`, and a `Downloaded Audio (Offline)` collection in `LibraryScreen`.
+- **Files Created/Updated:**
+  - `pubspec.yaml`
+  - `lib/services/download_service.dart`
+  - `lib/services/audio_player_service.dart`
+  - `lib/widgets/track_tile.dart`
+  - `lib/widgets/mini_player.dart`
+  - `lib/screens/playlist_detail_screen.dart`
+  - `lib/screens/full_player_screen.dart`
+  - `lib/screens/library_screen.dart`
+
+---
+
+### [x] Étape 10 — Background Media Controls & Lock Screen (`audio_service`)
+- **Status:** Completed
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Added `audio_service ^0.18.19`.
+  - Built `NoorifyAudioHandler` (`BaseAudioHandler with SeekHandler`) bridging OS play, pause, stop, seek, skip next/previous, playback speed, and media notification metadata.
+  - Updated `android/app/src/main/kotlin/com/noorify/app/quran_app/MainActivity.kt` to extend `AudioServiceActivity`.
+  - Configured `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `AudioService`, and `MediaButtonReceiver` in `android/app/src/main/AndroidManifest.xml`, plus `UIBackgroundModes` (`audio`) in `ios/Runner/Info.plist`.
+  - Guarded initialization safely in `AudioPlayerService.initBackgroundControls()` so Android/iOS get lock-screen controls while Desktop/Web/Widget tests fall back smoothly without errors.
+- **Files Created/Updated:**
+  - `lib/services/background_audio_handler.dart`
+  - `lib/services/audio_player_service.dart`
+  - `android/app/src/main/kotlin/com/noorify/app/quran_app/MainActivity.kt`
+  - `android/app/src/main/AndroidManifest.xml`
+  - `ios/Runner/Info.plist`
+
+---
+
+### [x] Étape 11 — Islamic Logo, Reciter Covers & Halal Music Artwork
+- **Status:** Completed
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Generated custom Islamic app logo (`noorify_logo.jpg`) and 5 cohesive Spotify-style editorial covers (`quran_cover.jpg`, `halal_music_cover.jpg`, `reciter_madinah.jpg`, `reciter_classical.jpg`, `nasheed_peace.jpg`) stored in `assets/images/` and registered in `pubspec.yaml`.
+  - Generated launcher icon PNGs from the Islamic logo for Android (`android/app/src/main/res/mipmap-*/ic_launcher.png`) and Web (`web/icons/Icon-192.png`, `web/icons/Icon-512.png`, `web/favicon.png`).
+  - Added `imageAsset` across `Reciter`, `AudioTrack`, `AudioPlaylist`, `QuranCatalog`, `HalalMusicCatalog`, `CatalogProvider`, and `NoorAiService`, and updated `ArtworkTile`, `HomeScreen`, `PlaylistDetailScreen`, `MiniPlayer`, and `FullPlayerScreen` to display photographic covers with readability scrims.
+- **Files Created/Updated:**
+  - `assets/images/*.jpg`
+  - `android/app/src/main/res/mipmap-*/ic_launcher.png`
+  - `web/icons/Icon-192.png`, `web/icons/Icon-512.png`, `web/favicon.png`
+  - `lib/models/audio_models.dart`, `lib/data/quran_catalog.dart`, `lib/data/halal_music_catalog.dart`
+  - `lib/services/catalog_provider.dart`, `lib/services/noor_ai_service.dart`
+  - `lib/widgets/artwork_tile.dart`, `lib/screens/home_screen.dart`
+
+---
+
+### [x] Étape 12 — Optional User Accounts & Cloud Sync (Completed Roadmap Étape 13)
+- **Status:** Completed
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Built `AuthSyncService` and `UserAccount` model supporting optional Sign-In / Sign-Out / Guest Mode, portable Base64 `NOORIFY-SYNC:...` cross-device backup & restore codes, and optional HTTP REST PUT sync (ready for Firebase Realtime DB / Supabase / custom JSON endpoint).
+  - Added `StorageService.mergeRemoteSnapshot(...)` to merge liked tracks, custom playlists, and recent history cleanly without duplicates.
+  - Built `AccountSyncScreen` accessible from both `HomeScreen` top bar and `LibraryScreen`, and wired `DownloadService` + `AuthSyncService` into `NoorifyApp` in `lib/main.dart`.
+  - Verified with `flutter analyze` (0 issues), `flutter test` (9/9 passing including `test/auth_sync_service_test.dart` & offline playback tests), and `flutter build apk --debug`.
+- **Files Created/Updated:**
+  - `lib/services/auth_sync_service.dart`
+  - `lib/services/storage_service.dart`
+  - `lib/screens/account_sync_screen.dart`
+  - `lib/main.dart`
+  - `test/audio_player_service_test.dart`
+  - `test/auth_sync_service_test.dart`
+  - `test/widget_test.dart`
+  - `AI_PROGRESS_ETAPES.md`
+
+---
+
 ## How Another AI Session Should Resume From Here
-1. **Read This File First:** Check completed Étapes `1`–`8` above and pick up starting at **Étape 9+** below.
+1. **Read This File First:** Check completed Étapes `1`–`12` above and pick up starting at **Étape 13+** below.
 2. **Verify Baseline Before Editing:**
    ```powershell
    flutter analyze
@@ -173,16 +248,13 @@
    - Entry & Navigation Shell: `lib/main.dart` (`NoorifyApp`, `MainShell`)
    - Theme: `lib/core/theme/app_theme.dart`
    - Models: `lib/models/audio_models.dart`
-   - Data & Streams: `lib/data/quran_catalog.dart`, `lib/data/halal_music_catalog.dart`, `assets/data/surahs.json`
-   - State & Services: `lib/services/catalog_provider.dart`, `lib/services/audio_player_service.dart`, `lib/services/storage_service.dart`, `lib/services/noor_ai_service.dart`
-   - Screens: `lib/screens/home_screen.dart`, `lib/screens/playlist_detail_screen.dart`, `lib/screens/full_player_screen.dart`, `lib/screens/noor_ai_screen.dart`, `lib/screens/search_screen.dart`, `lib/screens/library_screen.dart`
+   - Data, Streams & Artwork: `lib/data/quran_catalog.dart`, `lib/data/halal_music_catalog.dart`, `assets/data/surahs.json`, `assets/images/`
+   - State & Services: `lib/services/catalog_provider.dart`, `lib/services/audio_player_service.dart`, `lib/services/background_audio_handler.dart`, `lib/services/download_service.dart`, `lib/services/storage_service.dart`, `lib/services/auth_sync_service.dart`, `lib/services/noor_ai_service.dart`
+   - Screens: `lib/screens/home_screen.dart`, `lib/screens/playlist_detail_screen.dart`, `lib/screens/full_player_screen.dart`, `lib/screens/noor_ai_screen.dart`, `lib/screens/search_screen.dart`, `lib/screens/library_screen.dart`, `lib/screens/account_sync_screen.dart`
    - Widgets: `lib/widgets/artwork_tile.dart`, `lib/widgets/track_tile.dart`, `lib/widgets/mini_player.dart`
 
 ---
 
 ## Future Roadmap (Next Étapes for Future AI Sessions)
-- **[ ] Étape 9 — Offline Downloads & Audio Caching:** Integrate `dio` + `path_provider` for downloading Surahs/Nasheeds locally so users can listen offline.
-- **[ ] Étape 10 — Background Media Controls & Lock Screen:** Integrate `audio_service` / `just_audio_background` for Android/iOS notification shade and lock-screen controls.
-- **[ ] Étape 11 — Synced Ayah Text, Translation & Tafsir:** Integrate `api.quran.com` / `api.alquran.cloud` verse-by-verse Arabic text + English/French translation inside `FullPlayerScreen`.
-- **[ ] Étape 12 — Live Gemini AI Integration:** Extend `NoorAiService` with an optional live Gemini API endpoint / user key for conversational Islamic audio curation and Tafsir Q&A.
-- **[ ] Étape 13 — Cloud Sync & Auth:** Add optional user accounts and cloud sync for liked tracks and custom playlists.
+- **[ ] Étape 13 — Synced Ayah Text, Translation & Tafsir:** Integrate `api.quran.com` / `api.alquran.cloud` verse-by-verse Arabic text + English/French translation inside `FullPlayerScreen`.
+- **[ ] Étape 14 — Live Gemini AI Integration:** Extend `NoorAiService` with an optional live Gemini API endpoint / user key for conversational Islamic audio curation and Tafsir Q&A.

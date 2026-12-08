@@ -3,9 +3,12 @@ import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
 import '../models/audio_models.dart';
+import '../services/auth_sync_service.dart';
 import '../services/catalog_provider.dart';
+import '../services/download_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/artwork_tile.dart';
+import 'account_sync_screen.dart';
 import 'playlist_detail_screen.dart';
 
 /// User Library tab displaying Liked Audio, Recently Played, and Custom Playlists.
@@ -55,6 +58,21 @@ class LibraryScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final storage = context.watch<StorageService>();
     final catalog = context.watch<CatalogProvider>();
+    final downloads = context.watch<DownloadService>();
+    final authSync = context.watch<AuthSyncService>();
+
+    final downloadedPlaylist = AudioPlaylist(
+      id: 'library-downloaded',
+      title: 'Downloaded Audio (Offline)',
+      subtitle: 'Cached on this device',
+      description: 'Surahs and Halal Nasheeds saved for offline listening.',
+      kind: AudioKind.quran,
+      accentHex: 0xFF059669,
+      secondaryHex: 0xFF022C22,
+      badge: 'OFFLINE READY',
+      imageAsset: 'assets/images/quran_cover.jpg',
+      tracks: downloads.downloadedTracks,
+    );
 
     final likedTracks = storage.likedIds
         .map(catalog.resolveTrackById)
@@ -112,6 +130,44 @@ class LibraryScreen extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 16),
+          _LibraryTile(
+            title: authSync.isSignedIn
+                ? '${authSync.account!.displayName} • Cloud Sync'
+                : 'Account & Cloud Sync',
+            subtitle: authSync.isSignedIn
+                ? 'Synced profile • Tap to manage backup & sync code'
+                : 'Sign in or use Sync Code across devices',
+            icon: authSync.isSignedIn
+                ? Icons.cloud_done_rounded
+                : Icons.cloud_sync_outlined,
+            accentColor: const Color(0xFF0D9488),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const AccountSyncScreen(),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+          if (downloads.supportedOnPlatform) ...[
+            _LibraryTile(
+              title: downloadedPlaylist.title,
+              subtitle:
+                  '${downloads.downloadedTracks.length} offline tracks',
+              icon: Icons.download_done_rounded,
+              accentColor: const Color(0xFF15803D),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        PlaylistDetailScreen(playlist: downloadedPlaylist),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 10),
+          ],
           _LibraryTile(
             title: likedPlaylist.title,
             subtitle: '${likedTracks.length} saved items',

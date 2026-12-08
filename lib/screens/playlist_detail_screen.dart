@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../core/theme/app_theme.dart';
 import '../models/audio_models.dart';
 import '../services/audio_player_service.dart';
+import '../services/download_service.dart';
 import '../widgets/artwork_tile.dart';
 import '../widgets/track_tile.dart';
 
@@ -28,6 +29,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final player = context.read<AudioPlayerService>();
+    final downloads = context.watch<DownloadService>();
     final playlist = widget.playlist;
     final q = _filter.trim().toLowerCase();
     final tracks = q.isEmpty
@@ -70,6 +72,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                           kind: playlist.kind,
                           accentColor: playlist.accentColor,
                           secondaryColor: playlist.secondaryColor,
+                          imageAsset: playlist.imageAsset,
                           size: 132,
                           borderRadius: 16,
                           arabicText: widget.arabicHeader ??
@@ -207,6 +210,31 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                         icon: const Icon(Icons.shuffle_rounded, size: 20),
                         label: const Text('Shuffle'),
                       ),
+                      if (downloads.supportedOnPlatform && tracks.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        IconButton.outlined(
+                          tooltip: 'Download first 5 tracks offline',
+                          style: IconButton.styleFrom(
+                            side: const BorderSide(color: AppTheme.divider),
+                            padding: const EdgeInsets.all(13),
+                          ),
+                          onPressed: () async {
+                            final subset = tracks.take(5).toList();
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Downloading ${subset.length} tracks for offline listening...',
+                                ),
+                              ),
+                            );
+                            await downloads.downloadTracks(subset);
+                          },
+                          icon: const Icon(
+                            Icons.download_for_offline_outlined,
+                            color: AppTheme.emerald,
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                   if (playlist.tracks.length > 12) ...[

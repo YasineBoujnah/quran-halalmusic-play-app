@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../models/audio_models.dart';
 
-/// Geometric Islamic-inspired gradient artwork card with optional Arabic calligraphy.
+/// Geometric Islamic-inspired cover card backed by local editorial artwork.
 class ArtworkTile extends StatelessWidget {
   const ArtworkTile({
     super.key,
@@ -14,6 +14,7 @@ class ArtworkTile extends StatelessWidget {
     this.borderRadius = 10,
     this.arabicText,
     this.badgeText,
+    this.imageAsset,
     this.isPlaying = false,
   });
 
@@ -24,7 +25,14 @@ class ArtworkTile extends StatelessWidget {
   final double borderRadius;
   final String? arabicText;
   final String? badgeText;
+  final String? imageAsset;
   final bool isPlaying;
+
+  String get _resolvedAsset =>
+      imageAsset ??
+      (kind == AudioKind.quran
+          ? 'assets/images/quran_cover.jpg'
+          : 'assets/images/halal_music_cover.jpg');
 
   @override
   Widget build(BuildContext context) {
@@ -46,7 +54,7 @@ class ArtworkTile extends StatelessWidget {
           ],
         ),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.14),
+          color: Colors.white.withValues(alpha: 0.16),
           width: 1,
         ),
         boxShadow: [
@@ -57,101 +65,95 @@ class ArtworkTile extends StatelessWidget {
           ),
         ],
       ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          // Subtle geometric diamond ornament
-          Positioned(
-            right: -size * 0.14,
-            bottom: -size * 0.14,
-            child: Transform.rotate(
-              angle: 0.785,
-              child: Container(
-                width: size * 0.55,
-                height: size * 0.55,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(size * 0.08),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    width: 1.5,
-                  ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(borderRadius),
+        child: Stack(
+          alignment: Alignment.center,
+          fit: StackFit.expand,
+          children: [
+            Image.asset(
+              _resolvedAsset,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
+            ),
+            // Moody readability scrim over photographic cover
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.2),
+                    Colors.black.withValues(alpha: size >= 100 ? 0.62 : 0.35),
+                  ],
                 ),
               ),
             ),
-          ),
-          if (arabicText != null && arabicText!.isNotEmpty && size >= 100)
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: size * 0.1),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    kind == AudioKind.quran
-                        ? Icons.menu_book_rounded
-                        : Icons.music_note_rounded,
-                    color: AppTheme.goldSoft,
-                    size: size * 0.22,
+            if (arabicText != null && arabicText!.isNotEmpty && size >= 100)
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: size * 0.1),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    Text(
+                      arabicText!,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: (size * 0.125).clamp(12, 22),
+                        height: 1.25,
+                        shadows: const [
+                          Shadow(
+                            color: Colors.black87,
+                            blurRadius: 8,
+                          ),
+                        ],
+                      ),
+                    ),
+                    SizedBox(height: size * 0.08),
+                  ],
+                ),
+              ),
+            if (badgeText != null && size >= 110)
+              Positioned(
+                top: 8,
+                left: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 3,
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    arabicText!,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: Colors.white,
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.58),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    badgeText!,
+                    style: const TextStyle(
+                      color: AppTheme.goldSoft,
+                      fontSize: 9.5,
                       fontWeight: FontWeight.w700,
-                      fontSize: (size * 0.125).clamp(12, 22),
-                      height: 1.25,
+                      letterSpacing: 0.7,
                     ),
                   ),
-                ],
-              ),
-            )
-          else
-            Icon(
-              kind == AudioKind.quran
-                  ? Icons.menu_book_rounded
-                  : Icons.graphic_eq_rounded,
-              color: Colors.white.withValues(alpha: 0.92),
-              size: size * 0.42,
-            ),
-          if (badgeText != null && size >= 110)
-            Positioned(
-              top: 8,
-              left: 8,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(6),
                 ),
-                child: Text(
-                  badgeText!,
-                  style: const TextStyle(
-                    color: AppTheme.goldSoft,
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.7,
+              ),
+            if (isPlaying)
+              Container(
+                color: Colors.black.withValues(alpha: 0.45),
+                child: const Center(
+                  child: Icon(
+                    Icons.equalizer_rounded,
+                    color: AppTheme.emerald,
+                    size: 26,
                   ),
                 ),
               ),
-            ),
-          if (isPlaying)
-            Positioned.fill(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.42),
-                  borderRadius: BorderRadius.circular(borderRadius),
-                ),
-                child: const Icon(
-                  Icons.equalizer_rounded,
-                  color: AppTheme.emerald,
-                  size: 26,
-                ),
-              ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

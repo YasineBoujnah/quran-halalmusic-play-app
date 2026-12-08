@@ -397,6 +397,8 @@ class NoorAiService {
           accentHex: matchedReciter.accentHex,
           secondaryHex: matchedProfile.secondaryHex,
           badge: 'AI CURATED MIX',
+          imageAsset:
+              matchedReciter.imageAsset ?? 'assets/images/quran_cover.jpg',
           tracks: tracks,
           isAiGenerated: true,
         ),
@@ -453,6 +455,9 @@ class NoorAiService {
         accentHex: matchedProfile.accentHex,
         secondaryHex: matchedProfile.secondaryHex,
         badge: 'NOOR AI MIX',
+        imageAsset: wantsHalalOnly
+            ? 'assets/images/halal_music_cover.jpg'
+            : 'assets/images/nasheed_peace.jpg',
         tracks: tracks,
         isAiGenerated: true,
       ),
@@ -529,6 +534,7 @@ class NoorAiService {
       surahNumber: surah.number,
       reciterId: reciter.id,
       moodTags: QuranCatalog.tagsForSurah(surah.number),
+      imageAsset: reciter.imageAsset ?? 'assets/images/quran_cover.jpg',
     );
   }
 

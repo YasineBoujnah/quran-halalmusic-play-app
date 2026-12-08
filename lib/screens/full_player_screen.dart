@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../core/theme/app_theme.dart';
 import '../models/audio_models.dart';
 import '../services/audio_player_service.dart';
+import '../services/download_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/artwork_tile.dart';
 import '../widgets/track_tile.dart';
@@ -233,6 +234,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
   Widget build(BuildContext context) {
     final player = context.watch<AudioPlayerService>();
     final storage = context.watch<StorageService>();
+    final downloads = context.watch<DownloadService>();
     final track = player.currentTrack;
 
     if (track == null) {
@@ -279,8 +281,12 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
                       children: [
                         Text(
                           track.kind == AudioKind.quran
-                              ? 'PLAYING QURAN'
-                              : 'HALAL AUDIO • VOCAL',
+                              ? (player.playingOfflineFile
+                                  ? 'QURAN • OFFLINE'
+                                  : 'PLAYING QURAN')
+                              : (player.playingOfflineFile
+                                  ? 'HALAL AUDIO • OFFLINE'
+                                  : 'HALAL AUDIO • VOCAL'),
                           style: const TextStyle(
                             color: AppTheme.goldSoft,
                             fontSize: 10.5,
@@ -313,6 +319,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
                     return ArtworkTile(
                       kind: track.kind,
                       accentColor: track.accentColor,
+                      imageAsset: track.imageAsset,
                       size: artSize,
                       borderRadius: 24,
                       arabicText: track.arabicTitle ?? track.title,
@@ -578,6 +585,23 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
                         icon: const Icon(Icons.queue_music_rounded, size: 18),
                         label: Text('Queue (${player.queue.length})'),
                       ),
+                      if (downloads.supportedOnPlatform)
+                        IconButton(
+                          tooltip: downloads.isDownloaded(track.id)
+                              ? 'Downloaded offline'
+                              : 'Download offline',
+                          icon: Icon(
+                            downloads.isDownloaded(track.id)
+                                ? Icons.download_done_rounded
+                                : Icons.download_for_offline_outlined,
+                            color: downloads.isDownloaded(track.id)
+                                ? AppTheme.emerald
+                                : AppTheme.textSecondary,
+                          ),
+                          onPressed: () => downloads.isDownloaded(track.id)
+                              ? downloads.deleteDownload(track.id)
+                              : downloads.downloadTrack(track),
+                        ),
                     ],
                   ),
                 ),

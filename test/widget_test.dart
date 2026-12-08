@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:quran_app/main.dart';
 import 'package:quran_app/services/audio_player_service.dart';
+import 'package:quran_app/services/auth_sync_service.dart';
 import 'package:quran_app/services/catalog_provider.dart';
+import 'package:quran_app/services/download_service.dart';
 import 'package:quran_app/services/storage_service.dart';
 
 import 'audio_player_service_test.dart';
@@ -14,15 +16,28 @@ void main() {
     final storage = StorageService(skipPrefsInit: true);
     await storage.init();
 
+    final downloads = DownloadService(skipPrefsInit: true);
+    await downloads.init();
+
+    final authSync = AuthSyncService(storage: storage, skipPrefsInit: true);
+    await authSync.init();
+
     final catalog = CatalogProvider();
     await catalog.init();
 
     final backend = FakeAudioBackend();
-    final player = AudioPlayerService(backend: backend, storage: storage);
+    final player = AudioPlayerService(
+      backend: backend,
+      storage: storage,
+      downloads: downloads,
+      enableBackgroundService: false,
+    );
 
     await tester.pumpWidget(
       NoorifyApp(
         storageService: storage,
+        downloadService: downloads,
+        authSyncService: authSync,
         catalogProvider: catalog,
         audioPlayerService: player,
       ),
@@ -104,12 +119,22 @@ void main() {
     expect(find.text('Noor AI DJ'), findsOneWidget);
     expect(find.text('Play AI Mix'), findsOneWidget);
 
-    // Navigate to Library tab
+    // Navigate to Library tab and check Account & Cloud Sync + Downloaded Audio
     await tester.tap(find.text('Library'));
     await tester.pumpAndSettle();
     expect(find.text('Your Library'), findsOneWidget);
+    expect(find.text('Account & Cloud Sync'), findsOneWidget);
+    expect(find.text('Downloaded Audio (Offline)'), findsOneWidget);
     expect(find.text('Liked Surahs & Nasheeds'), findsOneWidget);
 
+    // Open Account & Cloud Sync screen
+    await tester.tap(find.text('Account & Cloud Sync'));
+    await tester.pumpAndSettle();
+    expect(find.text('Guest Listener'), findsOneWidget);
+    expect(find.text('Copy Sync Code'), findsOneWidget);
+
     player.dispose();
+    downloads.dispose();
+    authSync.dispose();
   });
 }

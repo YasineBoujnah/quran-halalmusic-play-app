@@ -222,6 +222,7 @@ class HalalMusicCatalog {
         accentHex: 0xFF1DB954,
         secondaryHex: 0xFF064E3B,
         badge: 'VOCAL ONLY',
+        imageAsset: 'assets/images/halal_music_cover.jpg',
         tracks: [
           _byId('halal:assalamu-alayka-ar'),
           _byId('halal:radhitu-ar'),
@@ -241,6 +242,7 @@ class HalalMusicCatalog {
         accentHex: 0xFF0D9488,
         secondaryHex: 0xFF115E59,
         badge: 'ARABIC CLASSICS',
+        imageAsset: 'assets/images/nasheed_peace.jpg',
         tracks: [
           _byId('halal:hal-laka-serrun'),
           _byId('halal:agheebo'),
@@ -260,6 +262,7 @@ class HalalMusicCatalog {
         accentHex: 0xFFD4AF37,
         secondaryHex: 0xFF713F12,
         badge: 'CELEBRATION',
+        imageAsset: 'assets/images/halal_music_cover.jpg',
         tracks: [
           _byId('halal:wedding-muqit'),
           _byId('halal:mashallah-vocal'),
@@ -278,6 +281,7 @@ class HalalMusicCatalog {
         accentHex: 0xFF059669,
         secondaryHex: 0xFF022C22,
         badge: 'MINDFUL FOCUS',
+        imageAsset: 'assets/images/nasheed_peace.jpg',
         tracks: [
           _byId('halal:asma-ul-husna'),
           _byId('halal:mawlaya-ar'),

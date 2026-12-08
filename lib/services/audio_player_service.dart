@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 
 import '../models/audio_models.dart';
+import 'background_audio_handler.dart';
+import 'download_service.dart';
 import 'storage_service.dart';
 
 enum PlayerRepeatMode { off, all, one }
@@ -17,6 +20,7 @@ abstract class AudioBackend {
   Stream<void> get onPlayerComplete;
 
   Future<void> playUrl(String url);
+  Future<void> playFile(String filePath);
   Future<void> pause();
   Future<void> resume();
   Future<void> stop();
@@ -47,6 +51,10 @@ class AudioplayersBackend implements AudioBackend {
   Future<void> playUrl(String url) => _player.play(UrlSource(url));
 
   @override
+  Future<void> playFile(String filePath) =>
+      _player.play(DeviceFileSource(filePath));
+
+  @override
   Future<void> pause() => _player.pause();
 
   @override
@@ -70,14 +78,21 @@ class AudioPlayerService extends ChangeNotifier {
   AudioPlayerService({
     AudioBackend? backend,
     this.storage,
+    this.downloads,
+    this.enableBackgroundService = true,
   }) : _backend = backend ?? AudioplayersBackend() {
     _subscriptions.addAll([
       _backend.onPositionChanged.listen((pos) {
         _position = pos;
+        if ((pos.inSeconds - _lastSyncedSecond).abs() >= 1) {
+          _lastSyncedSecond = pos.inSeconds;
+          _syncBackground();
+        }
         notifyListeners();
       }),
       _backend.onDurationChanged.listen((dur) {
         _duration = dur;
+        _syncBackground();
         notifyListeners();
       }),
       _backend.onPlayerStateChanged.listen((state) {
@@ -85,6 +100,7 @@ class AudioPlayerService extends ChangeNotifier {
         if (state == PlayerState.playing) {
           _isBuffering = false;
         }
+        _syncBackground();
         notifyListeners();
       }),
       _backend.onPlayerComplete.listen((_) => _handleTrackComplete()),
@@ -93,8 +109,13 @@ class AudioPlayerService extends ChangeNotifier {
 
   final AudioBackend _backend;
   final StorageService? storage;
+  final DownloadService? downloads;
+  final bool enableBackgroundService;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   final Random _random = Random();
+  NoorifyAudioHandler? _bgHandler;
+  int _lastSyncedSecond = -1;
+  bool _playingOfflineFile = false;
 
   List<AudioTrack> _queue = [];
   int _currentIndex = -1;
@@ -131,6 +152,64 @@ class AudioPlayerService extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   Duration? get sleepRemaining => _sleepRemaining;
   bool get stopAfterCurrent => _stopAfterCurrent;
+  bool get playingOfflineFile => _playingOfflineFile;
+  bool get backgroundControlsReady => _bgHandler != null;
+
+  /// Registers Android/iOS lock-screen and notification shade media controls.
+  Future<void> initBackgroundControls() async {
+    if (!enableBackgroundService ||
+        _bgHandler != null ||
+        !NoorifyAudioHandler.isSupportedPlatform) {
+      return;
+    }
+    try {
+      final handler = NoorifyAudioHandler(
+        onPlay: () async {
+          if (!isPlaying) await togglePlayPause();
+        },
+        onPause: () async {
+          if (isPlaying) await togglePlayPause();
+        },
+        onStop: () async {
+          await _backend.stop();
+          _playerState = PlayerState.stopped;
+          _position = Duration.zero;
+          _syncBackground();
+          notifyListeners();
+        },
+        onSeek: seek,
+        onSkipToNext: playNext,
+        onSkipToPrevious: playPrevious,
+        onSetSpeed: setSpeed,
+      );
+
+      await AudioService.init(
+        builder: () => handler,
+        config: const AudioServiceConfig(
+          androidNotificationChannelId: 'com.noorify.app.quran_app.audio',
+          androidNotificationChannelName: 'Noorify Audio Playback',
+          androidNotificationOngoing: true,
+          androidStopForegroundOnPause: true,
+        ),
+      );
+      _bgHandler = handler;
+      _syncBackground();
+      notifyListeners();
+    } catch (_) {
+      // Non-fatal fallback if platform audio service isn't available.
+    }
+  }
+
+  void _syncBackground() {
+    _bgHandler?.syncState(
+      track: currentTrack,
+      playing: isPlaying,
+      buffering: _isBuffering,
+      position: _position,
+      duration: duration,
+      speed: _playbackSpeed,
+    );
+  }
 
   Future<void> playTrack(
     AudioTrack track, {
@@ -176,13 +255,22 @@ class AudioPlayerService extends ChangeNotifier {
     _errorMessage = null;
     _isBuffering = true;
     _position = Duration.zero;
+    _lastSyncedSecond = -1;
     _duration = track.durationSeconds > 0
         ? Duration(seconds: track.durationSeconds)
         : Duration.zero;
+    _syncBackground();
     notifyListeners();
 
     try {
-      await _backend.playUrl(track.streamUrl);
+      final offlinePath = downloads?.localPathFor(track.id);
+      if (offlinePath != null) {
+        _playingOfflineFile = true;
+        await _backend.playFile(offlinePath);
+      } else {
+        _playingOfflineFile = false;
+        await _backend.playUrl(track.streamUrl);
+      }
       if (_playbackSpeed != 1.0) {
         await _backend.setPlaybackRate(_playbackSpeed);
       }
@@ -191,9 +279,11 @@ class AudioPlayerService extends ChangeNotifier {
       await storage?.recordRecent(track);
     } catch (e) {
       _isBuffering = false;
+      _playingOfflineFile = false;
       _playerState = PlayerState.stopped;
       _errorMessage = 'Could not stream audio. Check connection and tap retry.';
     }
+    _syncBackground();
     notifyListeners();
   }
 
@@ -208,6 +298,7 @@ class AudioPlayerService extends ChangeNotifier {
     } else {
       await _startCurrent();
     }
+    _syncBackground();
     notifyListeners();
   }
 
@@ -215,6 +306,7 @@ class AudioPlayerService extends ChangeNotifier {
 
   Future<void> seek(Duration target) async {
     _position = target;
+    _syncBackground();
     notifyListeners();
     try {
       await _backend.seek(target);

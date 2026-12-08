@@ -72,6 +72,7 @@ class MiniPlayer extends StatelessWidget {
                       ArtworkTile(
                         kind: track.kind,
                         accentColor: track.accentColor,
+                        imageAsset: track.imageAsset,
                         size: 44,
                         borderRadius: 8,
                         isPlaying: player.isPlaying,
@@ -97,7 +98,7 @@ class MiniPlayer extends StatelessWidget {
                               player.errorMessage ??
                                   (player.isBuffering
                                       ? 'Buffering stream...'
-                                      : '${track.artist} • ${track.kind.label}'),
+                                      : '${track.artist} • ${player.playingOfflineFile ? 'Offline' : track.kind.label}'),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
