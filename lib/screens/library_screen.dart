@@ -9,6 +9,7 @@ import '../services/download_access_service.dart';
 import '../services/download_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/artwork_tile.dart';
+import '../widgets/user_avatar.dart';
 import 'account_sync_screen.dart';
 import 'auth_screen.dart';
 import 'playlist_detail_screen.dart';
@@ -137,11 +138,14 @@ class LibraryScreen extends StatelessWidget {
                 ? '${authSync.account!.displayName} • Cloud Sync'
                 : 'Sign In / Create Account',
             subtitle: authSync.isSignedIn
-                ? 'Synced profile • Tap to manage backup & sync code'
+                ? '${authSync.account!.email} • Tap to manage sync'
                 : 'Sign in with Google or Email to sync your library',
             icon: authSync.isSignedIn
                 ? Icons.cloud_done_rounded
                 : Icons.login_rounded,
+            leadingWidget: authSync.isSignedIn
+                ? UserAvatar(account: authSync.account, radius: 24)
+                : null,
             accentColor: const Color(0xFF0D9488),
             onTap: () {
               Navigator.of(context).push(
@@ -351,6 +355,7 @@ class _LibraryTile extends StatelessWidget {
     required this.icon,
     required this.accentColor,
     required this.onTap,
+    this.leadingWidget,
   });
 
   final String title;
@@ -358,6 +363,7 @@ class _LibraryTile extends StatelessWidget {
   final IconData icon;
   final Color accentColor;
   final VoidCallback onTap;
+  final Widget? leadingWidget;
 
   @override
   Widget build(BuildContext context) {
@@ -384,7 +390,9 @@ class _LibraryTile extends StatelessWidget {
                     ],
                   ),
                 ),
-                child: Icon(icon, color: Colors.white, size: 26),
+                child: leadingWidget != null
+                    ? Center(child: leadingWidget)
+                    : Icon(icon, color: Colors.white, size: 26),
               ),
               const SizedBox(width: 14),
               Expanded(

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
+import '../core/config/monetization_config.dart';
 import '../models/audio_models.dart';
 
 /// Tracks playback completion counts and enforces the ad cadence for free users:
@@ -14,11 +15,6 @@ class AdService extends ChangeNotifier {
 
   static const int longTrackThresholdSeconds = 180;
   static const int shortTracksPerAd = 3;
-
-  static const _androidTestInterstitialId =
-      'ca-app-pub-3940256099942544/1033173712';
-  static const _iosTestInterstitialId =
-      'ca-app-pub-3940256099942544/4411468910';
 
   final bool skipNativeAds;
   int _shortTracksCompleted = 0;
@@ -95,15 +91,8 @@ class AdService extends ChangeNotifier {
     if (!_supportsNativeAds || _preloadedInterstitial != null || _loadingAd) {
       return;
     }
-    final unitId = defaultTargetPlatform == TargetPlatform.iOS
-        ? const String.fromEnvironment(
-            'ADMOB_IOS_INTERSTITIAL_ID',
-            defaultValue: _iosTestInterstitialId,
-          )
-        : const String.fromEnvironment(
-            'ADMOB_ANDROID_INTERSTITIAL_ID',
-            defaultValue: _androidTestInterstitialId,
-          );
+    final unitId = MonetizationConfig.interstitialAdUnitId;
+    if (unitId.isEmpty) return;
 
     _loadingAd = true;
     InterstitialAd.load(

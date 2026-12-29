@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../core/config/auth_config.dart';
 import '../core/theme/app_theme.dart';
 import '../services/auth_sync_service.dart';
 
@@ -70,7 +72,7 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _handleGoogleTap(AuthSyncService auth) async {
-    if (auth.usesFirebaseAuth) {
+    if (auth.googleOAuthConfigured) {
       setState(() => _busy = true);
       try {
         await auth.signInWithGoogle();
@@ -85,11 +87,13 @@ class _AuthScreenState extends State<AuthScreen> {
       return;
     }
 
-    // Fallback Google Account Chooser when Firebase OAuth keys aren't configured yet.
-    final nameCtrl = TextEditingController(text: 'Muslim Listener');
-    final emailCtrl = TextEditingController(text: 'listener@gmail.com');
+    // Guide the user to connect their Google Cloud Web OAuth Client ID so the real
+    // Google "Choose an account" screen opens and fetches Google photo + name.
+    final clientIdCtrl = TextEditingController(
+      text: auth.effectiveGoogleServerClientId,
+    );
 
-    final confirmed = await showModalBottomSheet<bool>(
+    final shouldConnect = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppTheme.surface,
@@ -107,16 +111,16 @@ class _AuthScreenState extends State<AuthScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
+            const Row(
               children: [
-                const _GoogleBadge(),
-                const SizedBox(width: 12),
-                const Expanded(
+                _GoogleBadge(),
+                SizedBox(width: 12),
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Continue with Google',
+                        'Connect Google Sign-In',
                         style: TextStyle(
                           color: AppTheme.textPrimary,
                           fontSize: 17,
@@ -124,7 +128,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                       ),
                       Text(
-                        'Confirm your Google profile to sign in on this device',
+                        'Opens Google\'s real "Choose an account" sheet & imports your Google photo and name',
                         style: TextStyle(
                           color: AppTheme.textSecondary,
                           fontSize: 12,
@@ -135,12 +139,36 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            _CopyInfoRow(
+              label: 'Android Package',
+              value: AuthConfig.androidPackageName,
+              onCopy: () {
+                Clipboard.setData(
+                  const ClipboardData(text: AuthConfig.androidPackageName),
+                );
+                _showSnack('Package name copied');
+              },
+            ),
+            const SizedBox(height: 8),
+            _CopyInfoRow(
+              label: 'Debug SHA-1',
+              value: AuthConfig.androidDebugSha1,
+              onCopy: () {
+                Clipboard.setData(
+                  const ClipboardData(text: AuthConfig.androidDebugSha1),
+                );
+                _showSnack('SHA-1 copied');
+              },
+            ),
+            const SizedBox(height: 12),
             TextField(
-              controller: nameCtrl,
-              textCapitalization: TextCapitalization.words,
+              controller: clientIdCtrl,
               decoration: InputDecoration(
-                labelText: 'Google Display Name',
+                labelText: 'Google Web OAuth Client ID',
+                hintText: '123456789-abc....apps.googleusercontent.com',
+                helperText:
+                    'From console.cloud.google.com/apis/credentials (Web + Android OAuth)',
                 filled: true,
                 fillColor: AppTheme.surfaceElevated,
                 border: OutlineInputBorder(
@@ -149,21 +177,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: emailCtrl,
-              keyboardType: TextInputType.emailAddress,
-              decoration: InputDecoration(
-                labelText: 'Gmail Address',
-                filled: true,
-                fillColor: AppTheme.surfaceElevated,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
             FilledButton(
               style: FilledButton.styleFrom(
                 backgroundColor: Colors.white,
@@ -175,7 +189,7 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text(
-                'Continue as Google User',
+                'Save & Open Google Account Chooser',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
@@ -184,13 +198,22 @@ class _AuthScreenState extends State<AuthScreen> {
       ),
     );
 
-    if (confirmed == true) {
+    final pastedId = clientIdCtrl.text.trim();
+    clientIdCtrl.dispose();
+
+    if (shouldConnect == true) {
+      if (pastedId.isEmpty) {
+        if (mounted) {
+          _showSnack(
+            'Paste your Google Web OAuth Client ID (...apps.googleusercontent.com) first.',
+          );
+        }
+        return;
+      }
       setState(() => _busy = true);
       try {
-        await auth.signInWithGoogleAccount(
-          displayName: nameCtrl.text,
-          email: emailCtrl.text,
-        );
+        await auth.setGoogleServerClientId(pastedId);
+        await auth.signInWithGoogle();
         if (mounted && auth.isSignedIn) {
           Navigator.of(context).pop(true);
         }
@@ -200,9 +223,6 @@ class _AuthScreenState extends State<AuthScreen> {
         if (mounted) setState(() => _busy = false);
       }
     }
-
-    nameCtrl.dispose();
-    emailCtrl.dispose();
   }
 
   void _showSnack(String message) {
@@ -580,6 +600,68 @@ class _GoogleBadge extends StatelessWidget {
             fontSize: 15,
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CopyInfoRow extends StatelessWidget {
+  const _CopyInfoRow({
+    required this.label,
+    required this.value,
+    required this.onCopy,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback onCopy;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceElevated,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.divider),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: const TextStyle(
+                    color: AppTheme.textMuted,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  value,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: AppTheme.textPrimary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Copy $label',
+            onPressed: onCopy,
+            icon: const Icon(
+              Icons.copy_rounded,
+              size: 17,
+              color: AppTheme.emerald,
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -9,6 +9,7 @@ import '../services/catalog_provider.dart';
 import '../services/download_access_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/artwork_tile.dart';
+import '../widgets/user_avatar.dart';
 import 'account_sync_screen.dart';
 import 'auth_screen.dart';
 import 'playlist_detail_screen.dart';
@@ -122,11 +123,15 @@ class _HomeScreenState extends State<HomeScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                _greeting(),
+                                authSync.isSignedIn
+                                    ? 'Salam, ${authSync.account!.displayName}'
+                                    : _greeting(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context)
                                     .textTheme
                                     .headlineMedium
-                                    ?.copyWith(fontSize: 22),
+                                    ?.copyWith(fontSize: 20),
                               ),
                               const Text(
                                 'Noorify • Quran & Halal Audio',
@@ -192,16 +197,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           onPressed: widget.onOpenSearchTab,
                           icon: const Icon(Icons.search_rounded),
                         ),
-                        IconButton(
-                          tooltip: authSync.isSignedIn
-                              ? 'Account (${authSync.account!.displayName})'
-                              : 'Sign In / Create Account',
-                          constraints: const BoxConstraints(
-                            minWidth: 36,
-                            minHeight: 36,
-                          ),
-                          padding: EdgeInsets.zero,
-                          onPressed: () {
+                        GestureDetector(
+                          onTap: () {
                             Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 builder: (_) => authSync.isSignedIn
@@ -210,13 +207,14 @@ class _HomeScreenState extends State<HomeScreen> {
                               ),
                             );
                           },
-                          icon: Icon(
-                            authSync.isSignedIn
-                                ? Icons.cloud_done_rounded
-                                : Icons.account_circle_outlined,
-                            color: authSync.isSignedIn
-                                ? AppTheme.emerald
-                                : AppTheme.textPrimary,
+                          child: Tooltip(
+                            message: authSync.isSignedIn
+                                ? 'Account (${authSync.account!.displayName})'
+                                : 'Sign In / Create Account',
+                            child: UserAvatar(
+                              account: authSync.account,
+                              radius: 17,
+                            ),
                           ),
                         ),
                       ],
@@ -300,8 +298,8 @@ class _HomeScreenState extends State<HomeScreen> {
                         Expanded(
                           child: _PathChooserCard(
                             title: 'Halal Music',
-                            subtitle: 'Vocal-Only & Duff Nasheeds',
-                            arabicLabel: 'أناشيد حلال',
+                            subtitle: 'Darbuna Darbun Tawil, Epic & Nasheeds',
+                            arabicLabel: 'موسيقى وأناشيد حلال',
                             icon: Icons.music_note_rounded,
                             gradientColors: const [
                               Color(0xFFD4AF37),
@@ -471,7 +469,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const Text(
-                      '100% Vocal-Only & Duff percussion • Uplifting Islamic songs',
+                      'Epic Spotify-style Halal vocals like Darbuna Darbun Tawil & classic Nasheeds',
                       style: TextStyle(
                         color: AppTheme.textSecondary,
                         fontSize: 12.5,
@@ -860,6 +858,7 @@ class _ReciterCard extends StatelessWidget {
                           Image.asset(
                             reciter.imageAsset!,
                             fit: BoxFit.cover,
+                            alignment: Alignment.topCenter,
                             errorBuilder: (_, _, _) => const SizedBox.shrink(),
                           )
                         else
@@ -876,9 +875,11 @@ class _ReciterCard extends StatelessWidget {
                             gradient: LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
+                              stops: const [0.0, 0.55, 1.0],
                               colors: [
-                                Colors.black.withValues(alpha: 0.2),
-                                Colors.black.withValues(alpha: 0.7),
+                                Colors.transparent,
+                                Colors.black.withValues(alpha: 0.14),
+                                Colors.black.withValues(alpha: 0.78),
                               ],
                             ),
                           ),

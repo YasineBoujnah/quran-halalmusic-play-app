@@ -6,28 +6,33 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/config/monetization_config.dart';
+import 'purchase_verifier.dart';
+
 /// Store subscription access plus one rewarded-ad download authorization.
 class DownloadAccessService extends ChangeNotifier {
   DownloadAccessService({
     this.skipInitialization = false,
     this.skipPrefsInit = false,
     InAppPurchase? store,
-  }) : _providedStore = store;
+    PurchaseVerifier? purchaseVerifier,
+  }) : _providedStore = store,
+       _purchaseVerifier = purchaseVerifier ?? FirebasePlayPurchaseVerifier();
 
   static const _previewSubKey = 'noorify_preview_subscription_v1';
-  static const subscriptionProductId = 'noorify_plus_monthly';
-  static const _androidTestRewardedId =
-      'ca-app-pub-3940256099942544/5224354917';
-  static const _iosTestRewardedId = 'ca-app-pub-3940256099942544/1712485313';
+  static const subscriptionProductId = MonetizationConfig.monthlyProductId;
+  static const yearlySubscriptionProductId = MonetizationConfig.yearlyProductId;
 
   final bool skipInitialization;
   final bool skipPrefsInit;
   final InAppPurchase? _providedStore;
+  final PurchaseVerifier _purchaseVerifier;
   InAppPurchase get _store => _providedStore ?? InAppPurchase.instance;
 
   SharedPreferences? _prefs;
   StreamSubscription<List<PurchaseDetails>>? _purchaseSubscription;
-  ProductDetails? _subscriptionProduct;
+  ProductDetails? _monthlyProduct;
+  ProductDetails? _yearlyProduct;
   bool _storeAvailable = false;
   bool _hasStoreSubscription = false;
   bool _hasPreviewSubscription = false;
@@ -37,12 +42,18 @@ class DownloadAccessService extends ChangeNotifier {
 
   bool get initialized => _initialized;
   bool get storeAvailable => _storeAvailable;
-  bool get hasSubscription => _hasStoreSubscription || _hasPreviewSubscription;
-  bool get hasPreviewSubscription => _hasPreviewSubscription;
-  bool get storeProductReady => _storeAvailable && _subscriptionProduct != null;
+  bool get hasSubscription =>
+      _hasStoreSubscription || (kDebugMode && _hasPreviewSubscription);
+  bool get hasPreviewSubscription => kDebugMode && _hasPreviewSubscription;
+  bool get storeProductReady =>
+      _storeAvailable && (_monthlyProduct != null || _yearlyProduct != null);
+  bool get purchaseReady => _purchaseVerifier.isReady;
+  String get purchaseReadinessMessage => _purchaseVerifier.readinessMessage;
   bool get busy => _busy;
   String? get statusMessage => _statusMessage;
-  ProductDetails? get subscriptionProduct => _subscriptionProduct;
+  ProductDetails? get monthlyProduct => _monthlyProduct;
+  ProductDetails? get yearlyProduct => _yearlyProduct;
+  ProductDetails? get subscriptionProduct => _monthlyProduct ?? _yearlyProduct;
   String get storeName =>
       defaultTargetPlatform == TargetPlatform.iOS ? 'App Store' : 'Google Play';
 
@@ -52,13 +63,14 @@ class DownloadAccessService extends ChangeNotifier {
     if (!skipPrefsInit) {
       try {
         _prefs = await SharedPreferences.getInstance();
-        _hasPreviewSubscription = _prefs?.getBool(_previewSubKey) ?? false;
+        _hasPreviewSubscription =
+            kDebugMode && (_prefs?.getBool(_previewSubKey) ?? false);
       } catch (_) {}
     }
     if (skipInitialization || !_supportsNativeStore) {
       _statusMessage = _hasPreviewSubscription
           ? 'Noorify Plus preview is active.'
-          : 'Store billing requires Google Play / App Store; preview plan available below.';
+          : 'Store billing requires Google Play / App Store.';
       notifyListeners();
       return;
     }
@@ -76,18 +88,20 @@ class DownloadAccessService extends ChangeNotifier {
       if (_storeAvailable) {
         final response = await _store.queryProductDetails({
           subscriptionProductId,
+          yearlySubscriptionProductId,
         });
-        _subscriptionProduct = response.productDetails.isEmpty
-            ? null
-            : response.productDetails.first;
+        for (final p in response.productDetails) {
+          if (p.id == subscriptionProductId) _monthlyProduct = p;
+          if (p.id == yearlySubscriptionProductId) _yearlyProduct = p;
+        }
         if (response.error != null) {
           _statusMessage =
               'Could not load store products: ${response.error!.message}';
-        } else if (response.notFoundIDs.isNotEmpty) {
+        } else if (response.productDetails.isEmpty) {
           _statusMessage =
-              'Create "$subscriptionProductId" in Google Play Console to enable subscriptions.';
+              'Create "$subscriptionProductId" & "$yearlySubscriptionProductId" in Google Play Console to enable live billing.';
         }
-        await _store.restorePurchases();
+        if (_purchaseVerifier.isReady) await _store.restorePurchases();
       } else {
         _statusMessage = 'The app store is currently unavailable.';
       }
@@ -104,10 +118,61 @@ class DownloadAccessService extends ChangeNotifier {
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
-  /// Activates local Noorify Plus subscription preview when store billing isn't configured.
+  /// Re-queries Google Play / App Store subscription products without restarting.
+  Future<void> refreshStoreProducts() async {
+    if (skipInitialization || !_supportsNativeStore) {
+      _statusMessage = 'Store billing requires Google Play / App Store.';
+      notifyListeners();
+      return;
+    }
+    _busy = true;
+    notifyListeners();
+    try {
+      _storeAvailable = await _store.isAvailable();
+      if (_storeAvailable) {
+        final response = await _store.queryProductDetails({
+          subscriptionProductId,
+          yearlySubscriptionProductId,
+        });
+        _monthlyProduct = null;
+        _yearlyProduct = null;
+        for (final p in response.productDetails) {
+          if (p.id == subscriptionProductId) _monthlyProduct = p;
+          if (p.id == yearlySubscriptionProductId) _yearlyProduct = p;
+        }
+        if (response.error != null) {
+          _statusMessage =
+              'Could not load store products: ${response.error!.message}';
+        } else if (response.productDetails.isEmpty) {
+          _statusMessage =
+              'No active Play Console subscription products found yet for "$subscriptionProductId" / "$yearlySubscriptionProductId".';
+        } else {
+          _statusMessage = 'Google Play subscription products are connected.';
+        }
+      } else {
+        _statusMessage = 'Google Play Store is unavailable on this device.';
+      }
+    } on PlatformException catch (error) {
+      _statusMessage = 'Store refresh failed: ${error.message}';
+    } catch (error) {
+      _statusMessage = 'Store refresh failed: $error';
+    } finally {
+      _busy = false;
+      notifyListeners();
+    }
+  }
+
+  /// Activates local Noorify Plus subscription preview for isolated unit tests.
   Future<void> activatePreviewSubscription() async {
+    if (!kDebugMode) {
+      _statusMessage =
+          'Subscription preview is only available in debug builds.';
+      notifyListeners();
+      return;
+    }
     _hasPreviewSubscription = true;
-    _statusMessage = 'Noorify Plus is active! Enjoy ad-free listening & offline downloads.';
+    _statusMessage =
+        'Noorify Plus is active! Enjoy ad-free listening & offline downloads.';
     notifyListeners();
     await _prefs?.setBool(_previewSubKey, true);
   }
@@ -119,8 +184,19 @@ class DownloadAccessService extends ChangeNotifier {
     await _prefs?.setBool(_previewSubKey, false);
   }
 
-  Future<void> buySubscription() async {
-    final product = _subscriptionProduct;
+  ProductDetails? productForSelection({required bool yearly}) {
+    return yearly
+        ? (_yearlyProduct ?? _monthlyProduct)
+        : (_monthlyProduct ?? _yearlyProduct);
+  }
+
+  Future<void> buySubscription({bool yearly = false}) async {
+    if (!_purchaseVerifier.isReady) {
+      _statusMessage = _purchaseVerifier.readinessMessage;
+      notifyListeners();
+      return;
+    }
+    final product = productForSelection(yearly: yearly);
     if (!_storeAvailable || product == null) {
       _statusMessage ??= 'Subscription is not configured in the app store yet.';
       notifyListeners();
@@ -147,6 +223,11 @@ class DownloadAccessService extends ChangeNotifier {
   }
 
   Future<void> restorePurchases() async {
+    if (!_purchaseVerifier.isReady) {
+      _statusMessage = _purchaseVerifier.readinessMessage;
+      notifyListeners();
+      return;
+    }
     if (!_storeAvailable) {
       _statusMessage = 'The app store is unavailable on this device.';
       notifyListeners();
@@ -168,20 +249,36 @@ class DownloadAccessService extends ChangeNotifier {
   }
 
   Future<void> _handlePurchases(List<PurchaseDetails> purchases) async {
+    var sawVerifiedPurchase = false;
+    var hasActivePurchase = false;
+
     for (final purchase in purchases) {
-      if (purchase.productID == subscriptionProductId &&
+      final isKnownSub =
+          purchase.productID == subscriptionProductId ||
+          purchase.productID == yearlySubscriptionProductId;
+      var verifiedByServer = false;
+      if (isKnownSub &&
           (purchase.status == PurchaseStatus.purchased ||
-              purchase.status == PurchaseStatus.restored) &&
-          purchase.verificationData.serverVerificationData.isNotEmpty) {
-        _hasStoreSubscription = true;
-        _statusMessage = 'Noorify Plus is active on this store account.';
+              purchase.status == PurchaseStatus.restored)) {
+        try {
+          final isActive = await _purchaseVerifier.verify(purchase);
+          verifiedByServer = true;
+          sawVerifiedPurchase = true;
+          hasActivePurchase = hasActivePurchase || isActive;
+          _statusMessage = isActive
+              ? 'Noorify Plus is active on this store account.'
+              : 'Google Play did not confirm an active Noorify Plus subscription.';
+        } catch (error) {
+          _statusMessage =
+              'Purchase could not be verified and was not activated: $error';
+        }
       } else if (purchase.status == PurchaseStatus.pending) {
         _statusMessage = 'Purchase is pending store approval.';
       } else if (purchase.status == PurchaseStatus.error) {
         _statusMessage = 'Purchase failed: ${purchase.error?.message}';
       }
 
-      if (purchase.pendingCompletePurchase) {
+      if (purchase.pendingCompletePurchase && verifiedByServer) {
         try {
           await _store.completePurchase(purchase);
         } on PlatformException catch (error) {
@@ -190,6 +287,7 @@ class DownloadAccessService extends ChangeNotifier {
         }
       }
     }
+    if (sawVerifiedPurchase) _hasStoreSubscription = hasActivePurchase;
     _busy = false;
     notifyListeners();
   }
@@ -212,17 +310,7 @@ class DownloadAccessService extends ChangeNotifier {
 
   Future<bool> _showRewardedAd() async {
     final completer = Completer<bool>();
-    final unitId = switch (defaultTargetPlatform) {
-      TargetPlatform.android => const String.fromEnvironment(
-        'ADMOB_ANDROID_REWARDED_ID',
-        defaultValue: _androidTestRewardedId,
-      ),
-      TargetPlatform.iOS => const String.fromEnvironment(
-        'ADMOB_IOS_REWARDED_ID',
-        defaultValue: _iosTestRewardedId,
-      ),
-      _ => '',
-    };
+    final unitId = MonetizationConfig.rewardedAdUnitId;
     if (unitId.isEmpty) return false;
 
     _statusMessage = 'Loading a rewarded ad...';

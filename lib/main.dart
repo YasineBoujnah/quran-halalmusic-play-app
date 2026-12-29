@@ -94,13 +94,9 @@ class _NoorifyAppState extends State<NoorifyApp> {
   }
 
   Future<void> _initializeLocalState() async {
-    await Future.wait([
-      _storage.init(),
-      _downloads.init(),
-      _downloadAccess.init(),
-      _authSync.init(),
-      _catalog.init(),
-    ]);
+    await _storage.init();
+    await Future.wait([_downloads.init(), _authSync.init(), _catalog.init()]);
+    await _downloadAccess.init();
     _ads.preloadInterstitial();
     await _player.restoreLastSession();
   }

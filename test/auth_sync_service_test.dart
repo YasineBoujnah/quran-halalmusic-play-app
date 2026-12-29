@@ -1,9 +1,72 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:quran_app/models/audio_models.dart';
 import 'package:quran_app/services/auth_sync_service.dart';
 import 'package:quran_app/services/storage_service.dart';
+
+class _FakeGoogleAccount implements GoogleSignInAccount {
+  _FakeGoogleAccount({
+    required this.id,
+    required this.email,
+    required this.displayName,
+    required this.photoUrl,
+  });
+
+  @override
+  final String id;
+
+  @override
+  final String email;
+
+  @override
+  final String? displayName;
+
+  @override
+  final String? photoUrl;
+
+  @override
+  GoogleSignInAuthentication get authentication =>
+      const GoogleSignInAuthentication(idToken: 'fake-id-token');
+
+  @override
+  GoogleSignInAuthorizationClient get authorizationClient =>
+      throw UnimplementedError();
+}
+
+class _FakeGoogleSignIn implements GoogleSignIn {
+  _FakeGoogleSignIn(this.accountToReturn);
+
+  final GoogleSignInAccount accountToReturn;
+  String? initializedServerClientId;
+  bool signedOut = false;
+
+  @override
+  Future<void> initialize({
+    String? clientId,
+    String? serverClientId,
+    String? nonce,
+    String? hostedDomain,
+  }) async {
+    initializedServerClientId = serverClientId;
+  }
+
+  @override
+  Future<GoogleSignInAccount> authenticate({
+    List<String> scopeHint = const <String>[],
+  }) async {
+    return accountToReturn;
+  }
+
+  @override
+  Future<void> signOut() async {
+    signedOut = true;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   const sampleTrack = AudioTrack(
@@ -86,30 +149,46 @@ void main() {
       expect(auth.lastSyncedAt, isNotNull);
     });
 
-    test('supports local email sign-up, sign-in, and Google account fallback',
-        () async {
-      final storage = StorageService(skipPrefsInit: true);
-      await storage.init();
-      final auth = AuthSyncService(storage: storage, skipPrefsInit: true);
-      await auth.init();
+    test(
+      'supports Google OAuth sign-in importing photoUrl, displayName, and email without Firebase',
+      () async {
+        final fakeGoogle = _FakeGoogleSignIn(
+          _FakeGoogleAccount(
+            id: 'google-123',
+            email: 'yassineboujnah567@gmail.com',
+            displayName: 'Yassine Boujnah',
+            photoUrl: 'https://lh3.googleusercontent.com/a/avatar.png',
+          ),
+        );
 
-      await auth.registerWithEmail(
-        displayName: 'Bilal',
-        email: 'bilal@example.com',
-        password: 'password123',
-      );
-      expect(auth.isSignedIn, isTrue);
-      expect(auth.account?.displayName, 'Bilal');
+        final storage = StorageService(skipPrefsInit: true);
+        await storage.init();
+        final auth = AuthSyncService(
+          storage: storage,
+          skipPrefsInit: true,
+          googleSignIn: fakeGoogle,
+        );
+        await auth.init();
+        await auth.setGoogleServerClientId('123-abc.apps.googleusercontent.com');
 
-      await auth.signOut();
-      expect(auth.isSignedIn, isFalse);
+        await auth.signInWithGoogle();
 
-      await auth.signInWithGoogleAccount(
-        displayName: 'Bilal Google',
-        email: 'bilal@gmail.com',
-      );
-      expect(auth.isSignedIn, isTrue);
-      expect(auth.account?.email, 'bilal@gmail.com');
-    });
+        expect(
+          fakeGoogle.initializedServerClientId,
+          '123-abc.apps.googleusercontent.com',
+        );
+        expect(auth.isSignedIn, isTrue);
+        expect(auth.account?.displayName, 'Yassine Boujnah');
+        expect(auth.account?.email, 'yassineboujnah567@gmail.com');
+        expect(
+          auth.account?.photoUrl,
+          'https://lh3.googleusercontent.com/a/avatar.png',
+        );
+
+        await auth.signOut();
+        expect(fakeGoogle.signedOut, isTrue);
+        expect(auth.isSignedIn, isFalse);
+      },
+    );
   });
 }

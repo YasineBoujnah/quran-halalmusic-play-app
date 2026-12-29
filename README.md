@@ -12,9 +12,9 @@ custom playlists, and local listening history.
   no video file or network stream is used).
 - Firebase email/password accounts with an email verification link, plus Google
   sign-in. Accounts stay optional; guest listening remains available.
-- Android subscription downloads through Google Play Billing or one download
-  per completed rewarded ad. iOS StoreKit and AdMob IDs are supported in code
-  but still need their own store/ad configuration.
+- Android subscriptions through Google Play Billing, verified by a Firebase
+  callable function, or one download per completed rewarded ad. iOS purchase
+  validation is not enabled yet.
 - Attributed, licensed portraits for Yasser Al-Dosari and Abdul Rahman
   Al-Sudais. Reciters without a sourced, properly licensed portrait use a
   neutral person icon instead of an unrelated stock photo.
@@ -61,7 +61,8 @@ that the link was opened.
 ## Google Play Billing and AdMob setup
 
 1. Create a monthly subscription with product ID `noorify_plus_monthly` in Play
-   Console, then add testers and publish it to an internal testing track.
+   Console, and optionally `noorify_plus_yearly`; add testers and publish the
+   products to an internal testing track.
 2. The Android manifest currently uses Google's **test app ID**. Replace it for
    production with your AdMob app ID using
    `-PadmobAppId=ca-app-pub-...~...` when building.
@@ -69,12 +70,52 @@ that the link was opened.
    production rewarded-ad unit with
    `--dart-define=ADMOB_ANDROID_REWARDED_ID=ca-app-pub-.../...`.
 4. Configure the equivalent App Store subscription and iOS AdMob app/ad IDs
-   before an iOS release.
+   before an iOS release. iOS subscription verification is not implemented, so
+   do not enable iOS purchases yet.
 
-Real store purchases and ads cannot be exercised by ordinary widget tests;
-test them on a device with Play internal testing and AdMob test ads. Before a
-production release, add server-side receipt/subscription validation and
-AdMob's production IDs. Never ship private service credentials in the app.
+The app uses Google's test ad IDs by default. Test ads do not generate earnings;
+replace them with your own production IDs only after your AdMob app and ad units
+are ready. Google sends eligible AdMob earnings to the payment method configured
+in the AdMob payments profile after the account reaches its displayed payout
+threshold.
+
+## Server-side subscription verification (Android)
+
+The app does not grant store-based Plus access based only on a purchase token.
+It sends the token to the Firebase callable function, which checks the
+subscription with the Google Play Developer API. The function stores only a
+SHA-256 hash of each verified purchase token to prevent linking one purchase to
+multiple Noorify accounts; the raw token is not stored.
+
+Before deploying the function:
+
+1. Use a Firebase project on the Blaze plan, create its default Cloud Firestore
+   database, and configure Firebase Authentication for Noorify.
+2. Enable the **Google Play Android Developer API** in the project's Google
+   Cloud console.
+3. Add the Cloud Functions runtime service account in Play Console and grant
+   **View financial data, orders, and cancellation survey responses** and
+   **Manage orders and subscriptions** permissions.
+4. Configure and activate the Play subscription products and upload an app
+   bundle to an internal testing track.
+5. From the project root, install the Functions dependencies and deploy:
+
+   ```powershell
+   npm --prefix functions install
+   firebase login
+   firebase use --add
+   firebase deploy --only functions:validateGooglePlaySubscription
+   ```
+
+Purchasing requires a verified Firebase email account or Google sign-in.
+Server-side subscription verification currently supports Google Play on
+Android only. iOS purchase validation must be implemented before enabling iOS
+subscriptions. Never put service-account credentials or private keys in the
+Flutter app.
+
+Real store purchases and production ads require device testing with Play
+internal testing and AdMob test ads; ordinary widget tests cannot verify live
+transactions or payouts.
 
 ## Portrait attribution
 

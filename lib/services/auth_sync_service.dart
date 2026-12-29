@@ -7,6 +7,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/config/auth_config.dart';
 import '../models/audio_models.dart';
 import 'storage_service.dart';
 
@@ -23,6 +24,7 @@ class AuthSyncService extends ChangeNotifier {
 
   static const _accountKey = 'noorify_user_account_v1';
   static const _localUsersKey = 'noorify_local_users_v1';
+  static const _googleClientIdKey = 'noorify_google_server_client_id_v1';
   static const _lastSyncKey = 'noorify_last_sync_iso_v1';
   static const _endpointKey = 'noorify_cloud_sync_endpoint_v1';
   static const _apiKeyStorageKey = 'noorify_cloud_sync_apikey_v1';
@@ -43,6 +45,7 @@ class AuthSyncService extends ChangeNotifier {
   DateTime? _lastSyncedAt;
   String _remoteEndpoint = '';
   String _remoteApiKey = '';
+  String _runtimeGoogleClientId = '';
   bool _autoSync = true;
   bool _isSyncing = false;
   String? _statusMessage;
@@ -60,6 +63,19 @@ class AuthSyncService extends ChangeNotifier {
   bool get initialized => _initialized;
   String? get pendingVerificationEmail => _pendingVerificationEmail;
   bool get usesFirebaseAuth => _firebaseConfigurationAvailable;
+  String get effectiveGoogleServerClientId => _runtimeGoogleClientId.isNotEmpty
+      ? _runtimeGoogleClientId
+      : AuthConfig.googleServerClientId;
+  bool get googleOAuthConfigured =>
+      _providedGoogleSignIn != null ||
+      effectiveGoogleServerClientId.isNotEmpty ||
+      _firebaseConfigurationAvailable;
+
+  Future<void> setGoogleServerClientId(String clientId) async {
+    _runtimeGoogleClientId = clientId.trim();
+    notifyListeners();
+    await _prefs?.setString(_googleClientIdKey, _runtimeGoogleClientId);
+  }
 
   Future<void> init() async {
     if (_initialized) return;
@@ -297,12 +313,15 @@ class AuthSyncService extends ChangeNotifier {
   Future<void> _activateLocalAccount({
     required String displayName,
     required String email,
+    String? id,
+    String? photoUrl,
   }) async {
     _account = UserAccount(
-      id: 'local-${email.hashCode.abs()}',
+      id: id ?? 'local-${email.hashCode.abs()}',
       displayName: displayName,
       email: email,
       createdAtIso: DateTime.now().toUtc().toIso8601String(),
+      photoUrl: photoUrl,
     );
     _pendingVerificationEmail = null;
     _statusMessage = 'Signed in as $displayName';
@@ -328,8 +347,8 @@ class AuthSyncService extends ChangeNotifier {
   }
 
   Future<void> signInWithGoogle() async {
-    final auth = await _auth();
-    if (kIsWeb) {
+    if (kIsWeb && _firebaseConfigurationAvailable) {
+      final auth = await _auth();
       final result = await auth.signInWithPopup(GoogleAuthProvider());
       final user = result.user;
       if (user == null) {
@@ -338,33 +357,52 @@ class AuthSyncService extends ChangeNotifier {
       await _acceptUser(user);
       return;
     }
+
     final googleSignIn = _providedGoogleSignIn ?? GoogleSignIn.instance;
     if (!_googleInitialized) {
       final clientId = kIsWeb
-          ? null
-          : defaultTargetPlatform == TargetPlatform.iOS
-          ? const String.fromEnvironment('GOOGLE_IOS_CLIENT_ID')
-          : null;
-      final serverClientId = const String.fromEnvironment(
-        'GOOGLE_SERVER_CLIENT_ID',
-      );
+          ? effectiveGoogleServerClientId
+          : AuthConfig.googleIosClientId;
+      final serverClientId = effectiveGoogleServerClientId;
+      if (_providedGoogleSignIn == null && serverClientId.isEmpty) {
+        throw StateError(
+          'Google OAuth Web Client ID is required to open Google Sign-In.',
+        );
+      }
       await googleSignIn.initialize(
-        clientId: clientId?.isEmpty == true ? null : clientId,
+        clientId: (clientId == null || clientId.isEmpty) ? null : clientId,
         serverClientId: serverClientId.isEmpty ? null : serverClientId,
       );
       _googleSignIn = googleSignIn;
       _googleInitialized = true;
     }
+
     final googleUser = await googleSignIn.authenticate();
-    final credential = GoogleAuthProvider.credential(
-      idToken: googleUser.authentication.idToken,
-    );
-    final result = await auth.signInWithCredential(credential);
-    final user = result.user;
-    if (user == null || !_isGoogleUser(user)) {
-      throw StateError('Google sign-in did not return a verified account.');
+
+    if (_firebaseConfigurationAvailable) {
+      final auth = await _auth();
+      final credential = GoogleAuthProvider.credential(
+        idToken: googleUser.authentication.idToken,
+      );
+      final result = await auth.signInWithCredential(credential);
+      final user = result.user;
+      if (user == null || !_isGoogleUser(user)) {
+        throw StateError('Google sign-in did not return a verified account.');
+      }
+      await _acceptUser(user);
+      return;
     }
-    await _acceptUser(user);
+
+    final displayName = googleUser.displayName?.trim().isNotEmpty == true
+        ? googleUser.displayName!.trim()
+        : googleUser.email.split('@').first;
+
+    await _activateLocalAccount(
+      id: 'google-${googleUser.id}',
+      displayName: displayName,
+      email: googleUser.email,
+      photoUrl: googleUser.photoUrl,
+    );
   }
 
   void _loadPrefs() {
@@ -389,6 +427,7 @@ class AuthSyncService extends ChangeNotifier {
 
     _remoteEndpoint = prefs.getString(_endpointKey) ?? '';
     _remoteApiKey = prefs.getString(_apiKeyStorageKey) ?? '';
+    _runtimeGoogleClientId = prefs.getString(_googleClientIdKey) ?? '';
     _autoSync = prefs.getBool(_autoSyncKey) ?? true;
   }
 

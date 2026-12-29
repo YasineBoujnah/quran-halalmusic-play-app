@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:quran_app/core/config/monetization_config.dart';
 import 'package:quran_app/models/audio_models.dart';
 import 'package:quran_app/services/ad_service.dart';
 import 'package:quran_app/services/audio_player_service.dart';
@@ -173,6 +174,14 @@ void main() {
       player.dispose();
       access.dispose();
       ads.dispose();
+    });
+  });
+
+  group('MonetizationConfig', () {
+    test('defines Play Console monthly/yearly IDs and test AdMob defaults', () {
+      expect(MonetizationConfig.monthlyProductId, 'noorify_plus_monthly');
+      expect(MonetizationConfig.yearlyProductId, 'noorify_plus_yearly');
+      expect(MonetizationConfig.usingTestAdUnits, isTrue);
     });
   });
 }

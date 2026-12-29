@@ -290,10 +290,26 @@
   - `test/ad_service_test.dart`, `test/audio_player_service_test.dart`, `test/auth_sync_service_test.dart`, `test/widget_test.dart`
   - `AI_PROGRESS_ETAPES.md`
 
+### [x] Étape 18 — Multi-Plan Play Billing, Centralized AdMob Config & Release Signing
+- **Status:** Completed (awaiting user's live AdMob IDs & \$25 Play Console activation)
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Created `MonetizationConfig` (`lib/core/config/monetization_config.dart`) centralizing `noorify_plus_monthly`, `noorify_plus_yearly`, and AdMob Interstitial/Rewarded unit IDs with `--dart-define` overrides and test-ID detection.
+  - Upgraded `DownloadAccessService` and `SubscriptionScreen` to query and purchase both Monthly (`noorify_plus_monthly`) and Annual (`noorify_plus_yearly`) products and show live Play Billing & AdMob connection status.
+  - Updated `android/app/build.gradle.kts` to support release keystore signing from `android/key.properties` (with safe fallback to debug signing when absent) and added an `admobAppId` placeholder comment in `android/gradle.properties`.
+  - Created `GOOGLE_PLAY_ADMOB_SETUP.md` tailored to `yassineboujnah567@gmail.com` and package `com.noorify.app.quran_app`.
+- **Files Created/Updated:**
+  - `lib/core/config/monetization_config.dart`
+  - `lib/services/ad_service.dart`, `lib/services/download_access_service.dart`
+  - `lib/screens/subscription_screen.dart`
+  - `android/app/build.gradle.kts`, `android/gradle.properties`
+  - `GOOGLE_PLAY_ADMOB_SETUP.md`
+  - `AI_PROGRESS_ETAPES.md`
+
 ---
 
 ## How Another AI Session Should Resume From Here
-1. **Read This File First:** Check completed Étapes `1`–`17` above and pick up starting at **Étape 18+** below.
+1. **Read This File First:** Check completed Étapes `1`–`18`, partially complete `19`, and completed `20` below.
 2. **Verify Baseline Before Editing:**
    ```powershell
    flutter analyze
@@ -305,16 +321,85 @@
    - Android / iOS Emulator or Device: `flutter run`
 4. **Architecture Map:**
    - Entry & Navigation Shell: `lib/main.dart` (`NoorifyApp`, `MainShell`)
-   - Theme: `lib/core/theme/app_theme.dart`
+   - Config & Theme: `lib/core/config/monetization_config.dart`, `lib/core/config/auth_config.dart`, `lib/core/theme/app_theme.dart`
+   - Setup Guide: `GOOGLE_PLAY_ADMOB_SETUP.md`
    - Models: `lib/models/audio_models.dart`
    - Data, Streams & Media: `lib/data/quran_catalog.dart`, `lib/data/halal_music_catalog.dart`, `assets/data/surahs.json`, `assets/images/`, `assets/videos/`
-   - State & Services: `lib/services/catalog_provider.dart`, `lib/services/audio_player_service.dart`, `lib/services/background_audio_handler.dart`, `lib/services/ad_service.dart`, `lib/services/download_service.dart`, `lib/services/download_access_service.dart`, `lib/services/storage_service.dart`, `lib/services/auth_sync_service.dart`
+   - State & Services: `lib/services/catalog_provider.dart`, `lib/services/audio_player_service.dart`, `lib/services/background_audio_handler.dart`, `lib/services/ad_service.dart`, `lib/services/download_service.dart`, `lib/services/download_access_service.dart`, `lib/services/purchase_verifier.dart`, `lib/services/storage_service.dart`, `lib/services/auth_sync_service.dart`
+   - Backend: `functions/` (`validateGooglePlaySubscription`)
    - Screens: `lib/screens/home_screen.dart`, `lib/screens/auth_screen.dart`, `lib/screens/subscription_screen.dart`, `lib/screens/playlist_detail_screen.dart`, `lib/screens/full_player_screen.dart`, `lib/screens/search_screen.dart`, `lib/screens/library_screen.dart`, `lib/screens/account_sync_screen.dart`
-   - Widgets: `lib/widgets/artwork_tile.dart`, `lib/widgets/track_tile.dart`, `lib/widgets/mini_player.dart`, `lib/widgets/ad_break_overlay.dart`, `lib/widgets/quran_ambient_video.dart`
+   - Widgets: `lib/widgets/artwork_tile.dart`, `lib/widgets/track_tile.dart`, `lib/widgets/mini_player.dart`, `lib/widgets/ad_break_overlay.dart`, `lib/widgets/quran_ambient_video.dart`, `lib/widgets/user_avatar.dart`
 
 ---
 
-## Future Roadmap (Next Étapes for Future AI Sessions)
-- **[ ] Étape 18 — Synced Ayah Text, Translation & Tafsir:** Integrate `api.quran.com` / `api.alquran.cloud` verse-by-verse Arabic text + English/French translation inside `FullPlayerScreen`.
-- **[ ] Étape 19 — Production Monetization Validation:** Add trusted server-side store receipt/subscription validation before production release; verify Google Play renewal/expiration and AdMob interstitial/reward flows on test accounts.
-- **[ ] Étape 20 — Additional Licensed Reciter Portraits:** Add authentic, licensed portraits for other reciters after verifying source, identity, and attribution requirements.
+### [~] Étape 19 — Production Monetization & Play Store Launch
+- **Status:** Android server-side purchase validation implemented; production launch configuration still requires the owner's Google/Firebase accounts.
+- **Date:** 2026-12-08
+- **Actions Done:**
+  - Added a Firebase callable function that checks Google Play subscription state and expiry through the Android Publisher API.
+  - Required a verified Firebase email or Google account before purchase; the client no longer treats a non-empty local purchase token as proof of entitlement.
+  - Hashes validated purchase tokens in Firestore to prevent the same token from being attached to multiple Noorify accounts. Raw purchase tokens are not stored.
+  - Restricted preview subscriptions to debug builds and added focused backend tests for active, canceled-but-paid-through, expired, paused, and mismatched products.
+  - Documented deployment and Play Console permissions in `README.md` and `GOOGLE_PLAY_ADMOB_SETUP.md`.
+- **Still Required (account/device actions):**
+  - Select the Firebase project, enable Blaze billing and Firestore, enable the Google Play Android Developer API, grant the Functions runtime identity the required Play Console permissions, and deploy `validateGooglePlaySubscription`.
+  - Enter live AdMob app/ad-unit IDs. The repository intentionally retains Google test IDs; test ads do not pay.
+  - Pay the Play Console registration fee, create/activate subscription products, configure release signing, upload the signed `.aab`, and test through Play internal testing.
+  - Implement and deploy App Store receipt validation before enabling iOS subscriptions.
+- **Verification:** Run `npm --prefix functions test`, `flutter analyze`, `flutter test`, and a sequential Android debug build. Live Play/AdMob transactions and payouts require the account steps above.
+
+### [x] Étape 20 — Real Google Sign-In OAuth Refactor & Profile Avatar UI (Reconciled With Étape 19)
+- **Status:** Completed and verified (live Google account chooser requires adding Web OAuth Client ID + Android OAuth Client in Google Cloud Console)
+- **Date:** 2026-12-14
+- **Actions Done:**
+  - Added `AuthConfig` (`lib/core/config/auth_config.dart`) centralizing `androidPackageName` (`com.noorify.app.quran_app`), debug `SHA-1` (`E8:F0:CD:50:76:26:49:21:6E:40:A9:1C:51:D2:01:DD:9E:7B:7F:43`), debug `SHA-256`, and `GOOGLE_SERVER_CLIENT_ID` / `GOOGLE_IOS_CLIENT_ID`.
+  - Added reusable `UserAvatar` (`lib/widgets/user_avatar.dart`) displaying the signed-in Google profile image (`photoUrl`) with graceful fallback to initials/icon.
+  - Updated `AuthSyncService` (`lib/services/auth_sync_service.dart`) so `signInWithGoogle()` can run real `GoogleSignIn.instance.authenticate()` with or without Firebase configured, persists `photoUrl` and runtime `serverClientId`, and keeps `FirebaseAuth` linking enabled when Firebase config is present.
+  - Updated `AuthScreen` (`lib/screens/auth_screen.dart`) to replace the manual email-entry Google bottom sheet with a **Connect Google Sign-In** sheet providing copyable Package ID & SHA-1 plus a Web OAuth Client ID input.
+  - Updated `HomeScreen` (`Salam, <name>` + `UserAvatar`), `LibraryScreen` (`UserAvatar` + email), and `AccountSyncScreen` (uses `googleOAuthConfigured`).
+  - Reconciled with Étape 19 (`FirebasePlayPurchaseVerifier`): when Firebase isn't configured, Google Sign-In imports profile photo/name/email locally while `FirebasePlayPurchaseVerifier.isReady` safely remains `false` so unverified local accounts cannot trigger live Play Store purchases.
+  - Updated `GOOGLE_PLAY_ADMOB_SETUP.md` with **Part 4 — Connect Real Google Sign-In**.
+- **Files Created/Updated:**
+  - `lib/core/config/auth_config.dart`, `lib/widgets/user_avatar.dart`
+  - `lib/services/auth_sync_service.dart`
+  - `lib/screens/auth_screen.dart`, `lib/screens/home_screen.dart`, `lib/screens/library_screen.dart`, `lib/screens/account_sync_screen.dart`
+  - `test/auth_sync_service_test.dart`, `test/widget_test.dart`
+  - `GOOGLE_PLAY_ADMOB_SETUP.md`, `AI_PROGRESS_ETAPES.md`
+- **Verification:** `flutter analyze` passed (`No issues found!`, `116.4s`); `flutter test` passed (`16/16` tests, including fake `GoogleSignIn` `photoUrl`/`displayName`/`email` test and `AuthScreen`/`Salam, Yassine` widget flow); `npm --prefix functions test` passed (`3/3` tests).
+
+### [x] Étape 21 — Wired Google Cloud OAuth Client IDs (Android + Web)
+- **Status:** Completed and verified in code/APK; ready for live Google Account Chooser test on Android device (`23090RA98G`)
+- **Date:** 2026-12-15
+- **Actions Done:**
+  - Configured `AuthConfig.androidOAuthClientId` (`860191789962-73810garclj2qa74j8mjps7a8pb1tubp.apps.googleusercontent.com`) and `_defaultGoogleServerClientId` / `AuthConfig.googleServerClientId` (`860191789962-7r880uhuk3ub40loner1rdd3dornjpr2.apps.googleusercontent.com`) in `lib/core/config/auth_config.dart` for Google Cloud project `ProjetIntegration`.
+  - Updated `test/widget_test.dart` so `Continue with Google` invokes the direct Google Sign-In flow (`AuthSyncService.signInWithGoogle()`), verifying `serverClientId`, imported `photoUrl`, `email`, and `Salam, Yassine` on `HomeScreen`.
+  - Cleaned stray pasted Client ID text from the bottom of `AI_PROGRESS_ETAPES.md`.
+- **Files Updated:**
+  - `lib/core/config/auth_config.dart`
+  - `test/widget_test.dart`
+  - `AI_PROGRESS_ETAPES.md`
+- **Verification:**
+  - `flutter analyze`: `No issues found! (8.1s)`
+  - `flutter test`: `16/16` passed (`All tests passed!`)
+  - `flutter build apk --debug`: Built `build\app\outputs\flutter-apk\app-debug.apk` (`156.1s`, `~240 MB`)
+  - Device install note (`23090RA98G` wireless ADB): phone was in `Dozing` state and an external IDE `flutter run` process (`adb install`) was also transferring the APK concurrently, so our duplicate `flutter install` command was cancelled (`task-611`); live tap of `Continue with Google` on phone requires waking/unlocking the phone (and accepting Xiaomi `Install via USB` if shown) or running `flutter run` cleanly once no other `adb install` is active.
+
+### [x] Étape 22 — Epic Halal Vocal Catalog, All 10 Reciter Photos, Luxury HD Quran Player & Real Google Play Subscription UI
+- **Status:** Completed and verified
+- **Date:** 2026-12-29
+- **Actions Done:**
+  - **Expanded Halal Music Catalog (`lib/data/halal_music_catalog.dart`):** Added 8 verified live-streamable Spotify-style epic & modern Arabic Halal vocal tracks (verified HTTP 206 via `curl.exe`) including *Darbuna Darbun Tawil* (`دربنا درب طويل`), *Rahmatun Lil'Alameen (Vocals Only)*, *Salamun Salamun (All-Star Mashup)*, *Qamarun (Sidnan Nabi)*, *Tomoh (طموحنا)*, *Ana Muslimun*, *Hasbi Rabbi*, and *Ya Taiba*, featured in a new #1 playlist **Epic & Trending Halal Hits** with custom cover art (`assets/images/halal_epic_cover.jpg`).
+  - **All 10 Famous Quran Reciter Photos (`lib/data/quran_catalog.dart` & `assets/images/`):** Downloaded and wired real Wikimedia Commons portraits for the 8 previously missing reciters (`mishary_alafasy.jpg`, `maher_al_muaiqly.png`, `saad_al_ghamdi.jpg`, `mansour_al_salmi.jpg`, `nasser_al_qatami.jpg`, `mahmoud_al_husary.jpg`, `abdul_basit.jpg`, `saud_al_shuraim.jpg`) alongside Yasser Al-Dosari & Abdul Rahman Al-Sudais, and upgraded portrait framing (`Alignment.topCenter` + clean bottom scrim) in `HomeScreen` and `ArtworkTile`.
+  - **Luxury HD Quran Player UI (`lib/widgets/quran_ambient_video.dart` & `lib/screens/full_player_screen.dart`):** Generated 4 vertical HD photographic backdrops (`quran_bg_haramain.jpg`, `quran_bg_galaxy.jpg`, `quran_bg_nature.jpg`, `quran_bg_earth.jpg`), added subtle Ken Burns motion + smooth crossfade into looping videos + blurred reciter mode (`Reciter`), and redesigned `FullPlayerScreen` with frosted-glass (`BackdropFilter`) header/controls, glowing circular reciter portrait centerpiece, Arabic Surah calligraphy, and emerald-gold equalizer/play orb.
+  - **Real Google Play Subscription & AdMob UI (`lib/screens/subscription_screen.dart` & `lib/services/download_access_service.dart`):** Removed the fake debug-preview activation button from `SubscriptionScreen`, added `refreshStoreProducts()` on `DownloadAccessService`, required real Google Sign-In + Google Play Billing + Firebase verification, and added a live **Google Play & AdMob Setup** readiness sheet with copyable Package ID & Subscription Product IDs (`noorify_plus_monthly`, `noorify_plus_yearly`).
+- **Files Created/Updated:**
+  - `assets/images/`: 8 real reciter portraits + `quran_bg_haramain.jpg`, `quran_bg_galaxy.jpg`, `quran_bg_nature.jpg`, `quran_bg_earth.jpg`, `halal_epic_cover.jpg`
+  - `lib/data/halal_music_catalog.dart`, `lib/data/quran_catalog.dart`
+  - `lib/screens/home_screen.dart`, `lib/screens/full_player_screen.dart`, `lib/screens/subscription_screen.dart`
+  - `lib/widgets/artwork_tile.dart`, `lib/widgets/quran_ambient_video.dart`
+  - `lib/services/download_access_service.dart`
+  - `test/widget_test.dart`, `AI_PROGRESS_ETAPES.md`
+- **Verification:** `flutter analyze` passed (`No issues found!`, `88.2s`); `flutter test` passed (`16/16` tests, verifying all 10 reciter photos, `Darbuna Darbun Tawil` & `Epic & Trending Halal Hits`, `Haramain`/`Galaxy`/`Nature`/`Earth`/`Reciter` player themes, and real Google Play subscription CTA with zero debug-preview button).
+
+## Deferred by User
+- Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.

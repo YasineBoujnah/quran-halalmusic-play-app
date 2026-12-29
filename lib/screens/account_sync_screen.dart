@@ -256,7 +256,7 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
               onPressed: _authBusy
                   ? null
                   : () {
-                      if (sync.usesFirebaseAuth) {
+                      if (sync.googleOAuthConfigured) {
                         _runAuthAction(sync.signInWithGoogle);
                       } else {
                         Navigator.of(context).push(

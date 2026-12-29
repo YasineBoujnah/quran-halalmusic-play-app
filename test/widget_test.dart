@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:quran_app/core/config/auth_config.dart';
 import 'package:quran_app/main.dart';
 import 'package:quran_app/services/ad_service.dart';
 import 'package:quran_app/services/audio_player_service.dart';
@@ -10,6 +12,65 @@ import 'package:quran_app/services/download_service.dart';
 import 'package:quran_app/services/storage_service.dart';
 
 import 'audio_player_service_test.dart';
+
+class _WidgetFakeGoogleAccount implements GoogleSignInAccount {
+  const _WidgetFakeGoogleAccount({
+    required this.id,
+    required this.email,
+    required this.displayName,
+    required this.photoUrl,
+  });
+
+  @override
+  final String id;
+
+  @override
+  final String email;
+
+  @override
+  final String? displayName;
+
+  @override
+  final String? photoUrl;
+
+  @override
+  GoogleSignInAuthentication get authentication =>
+      const GoogleSignInAuthentication(idToken: 'fake-id-token');
+
+  @override
+  GoogleSignInAuthorizationClient get authorizationClient =>
+      throw UnimplementedError();
+}
+
+class _WidgetFakeGoogleSignIn implements GoogleSignIn {
+  _WidgetFakeGoogleSignIn(this.accountToReturn);
+
+  final GoogleSignInAccount accountToReturn;
+  String? initializedServerClientId;
+
+  @override
+  Future<void> initialize({
+    String? clientId,
+    String? serverClientId,
+    String? nonce,
+    String? hostedDomain,
+  }) async {
+    initializedServerClientId = serverClientId;
+  }
+
+  @override
+  Future<GoogleSignInAccount> authenticate({
+    List<String> scopeHint = const <String>[],
+  }) async {
+    return accountToReturn;
+  }
+
+  @override
+  Future<void> signOut() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   testWidgets(
@@ -27,13 +88,39 @@ void main() {
       );
       await downloadAccess.init();
 
-      final authSync = AuthSyncService(storage: storage, skipPrefsInit: true);
+      final fakeGoogleSignIn = _WidgetFakeGoogleSignIn(
+        const _WidgetFakeGoogleAccount(
+          id: 'google-uid-1',
+          email: 'yassineboujnah567@gmail.com',
+          displayName: 'Yassine',
+          photoUrl: 'https://lh3.googleusercontent.com/a/fake-avatar',
+        ),
+      );
+
+      final authSync = AuthSyncService(
+        storage: storage,
+        skipPrefsInit: true,
+        googleSignIn: fakeGoogleSignIn,
+      );
       await authSync.init();
 
       final ads = AdService(skipNativeAds: true);
 
       final catalog = CatalogProvider();
       await catalog.init();
+
+      // Verify all 10 famous Quran reciters have real photos & Darbuna Darbun Tawil is present
+      expect(catalog.reciters.every((r) => r.imageAsset != null), isTrue);
+      expect(
+        catalog.allHalalTracks.any(
+          (t) => t.id == 'halal:darbuna-darbun-tawil',
+        ),
+        isTrue,
+      );
+      expect(
+        catalog.halalPlaylists.first.title,
+        'Epic & Trending Halal Hits',
+      );
 
       final backend = FakeAudioBackend();
       final player = AudioPlayerService(
@@ -64,31 +151,31 @@ void main() {
       expect(find.text('Quran Playlists'), findsOneWidget);
       expect(find.text('Halal Music'), findsOneWidget);
 
-      // Open Subscription page from top button & verify optimizations listed
+      // Open Subscription page from top button & verify real Google Play subscription UI
       await tester.tap(find.text('Subscribe'));
       await tester.pumpAndSettle();
       expect(find.text('Optimizations You Unlock'), findsOneWidget);
       expect(find.text('No Ads Between Tracks'), findsOneWidget);
       expect(find.text('Unlimited Offline Downloads'), findsOneWidget);
+      expect(find.textContaining('debug preview'), findsNothing);
 
-      // Activate Noorify Plus preview subscription
+      // Signed-out Subscribe CTA requires real Google Sign-In
       await tester.scrollUntilVisible(
-        find.textContaining('Activate Noorify Plus'),
+        find.text('Sign in with Google to Subscribe'),
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      await tester.tap(find.textContaining('Activate Noorify Plus'));
-      await tester.pumpAndSettle();
-      expect(find.text('NOORIFY PLUS ACTIVE'), findsOneWidget);
+      expect(find.text('Sign in with Google to Subscribe'), findsOneWidget);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.text('Plus'), findsOneWidget);
 
-      // Open AuthScreen from Large Login Banner and sign in via Google flow
+      // Open AuthScreen from Large Login Banner and test real Google OAuth flow
+      expect(authSync.googleOAuthConfigured, isTrue);
       await tester.tap(find.text('Sign In / Google'));
       await tester.pumpAndSettle();
       expect(find.text('Welcome to Noorify'), findsOneWidget);
+      expect(find.text('Create Account'), findsOneWidget);
       expect(find.text('Continue with Google'), findsOneWidget);
 
       await tester.scrollUntilVisible(
@@ -98,12 +185,21 @@ void main() {
       );
       await tester.tap(find.text('Continue with Google'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Continue as Google User'));
-      await tester.pumpAndSettle();
 
-      // Signed in: large login prompt is gone
+      // Signed in via Google directly: setup sheet skipped, profile imported
+      expect(find.text('Connect Google Sign-In'), findsNothing);
+      expect(
+        fakeGoogleSignIn.initializedServerClientId,
+        AuthConfig.googleServerClientId,
+      );
       expect(authSync.isSignedIn, isTrue);
+      expect(authSync.account?.email, 'yassineboujnah567@gmail.com');
+      expect(
+        authSync.account?.photoUrl,
+        'https://lh3.googleusercontent.com/a/fake-avatar',
+      );
       expect(find.text('Sign in to Noorify'), findsNothing);
+      expect(find.text('Salam, Yassine'), findsOneWidget);
 
       // Scroll down to Famous Quran Reciters and open Yasser Al-Dosari
       final recitersTitle = find.text('Famous Quran Reciters');
@@ -126,15 +222,17 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      // Open FullPlayerScreen and verify Galaxy / Nature / Earth Quran video chips
+      // Open FullPlayerScreen and verify Haramain / Galaxy / Nature / Earth / Reciter backdrops
       await tester.tap(find.textContaining('Surah Al-Faatiha'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
       expect(find.text('PLAYING QURAN'), findsOneWidget);
+      expect(find.text('Haramain'), findsOneWidget);
       expect(find.text('Galaxy'), findsOneWidget);
       expect(find.text('Nature'), findsOneWidget);
       expect(find.text('Earth'), findsOneWidget);
+      expect(find.text('Reciter'), findsOneWidget);
 
       await tester.tap(find.text('Earth'));
       await tester.pump(const Duration(milliseconds: 200));
@@ -151,7 +249,6 @@ void main() {
       await tester.tap(find.text('Library'));
       await tester.pumpAndSettle();
       expect(find.text('Your Library'), findsOneWidget);
-      expect(find.text('Noorify Plus • Active'), findsOneWidget);
 
       player.dispose();
       downloads.dispose();

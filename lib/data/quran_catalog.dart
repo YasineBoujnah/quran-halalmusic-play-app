@@ -38,6 +38,7 @@ class QuranCatalog {
       accentHex: 0xFF0D9488,
       tagline: 'Crystal-clear Tajweed and serene melodic flow',
       featured: true,
+      imageAsset: 'assets/images/mishary_alafasy.jpg',
     ),
     Reciter(
       id: 'abdulrahman-sudais',
@@ -63,6 +64,7 @@ class QuranCatalog {
       accentHex: 0xFF2E7D32,
       tagline: 'Calm, balanced, and deeply comforting night recitation',
       featured: true,
+      imageAsset: 'assets/images/maher_al_muaiqly.png',
     ),
     Reciter(
       id: 'saad-ghamdi',
@@ -75,6 +77,7 @@ class QuranCatalog {
       accentHex: 0xFF059669,
       tagline: 'Beloved clarity for memorization & daily listening',
       featured: true,
+      imageAsset: 'assets/images/saad_al_ghamdi.jpg',
     ),
     Reciter(
       id: 'mansour-salimi',
@@ -86,6 +89,7 @@ class QuranCatalog {
       surahTotal: 114,
       accentHex: 0xFF14B8A6,
       tagline: 'Heart-softening pauses for quiet contemplation',
+      imageAsset: 'assets/images/mansour_al_salmi.jpg',
     ),
     Reciter(
       id: 'nasser-qatami',
@@ -97,6 +101,7 @@ class QuranCatalog {
       surahTotal: 114,
       accentHex: 0xFFB45309,
       tagline: 'Rich, resonant tone for deep spiritual focus',
+      imageAsset: 'assets/images/nasser_al_qatami.jpg',
     ),
     Reciter(
       id: 'mahmoud-husary',
@@ -108,6 +113,7 @@ class QuranCatalog {
       surahTotal: 114,
       accentHex: 0xFF15803D,
       tagline: 'Gold-standard classical Egyptian Tajweed precision',
+      imageAsset: 'assets/images/mahmoud_al_husary.jpg',
     ),
     Reciter(
       id: 'abdulbasit-abdulsamad',
@@ -119,6 +125,7 @@ class QuranCatalog {
       surahTotal: 114,
       accentHex: 0xFFCA8A04,
       tagline: 'Timeless golden voice revered across generations',
+      imageAsset: 'assets/images/abdul_basit.jpg',
     ),
     Reciter(
       id: 'saud-shuraim',
@@ -130,6 +137,7 @@ class QuranCatalog {
       surahTotal: 114,
       accentHex: 0xFF047857,
       tagline: 'Brisk, clear, and majestic Haramain rhythm',
+      imageAsset: 'assets/images/saud_al_shuraim.jpg',
     ),
   ];
 
@@ -396,7 +404,7 @@ class QuranCatalog {
         accentHex: 0xFF10B981,
         secondaryHex: 0xFF064E3B,
         badge: 'FEATURED RECITER',
-        imageAsset: 'assets/images/quran_cover.jpg',
+        imageAsset: 'assets/images/yasser_al_dosari.jpg',
         tracks: pickTracks([
           ('yasser-dosari', 1),
           ('yasser-dosari', 93),

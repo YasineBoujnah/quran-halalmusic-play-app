@@ -1,6 +1,6 @@
 import '../models/audio_models.dart';
 
-/// Verified Vocal-Only & Duff Halal Nasheeds (zero string/wind instrumentation).
+/// Verified Halal Vocal Music, Epic Arabic Anthems & Duff Nasheeds.
 class HalalMusicCatalog {
   HalalMusicCatalog._();
 
@@ -8,6 +8,116 @@ class HalalMusicCatalog {
       'https://archive.org/download/Maher_Zain_-_Forgive_Me_-_Vocal_Only_Version_2012_-_lagubebass.blogspot.com/';
 
   static const List<AudioTrack> tracks = [
+    AudioTrack(
+      id: 'halal:darbuna-darbun-tawil',
+      title: 'Darbuna Darbun Tawil',
+      subtitle: 'Epic Arabic Halal Vocal Anthem • Spotify Favorite',
+      arabicTitle: 'دربنا درب طويل',
+      artist: 'Arabic Epic Vocals',
+      kind: AudioKind.halalMusic,
+      streamUrl: 'https://archive.org/download/darbona/mp3.ogg',
+      accentHex: 0xFFD97706,
+      durationSeconds: 204,
+      moodTags: ['epic', 'motivation', 'arabic', 'trending', 'workout', 'focus'],
+      imageAsset: 'assets/images/halal_epic_cover.jpg',
+    ),
+    AudioTrack(
+      id: 'halal:rahmatun-lil-alameen-vocal',
+      title: 'Rahmatun Lil\'Alameen (Vocals Only)',
+      subtitle: 'Trending Spotify Halal Hit • Vocal Only',
+      arabicTitle: 'رحمة للعالمين',
+      artist: 'Maher Zain',
+      kind: AudioKind.halalMusic,
+      streamUrl:
+          'https://archive.org/download/rahmatun-lil-alameen/Maher%20Zain%20%20Rahmatun%20Lil%20Alameen%20%20VOCALS%20ONLY.mp3',
+      accentHex: 0xFF10B981,
+      durationSeconds: 194,
+      moodTags: ['trending', 'love', 'salawat', 'peace', 'happy', 'friday'],
+      imageAsset: 'assets/images/halal_epic_cover.jpg',
+    ),
+    AudioTrack(
+      id: 'halal:salamun-salamun-mashup',
+      title: 'Salamun Salamun (All-Star Mashup)',
+      subtitle: 'Modern Arabic Vocal Mashup • Spotify Favorite',
+      arabicTitle: 'سلام سلام كمسك الختام',
+      artist: 'Humood Al-Khudher, Al-Muqit & Al-Nufais',
+      kind: AudioKind.halalMusic,
+      streamUrl:
+          'https://archive.org/download/salamun-salamun-mashup-nasheed/Salamun%20Salamun.mp3',
+      accentHex: 0xFF0D9488,
+      durationSeconds: 220,
+      moodTags: ['trending', 'modern', 'arabic', 'peace', 'morning', 'happy'],
+      imageAsset: 'assets/images/halal_epic_cover.jpg',
+    ),
+    AudioTrack(
+      id: 'halal:qamarun-sidnan-nabi',
+      title: 'Qamarun (Sidnan Nabi)',
+      subtitle: 'Rhythmic Arabic Halal Hit • Duff & Vocals',
+      arabicTitle: 'قمرٌ سيدنا النبي',
+      artist: 'Mustafa Atef & Vocal Ensemble',
+      kind: AudioKind.halalMusic,
+      streamUrl: 'https://archive.org/download/qamarun_202507/Qamarun.mp3',
+      accentHex: 0xFFD4AF37,
+      durationSeconds: 216,
+      moodTags: ['trending', 'joy', 'salawat', 'friday', 'modern', 'celebration'],
+      imageAsset: 'assets/images/halal_epic_cover.jpg',
+    ),
+    AudioTrack(
+      id: 'halal:tomoh-arabic-anthem',
+      title: 'Tomoh (Our Ambition)',
+      subtitle: 'Epic Motivational Arabic Vocal Anthem',
+      arabicTitle: 'طموحنا',
+      artist: 'Othman Al-Ibrahim',
+      kind: AudioKind.halalMusic,
+      streamUrl:
+          'https://archive.org/download/tomoh-arabic-nasheed-eng-subs-othman-al-ibrahim/Tomoh%20%20Arabic%20Nasheed%20%5BEng%20subs%5D%20%20%20%D8%B7%D9%85%D9%88%D8%AD%D9%86%D8%A7%20%20%20Othman%20al%20Ibrahim.mp3',
+      accentHex: 0xFFB45309,
+      durationSeconds: 201,
+      moodTags: ['epic', 'motivation', 'study', 'workout', 'focus', 'arabic'],
+      imageAsset: 'assets/images/halal_epic_cover.jpg',
+    ),
+    AudioTrack(
+      id: 'halal:ana-muslimun-epic',
+      title: 'Ana Muslimun (Epic Vocal)',
+      subtitle: 'Powerful Arabic Vocal Anthem',
+      arabicTitle: 'أنا مسلم',
+      artist: 'Islamic Epic Choir',
+      kind: AudioKind.halalMusic,
+      streamUrl:
+          'https://archive.org/download/Ana-Moslimon/26_1213354823291.mp3',
+      accentHex: 0xFF047857,
+      durationSeconds: 204,
+      moodTags: ['epic', 'faith', 'motivation', 'arabic', 'workout'],
+      imageAsset: 'assets/images/halal_epic_cover.jpg',
+    ),
+    AudioTrack(
+      id: 'halal:hasbi-rabbi-sami',
+      title: 'Hasbi Rabbi Jallallah',
+      subtitle: 'Multilingual Halal Classic • Spiritual Rhythm',
+      arabicTitle: 'حسبي ربي جل الله',
+      artist: 'Sami Yusuf',
+      kind: AudioKind.halalMusic,
+      streamUrl:
+          'https://archive.org/download/SamiYusufHasbiRabbiWww.saharamusic.co/%D8%B3%D8%A7%D9%85%D9%8A%20%D9%8A%D9%88%D8%B3%D9%81%20-%20%D8%AD%D8%B3%D8%A8%D9%8A%20%D8%B1%D8%A8%D9%8A%20-%20www.saharamusic.co.mp3',
+      accentHex: 0xFF0F766E,
+      durationSeconds: 239,
+      moodTags: ['trending', 'dhikr', 'faith', 'gratitude', 'modern'],
+      imageAsset: 'assets/images/halal_music_cover.jpg',
+    ),
+    AudioTrack(
+      id: 'halal:ya-taiba-classic',
+      title: 'Ya Taiba (Madinah Longing)',
+      subtitle: 'Iconic Arabic Halal Melody • Vocal & Duff',
+      arabicTitle: 'يا طيبة',
+      artist: 'Madinah Vocal Ensemble',
+      kind: AudioKind.halalMusic,
+      streamUrl:
+          'https://archive.org/download/ArabicQaseeda-YaTaiba/YaTaiba.mp3',
+      accentHex: 0xFF15803D,
+      durationSeconds: 247,
+      moodTags: ['love', 'classic', 'peace', 'arabic', 'ramadan', 'friday'],
+      imageAsset: 'assets/images/nasheed_peace.jpg',
+    ),
     AudioTrack(
       id: 'halal:assalamu-alayka-ar',
       title: 'Assalamu Alayka (Arabic Vocal)',
@@ -212,6 +322,28 @@ class HalalMusicCatalog {
 
   static List<AudioPlaylist> buildPlaylists() {
     return [
+      AudioPlaylist(
+        id: 'pl-halal-epic-spotify',
+        title: 'Epic & Trending Halal Hits',
+        subtitle: 'Darbuna Darbun Tawil, Qamarun & Spotify Vocals',
+        description:
+            'Beyond traditional nasheeds — iconic epic Arabic halal anthems, viral Spotify vocal hits, and modern rhythmic tracks like Darbuna Darbun Tawil.',
+        kind: AudioKind.halalMusic,
+        accentHex: 0xFFD97706,
+        secondaryHex: 0xFF451A03,
+        badge: 'EPIC & TRENDING',
+        imageAsset: 'assets/images/halal_epic_cover.jpg',
+        tracks: [
+          _byId('halal:darbuna-darbun-tawil'),
+          _byId('halal:rahmatun-lil-alameen-vocal'),
+          _byId('halal:salamun-salamun-mashup'),
+          _byId('halal:qamarun-sidnan-nabi'),
+          _byId('halal:tomoh-arabic-anthem'),
+          _byId('halal:ana-muslimun-epic'),
+          _byId('halal:hasbi-rabbi-sami'),
+          _byId('halal:ya-taiba-classic'),
+        ],
+      ),
       AudioPlaylist(
         id: 'pl-halal-vocal-top',
         title: 'Pure Vocal Nasheeds',

@@ -74,6 +74,7 @@ class ArtworkTile extends StatelessWidget {
             Image.asset(
               _resolvedAsset,
               fit: BoxFit.cover,
+              alignment: Alignment.topCenter,
               errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),
             // Moody readability scrim over photographic cover
