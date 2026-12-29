@@ -475,5 +475,18 @@
 - **Files Updated:**
   - `AI_PROGRESS_ETAPES.md`
 
+### [x] Étape 28 — Deployed Public Legal Pages to Vercel (`noorify-legal.vercel.app`)
+- **Status:** Completed and verified
+- **Date:** 2026-12-29
+- **Actions Done:**
+  - Connected `YasineBoujnah/quran-halalmusic-play-app` (`rootDirectory: docs`) to a new Vercel project `noorify-legal` (`prj_ImIyrZ3PFtwgKNoh69PXrM0HiCZx`) under team `team_FrTHoUbV438XSF0KOb1KVjyo` (`yasineboujnah`).
+  - Disabled Vercel SSO Deployment Protection (`ssoProtection: null`) so Google Play reviewers and users can load the legal pages without signing in.
+  - Created and verified production deployment `dpl_8mJPgqzgVsqqG15KYJ3rB1GuqWZ7` (`READY`):
+    - Privacy Policy: `https://noorify-legal.vercel.app/privacy-policy.html` (`HTTP 200`, 5,740 bytes)
+    - Delete Account: `https://noorify-legal.vercel.app/delete-account.html` (`HTTP 200`, 2,881 bytes)
+    - Legal Home: `https://noorify-legal.vercel.app/`
+- **Files Updated:**
+  - `AI_PROGRESS_ETAPES.md`
+
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.
