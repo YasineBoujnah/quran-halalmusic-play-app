@@ -294,21 +294,14 @@ class DownloadAccessService extends ChangeNotifier {
 
   Future<bool> authorizeDownload() async {
     if (hasSubscription) return true;
-    if (skipInitialization) {
-      _statusMessage = 'Subscribe to Noorify Plus to unlock offline downloads.';
-      notifyListeners();
-      return false;
-    }
-    if (!_supportsNativeStore) {
-      _statusMessage =
-          'Offline downloads are only available on Android and iOS.';
-      notifyListeners();
-      return false;
-    }
-    return _showRewardedAd();
+    _statusMessage =
+        'Subscribe to Noorify Plus to download tracks for offline listening.';
+    notifyListeners();
+    return false;
   }
 
-  Future<bool> _showRewardedAd() async {
+  /// Optional helper to load & display a rewarded AdMob ad.
+  Future<bool> showRewardedAd() async {
     final completer = Completer<bool>();
     final unitId = MonetizationConfig.rewardedAdUnitId;
     if (unitId.isEmpty) return false;

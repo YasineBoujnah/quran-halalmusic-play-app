@@ -249,6 +249,21 @@ class StorageService extends ChangeNotifier {
       );
     }
   }
+
+  /// Clears all locally stored user likes, playlists, recents, and checkpoints.
+  Future<void> clearAllUserData() async {
+    _likedIds.clear();
+    _recentTracks.clear();
+    _customPlaylists.clear();
+    _completedTrackIds.clear();
+    _playbackCheckpoint = null;
+    notifyListeners();
+    await _prefs?.remove(_likedKey);
+    await _prefs?.remove(_recentKey);
+    await _prefs?.remove(_playlistsKey);
+    await _prefs?.remove(_playbackKey);
+    await _prefs?.remove(_completedKey);
+  }
 }
 
 class PlaybackCheckpoint {

@@ -13,7 +13,7 @@ import '../services/storage_service.dart';
 import '../widgets/artwork_tile.dart';
 import '../widgets/quran_ambient_video.dart';
 import '../widgets/track_tile.dart';
-import 'download_access_screen.dart';
+import 'subscription_screen.dart';
 
 /// Full-screen luxury audio player with HD Quran visual backdrops, reciter portraits,
 /// glassmorphic controls, playback speed, sleep timer, offline downloads, and queue.
@@ -773,19 +773,30 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
                                   IconButton(
                                     tooltip: downloads.isDownloaded(track.id)
                                         ? 'Downloaded offline'
-                                        : 'Download offline',
+                                        : downloadAccess.hasSubscription
+                                        ? 'Download offline'
+                                        : 'Subscribe to download offline',
                                     icon: Icon(
                                       downloads.isDownloaded(track.id)
                                           ? Icons.download_done_rounded
                                           : Icons.download_for_offline_outlined,
                                       color: downloads.isDownloaded(track.id)
                                           ? AppTheme.emerald
-                                          : Colors.white70,
+                                          : downloadAccess.hasSubscription
+                                          ? Colors.white70
+                                          : AppTheme.goldSoft,
                                     ),
                                     onPressed: () async {
                                       if (downloads.isDownloaded(track.id)) {
                                         await downloads.deleteDownload(
                                           track.id,
+                                        );
+                                        return;
+                                      }
+                                      if (!downloadAccess.hasSubscription) {
+                                        await openDownloadSubscriptionPrompt(
+                                          context,
+                                          trackTitle: track.title,
                                         );
                                         return;
                                       }
@@ -801,17 +812,6 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
                                                   downloadAccess
                                                       .statusMessage ??
                                                   'Download failed.',
-                                            ),
-                                            action: SnackBarAction(
-                                              label: 'Options',
-                                              onPressed: () {
-                                                Navigator.of(context).push(
-                                                  MaterialPageRoute<void>(
-                                                    builder: (_) =>
-                                                        const DownloadAccessScreen(),
-                                                  ),
-                                                );
-                                              },
                                             ),
                                           ),
                                         );

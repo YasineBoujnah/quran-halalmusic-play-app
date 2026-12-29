@@ -4,9 +4,10 @@ import 'package:provider/provider.dart';
 import '../core/theme/app_theme.dart';
 import '../models/audio_models.dart';
 import '../services/audio_player_service.dart';
+import '../services/download_access_service.dart';
 import '../services/download_service.dart';
 import '../services/storage_service.dart';
-import '../screens/download_access_screen.dart';
+import '../screens/subscription_screen.dart';
 import 'artwork_tile.dart';
 
 /// Displays an interactive Spotify-style track row with play, like, and menu actions.
@@ -29,6 +30,7 @@ class TrackTile extends StatelessWidget {
     final player = context.watch<AudioPlayerService>();
     final storage = context.watch<StorageService>();
     final downloads = context.watch<DownloadService>();
+    final downloadAccess = context.watch<DownloadAccessService>();
     final isCurrent = player.currentTrack?.id == track.id;
     final isPlaying = isCurrent && player.isPlaying;
     final isLiked = storage.isLiked(track.id);
@@ -188,19 +190,28 @@ class TrackTile extends StatelessWidget {
                   IconButton(
                     tooltip: isDownloaded
                         ? 'Downloaded offline (tap to remove)'
-                        : 'Download for offline',
+                        : downloadAccess.hasSubscription
+                        ? 'Download for offline'
+                        : 'Subscribe to download offline',
                     icon: Icon(
                       isDownloaded
                           ? Icons.download_done_rounded
                           : Icons.download_for_offline_outlined,
                       color: isDownloaded
                           ? AppTheme.emerald
-                          : AppTheme.textMuted,
+                          : downloadAccess.hasSubscription
+                          ? AppTheme.textMuted
+                          : AppTheme.goldSoft,
                       size: 20,
                     ),
                     onPressed: () async {
                       if (isDownloaded) {
                         await downloads.deleteDownload(track.id);
+                      } else if (!downloadAccess.hasSubscription) {
+                        await openDownloadSubscriptionPrompt(
+                          context,
+                          trackTitle: track.title,
+                        );
                       } else {
                         final ok = await downloads.downloadTrack(track);
                         if (!ok && context.mounted) {
@@ -209,17 +220,6 @@ class TrackTile extends StatelessWidget {
                               content: Text(
                                 downloads.lastError ??
                                     'Download failed. Check internet.',
-                              ),
-                              action: SnackBarAction(
-                                label: 'Options',
-                                onPressed: () {
-                                  Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                      builder: (_) =>
-                                          const DownloadAccessScreen(),
-                                    ),
-                                  );
-                                },
                               ),
                             ),
                           );

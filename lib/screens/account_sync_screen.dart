@@ -6,6 +6,7 @@ import '../core/theme/app_theme.dart';
 import '../services/auth_sync_service.dart';
 import '../services/storage_service.dart';
 import 'auth_screen.dart';
+import 'legal_policy_screen.dart';
 
 /// Optional User Account & Cloud Sync settings screen.
 class AccountSyncScreen extends StatefulWidget {
@@ -477,9 +478,151 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 18),
+
+          // Privacy Policy, Terms & Required Account Deletion (Google Play Compliance)
+          Text(
+            'Privacy & Legal',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 8),
+          Container(
+            decoration: BoxDecoration(
+              color: AppTheme.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppTheme.divider),
+            ),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(
+                    Icons.privacy_tip_outlined,
+                    color: AppTheme.emerald,
+                  ),
+                  title: const Text('Privacy Policy'),
+                  subtitle: const Text(
+                    'Google Sign-In, AdMob & data handling disclosures',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const LegalPolicyScreen(
+                          initialSection: LegalSection.privacy,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(
+                    Icons.description_outlined,
+                    color: AppTheme.goldSoft,
+                  ),
+                  title: const Text('Terms & Subscriptions'),
+                  subtitle: const Text(
+                    'Auto-renewal, cancellation & content policy',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const LegalPolicyScreen(
+                          initialSection: LegalSection.terms,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                if (account != null) ...[
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.delete_forever_rounded,
+                      color: AppTheme.error,
+                    ),
+                    title: const Text(
+                      'Delete Account',
+                      style: TextStyle(
+                        color: AppTheme.error,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Permanently delete your account & saved data',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    onTap: _authBusy ? null : () => _confirmDeleteAccount(sync),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ],
       ),
     );
+  }
+
+  Future<void> _confirmDeleteAccount(AuthSyncService sync) async {
+    var clearLocalData = true;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: AppTheme.surfaceElevated,
+          title: const Text('Delete Noorify Account?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'This permanently deletes your Noorify account profile and signs you out. Note: deleting your account does not cancel an active Google Play subscription — manage billing in Google Play Store.',
+                style: TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 13,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 10),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: clearLocalData,
+                onChanged: (v) =>
+                    setDialogState(() => clearLocalData = v ?? true),
+                title: const Text(
+                  'Also clear likes, playlists & history on this device',
+                  style: TextStyle(fontSize: 12.5),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppTheme.error,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Delete Account'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _runAuthAction(
+      () => sync.deleteAccount(clearLocalLibrary: clearLocalData),
+    );
+    if (mounted) {
+      _showMessage(sync.statusMessage ?? 'Account deleted.');
+    }
   }
 
   Future<void> _submitEmailAuth(AuthSyncService sync) async {

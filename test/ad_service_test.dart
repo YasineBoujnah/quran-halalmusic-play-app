@@ -178,9 +178,15 @@ void main() {
   });
 
   group('MonetizationConfig', () {
-    test('defines Play Console monthly/yearly IDs and test AdMob defaults', () {
+    test('defines Play Console monthly/yearly IDs and safe debug AdMob routing', () {
       expect(MonetizationConfig.monthlyProductId, 'noorify_plus_monthly');
       expect(MonetizationConfig.yearlyProductId, 'noorify_plus_yearly');
+      expect(
+        MonetizationConfig.androidAppId,
+        'ca-app-pub-3984560152362064~4730795803',
+      );
+      expect(MonetizationConfig.hasProductionAdUnits, isTrue);
+      // Debug/test builds stay on Google's official test ad units to protect the AdMob account
       expect(MonetizationConfig.usingTestAdUnits, isTrue);
     });
   });

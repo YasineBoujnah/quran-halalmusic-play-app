@@ -401,5 +401,67 @@
   - `test/widget_test.dart`, `AI_PROGRESS_ETAPES.md`
 - **Verification:** `flutter analyze` passed (`No issues found!`, `88.2s`); `flutter test` passed (`16/16` tests, verifying all 10 reciter photos, `Darbuna Darbun Tawil` & `Epic & Trending Halal Hits`, `Haramain`/`Galaxy`/`Nature`/`Earth`/`Reciter` player themes, and real Google Play subscription CTA with zero debug-preview button).
 
+### [x] Étape 23 — Wired Live Google AdMob App ID, Interstitial & Rewarded Ad Units
+- **Status:** Completed and verified
+- **Date:** 2026-12-29
+- **Actions Done:**
+  - Configured live Android Google AdMob App ID `ca-app-pub-3984560152362064~4730795803` in `android/gradle.properties` (`admobAppId`, injected into `AndroidManifest.xml` via `android/app/build.gradle.kts`).
+  - Wired live direct-SDK Android AdMob Ad Unit IDs in `lib/core/config/monetization_config.dart`:
+    - **Interstitial:** `ca-app-pub-3984560152362064/6289564687` (plays after 1 long Surah or 3 short tracks for free users)
+    - **Rewarded:** `ca-app-pub-3984560152362064/7530494161` (optional watch-ad-to-download unlock for free users)
+  - Added automatic debug-mode protection in `MonetizationConfig`: release builds serve live production AdMob units automatically, while debug/test builds stay on Google's official test ad units (unless overridden with `--dart-define=USE_LIVE_ADMOB_IN_DEBUG=true`) so AdMob never flags developer self-impressions.
+  - Updated `SubscriptionScreen` status card and setup checklist to report `Live IDs Connected (Safe Test Ads in Debug)` in debug builds and `Production Ad Units Active` in release builds.
+- **Files Updated:**
+  - `android/gradle.properties`
+  - `lib/core/config/monetization_config.dart`
+  - `lib/screens/subscription_screen.dart`
+  - `test/ad_service_test.dart`
+  - `AI_PROGRESS_ETAPES.md`
+- **Verification:** `flutter analyze` passed (`No issues found!`, `13.8s`); `flutter test` passed (`16/16` tests, including `MonetizationConfig` live Android App ID & safe debug AdMob routing check).
+
+### [x] Étape 24 — Subscription-Gated Offline Downloads With Direct Plan Prompt
+- **Status:** Completed and verified
+- **Date:** 2026-12-29
+- **Actions Done:**
+  - Enforced subscription-only offline downloads in `DownloadAccessService.authorizeDownload()` (`lib/services/download_access_service.dart`).
+  - Added `requiredForDownload` & `trackTitle` parameters plus `openDownloadSubscriptionPrompt(...)` helper in `SubscriptionScreen` (`lib/screens/subscription_screen.dart`), showing a clear **Subscription Required to Download** notice banner right above the Monthly & Annual plans (moved plans & Subscribe CTA right to the top so unsubscribed users see them immediately without scrolling).
+  - Updated all 3 download buttons (`TrackTile`, `PlaylistDetailScreen`, and `FullPlayerScreen`) so tapping Download while unsubscribed immediately tells the user a subscription is required and navigates directly to `SubscriptionScreen`.
+  - Updated `test/widget_test.dart` to verify tapping Download while unsubscribed navigates directly to `SubscriptionScreen` with `'Subscription Required to Download'`, `'Monthly'`, and `'Annual'`.
+- **Files Updated:**
+  - `lib/services/download_access_service.dart`
+  - `lib/screens/subscription_screen.dart`
+  - `lib/widgets/track_tile.dart`
+  - `lib/screens/playlist_detail_screen.dart`
+  - `lib/screens/full_player_screen.dart`
+  - `test/widget_test.dart`
+  - `AI_PROGRESS_ETAPES.md`
+- **Verification:** `flutter analyze` passed (`No issues found!`, `11.4s`); `flutter test` passed (`16/16` tests, verifying unsubscribed download tap routes straight to `SubscriptionScreen` with `'Subscription Required to Download'` and the Monthly/Annual plans).
+
+### [x] Étape 25 — Added Graphify Rule File (`graphify.md`)
+- **Status:** Completed
+- **Date:** 2026-12-29
+- **Actions Done:**
+  - Copied `rules/graphify.md` from the installed Graphify plugin (`C:\Users\yassi\.gemini\config\plugins\graphify\rules\graphify.md`) into the project root as `graphify.md`.
+- **Files Created/Updated:**
+  - `graphify.md`
+  - `AI_PROGRESS_ETAPES.md`
+
+### [x] Étape 26 — Google Play Compliance: Privacy Policy, Terms & Subscription Disclosures, Delete Account & GitHub Pages Docs
+- **Status:** Completed and verified
+- **Date:** 2026-12-29
+- **Actions Done:**
+  - Added `LegalConfig` (`lib/core/config/legal_config.dart`) with public GitHub Pages URLs (`https://yasineboujnah.github.io/quran-halalmusic-play-app/privacy-policy.html` and `.../delete-account.html`) and contact email `yassineboujnah567@gmail.com`.
+  - Created `LegalPolicyScreen` (`lib/screens/legal_policy_screen.dart`) with **Privacy Policy** (disclosing Google Sign-In, Google AdMob ID/device data, Firebase Auth/Functions, Play Billing, data retention & deletion) and **Terms & Billing** (auto-renewal, cancellation, content rights) plus copyable Play Console URLs.
+  - Added `StorageService.clearAllUserData()` and `AuthSyncService.deleteAccount(clearLocalLibrary: ...)` (`lib/services/storage_service.dart`, `lib/services/auth_sync_service.dart`), deleting Firebase Auth users when connected (handling `requires-recent-login`), removing local account records, signing out of Google Sign-In, and optionally wiping local likes/playlists/history.
+  - Added **Privacy & Legal** + **Delete Account** confirmation flow to `AccountSyncScreen`, **Privacy Policy & Terms** tile to `LibraryScreen`, **Privacy Policy / Terms** footer links to `AuthScreen`, and auto-renewal/cancellation disclosure + links to `SubscriptionScreen`.
+  - Created GitHub Pages static web pages in `docs/` (`docs/privacy-policy.html`, `docs/delete-account.html`, `docs/index.html`) ready for Play Console once pushed and GitHub Pages is enabled on `main` / `/docs`.
+- **Files Created/Updated:**
+  - `lib/core/config/legal_config.dart`, `lib/screens/legal_policy_screen.dart`
+  - `docs/privacy-policy.html`, `docs/delete-account.html`, `docs/index.html`
+  - `lib/services/storage_service.dart`, `lib/services/auth_sync_service.dart`
+  - `lib/screens/account_sync_screen.dart`, `lib/screens/auth_screen.dart`, `lib/screens/library_screen.dart`, `lib/screens/subscription_screen.dart`
+  - `test/auth_sync_service_test.dart`, `test/legal_policy_screen_test.dart`, `test/widget_test.dart`, `AI_PROGRESS_ETAPES.md`
+- **Verification:** `flutter analyze` passed (`No issues found!`, `10.5s`); `flutter test` passed (`19/19` tests, including `deleteAccount` local-data wipe and `LegalPolicyScreen` Privacy Policy & Terms/Billing tabs).
+
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.

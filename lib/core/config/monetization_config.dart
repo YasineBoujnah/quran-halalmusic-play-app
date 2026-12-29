@@ -22,23 +22,41 @@ class MonetizationConfig {
   static const String iosTestRewardedId =
       'ca-app-pub-3940256099942544/1712485313';
 
-  // Production defaults — paste your live AdMob Ad Unit IDs here or pass via --dart-define
-  static const String _defaultAndroidInterstitialId = androidTestInterstitialId;
-  static const String _defaultAndroidRewardedId = androidTestRewardedId;
+  // Live production AdMob IDs (Noorify Android — yassineboujnah567@gmail.com).
+  // Used automatically in release builds; debug builds stay on safe Google test ads
+  // (preventing AdMob self-click account suspension) unless USE_LIVE_ADMOB_IN_DEBUG=true.
+  static const String androidAppId = 'ca-app-pub-3984560152362064~4730795803';
+  static const String _defaultAndroidInterstitialId =
+      'ca-app-pub-3984560152362064/6289564687';
+  static const String _defaultAndroidRewardedId =
+      'ca-app-pub-3984560152362064/7530494161';
   static const String _defaultIosInterstitialId = iosTestInterstitialId;
   static const String _defaultIosRewardedId = iosTestRewardedId;
+
+  static const bool _useLiveAdsInDebug = bool.fromEnvironment(
+    'USE_LIVE_ADMOB_IN_DEBUG',
+    defaultValue: false,
+  );
+
+  static bool get _serveLiveAdUnits => kReleaseMode || _useLiveAdsInDebug;
 
   static String get interstitialAdUnitId {
     if (kIsWeb) return '';
     return switch (defaultTargetPlatform) {
-      TargetPlatform.android => const String.fromEnvironment(
-          'ADMOB_ANDROID_INTERSTITIAL_ID',
-          defaultValue: _defaultAndroidInterstitialId,
-        ),
-      TargetPlatform.iOS => const String.fromEnvironment(
-          'ADMOB_IOS_INTERSTITIAL_ID',
-          defaultValue: _defaultIosInterstitialId,
-        ),
+      TargetPlatform.android =>
+        _serveLiveAdUnits
+            ? const String.fromEnvironment(
+                'ADMOB_ANDROID_INTERSTITIAL_ID',
+                defaultValue: _defaultAndroidInterstitialId,
+              )
+            : androidTestInterstitialId,
+      TargetPlatform.iOS =>
+        _serveLiveAdUnits
+            ? const String.fromEnvironment(
+                'ADMOB_IOS_INTERSTITIAL_ID',
+                defaultValue: _defaultIosInterstitialId,
+              )
+            : iosTestInterstitialId,
       _ => '',
     };
   }
@@ -46,17 +64,32 @@ class MonetizationConfig {
   static String get rewardedAdUnitId {
     if (kIsWeb) return '';
     return switch (defaultTargetPlatform) {
-      TargetPlatform.android => const String.fromEnvironment(
-          'ADMOB_ANDROID_REWARDED_ID',
-          defaultValue: _defaultAndroidRewardedId,
-        ),
-      TargetPlatform.iOS => const String.fromEnvironment(
-          'ADMOB_IOS_REWARDED_ID',
-          defaultValue: _defaultIosRewardedId,
-        ),
+      TargetPlatform.android =>
+        _serveLiveAdUnits
+            ? const String.fromEnvironment(
+                'ADMOB_ANDROID_REWARDED_ID',
+                defaultValue: _defaultAndroidRewardedId,
+              )
+            : androidTestRewardedId,
+      TargetPlatform.iOS =>
+        _serveLiveAdUnits
+            ? const String.fromEnvironment(
+                'ADMOB_IOS_REWARDED_ID',
+                defaultValue: _defaultIosRewardedId,
+              )
+            : iosTestRewardedId,
       _ => '',
     };
   }
+
+  static bool get hasProductionAndroidInterstitial =>
+      _defaultAndroidInterstitialId != androidTestInterstitialId;
+
+  static bool get hasProductionAndroidRewarded =>
+      _defaultAndroidRewardedId != androidTestRewardedId;
+
+  static bool get hasProductionAdUnits =>
+      hasProductionAndroidInterstitial && hasProductionAndroidRewarded;
 
   static bool get usingTestAdUnits =>
       interstitialAdUnitId == androidTestInterstitialId ||

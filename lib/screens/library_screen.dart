@@ -12,6 +12,7 @@ import '../widgets/artwork_tile.dart';
 import '../widgets/user_avatar.dart';
 import 'account_sync_screen.dart';
 import 'auth_screen.dart';
+import 'legal_policy_screen.dart';
 import 'playlist_detail_screen.dart';
 import 'subscription_screen.dart';
 
@@ -342,6 +343,20 @@ class LibraryScreen extends StatelessWidget {
                   );
                 },
               ),
+          const SizedBox(height: 18),
+          _LibraryTile(
+            title: 'Privacy Policy & Terms',
+            subtitle: 'Data safety, AdMob, subscriptions & account deletion',
+            icon: Icons.privacy_tip_outlined,
+            accentColor: const Color(0xFF334155),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const LegalPolicyScreen(),
+                ),
+              );
+            },
+          ),
         ],
       ),
     );

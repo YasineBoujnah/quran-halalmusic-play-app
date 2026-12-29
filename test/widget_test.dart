@@ -154,9 +154,9 @@ void main() {
       // Open Subscription page from top button & verify real Google Play subscription UI
       await tester.tap(find.text('Subscribe'));
       await tester.pumpAndSettle();
-      expect(find.text('Optimizations You Unlock'), findsOneWidget);
-      expect(find.text('No Ads Between Tracks'), findsOneWidget);
-      expect(find.text('Unlimited Offline Downloads'), findsOneWidget);
+      expect(find.text('Choose Your Subscription Plan'), findsOneWidget);
+      expect(find.text('Monthly'), findsOneWidget);
+      expect(find.text('Annual'), findsOneWidget);
       expect(find.textContaining('debug preview'), findsNothing);
 
       // Signed-out Subscribe CTA requires real Google Sign-In
@@ -166,6 +166,25 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Sign in with Google to Subscribe'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.text('Optimizations You Unlock'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Optimizations You Unlock'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('No Ads Between Tracks'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('No Ads Between Tracks'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Unlimited Offline Downloads'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Unlimited Offline Downloads'), findsOneWidget);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -213,6 +232,16 @@ void main() {
 
       await tester.tap(find.text('Yasser Al-Dosari').first);
       await tester.pumpAndSettle();
+
+      // Tapping download while unsubscribed opens SubscriptionScreen with download notice & plans
+      await tester.tap(find.byIcon(Icons.download_for_offline_outlined).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Subscription Required to Download'), findsOneWidget);
+      expect(find.text('Monthly'), findsOneWidget);
+      expect(find.text('Annual'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
       await tester.tap(find.text('Play All'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
@@ -249,6 +278,14 @@ void main() {
       await tester.tap(find.text('Library'));
       await tester.pumpAndSettle();
       expect(find.text('Your Library'), findsOneWidget);
+
+      // Verify Google Play compliance Privacy Policy & Terms screen is reachable
+      await tester.scrollUntilVisible(
+        find.text('Privacy Policy & Terms'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Privacy Policy & Terms'), findsOneWidget);
 
       player.dispose();
       downloads.dispose();

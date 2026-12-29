@@ -445,6 +445,59 @@ class AuthSyncService extends ChangeNotifier {
     await _prefs?.remove(_accountKey);
   }
 
+  /// Permanently deletes the current Noorify account locally and (when connected)
+  /// removes the Firebase Authentication account as required by Google Play policy.
+  Future<void> deleteAccount({bool clearLocalLibrary = true}) async {
+    final currentEmail = _account?.email.trim().toLowerCase();
+
+    if (_firebaseConfigurationAvailable) {
+      final auth = await _auth();
+      final firebaseUser = auth.currentUser;
+      if (firebaseUser != null) {
+        try {
+          await firebaseUser.delete();
+        } on FirebaseAuthException catch (error) {
+          if (error.code == 'requires-recent-login') {
+            throw StateError(
+              'Please sign out and sign in again to confirm permanent account deletion.',
+            );
+          }
+          rethrow;
+        }
+      }
+    }
+
+    if (_googleInitialized) {
+      try {
+        await _googleSignIn?.signOut();
+      } catch (_) {}
+    }
+
+    if (currentEmail != null && currentEmail.isNotEmpty) {
+      final users = _readLocalUsers();
+      if (users.remove(currentEmail) != null) {
+        await _prefs?.setString(_localUsersKey, jsonEncode(users));
+      }
+    }
+
+    _account = null;
+    _pendingVerificationEmail = null;
+    _lastSyncedAt = null;
+    _remoteEndpoint = '';
+    _remoteApiKey = '';
+    await _prefs?.remove(_accountKey);
+    await _prefs?.remove(_lastSyncKey);
+    await _prefs?.remove(_endpointKey);
+    await _prefs?.remove(_apiKeyStorageKey);
+
+    if (clearLocalLibrary) {
+      await storage.clearAllUserData();
+    }
+
+    _statusMessage = 'Account permanently deleted.';
+    notifyListeners();
+  }
+
   Future<void> configureEndpoint({
     required String endpointUrl,
     required String apiKey,

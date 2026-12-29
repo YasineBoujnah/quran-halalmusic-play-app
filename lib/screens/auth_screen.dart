@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../core/config/auth_config.dart';
 import '../core/theme/app_theme.dart';
 import '../services/auth_sync_service.dart';
+import 'legal_policy_screen.dart';
 
 /// Full-screen Spotify-inspired Login and Create Account screen with Google Sign-In.
 class AuthScreen extends StatefulWidget {
@@ -505,6 +506,52 @@ class _AuthScreenState extends State<AuthScreen> {
                     'Continue as Guest',
                     style: TextStyle(color: AppTheme.textSecondary),
                   ),
+                ),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    TextButton(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const LegalPolicyScreen(
+                              initialSection: LegalSection.privacy,
+                            ),
+                          ),
+                        );
+                      },
+                      child: const Text(
+                        'Privacy Policy',
+                        style: TextStyle(
+                          color: AppTheme.textMuted,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    const Text(
+                      '•',
+                      style: TextStyle(color: AppTheme.textMuted),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const LegalPolicyScreen(
+                              initialSection: LegalSection.terms,
+                            ),
+                          ),
+                        );
+                      },
+                      child: const Text(
+                        'Terms & Billing',
+                        style: TextStyle(
+                          color: AppTheme.textMuted,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

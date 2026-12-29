@@ -190,5 +190,29 @@ void main() {
         expect(auth.isSignedIn, isFalse);
       },
     );
+
+    test('deletes account and clears local user library data', () async {
+      final storage = StorageService(skipPrefsInit: true);
+      await storage.init();
+      await storage.toggleLike(sampleTrack);
+      await storage.createPlaylist('My Playlist');
+
+      final auth = AuthSyncService(storage: storage, skipPrefsInit: true);
+      await auth.init();
+      await auth.registerWithEmail(
+        displayName: 'Yassine',
+        email: 'yassine@example.com',
+        password: 'password123',
+      );
+      expect(auth.isSignedIn, isTrue);
+      expect(storage.likedIds, isNotEmpty);
+      expect(storage.customPlaylists, isNotEmpty);
+
+      await auth.deleteAccount(clearLocalLibrary: true);
+      expect(auth.isSignedIn, isFalse);
+      expect(auth.account, isNull);
+      expect(storage.likedIds, isEmpty);
+      expect(storage.customPlaylists, isEmpty);
+    });
   });
 }

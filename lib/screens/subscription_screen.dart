@@ -9,11 +9,35 @@ import '../services/auth_sync_service.dart';
 import '../services/download_access_service.dart';
 import '../widgets/user_avatar.dart';
 import 'auth_screen.dart';
+import 'legal_policy_screen.dart';
+
+/// Navigates an unsubscribed user who tapped Download directly to the Subscription
+/// plans screen with a clear banner explaining that offline downloads require Noorify Plus.
+Future<void> openDownloadSubscriptionPrompt(
+  BuildContext context, {
+  String? trackTitle,
+}) async {
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => SubscriptionScreen(
+        requiredForDownload: true,
+        trackTitle: trackTitle,
+      ),
+    ),
+  );
+}
 
 /// Luxury Spotify-inspired Subscription screen backed strictly by real Google Play Billing
 /// and live Google AdMob / Firebase verification status (zero fake activation buttons).
 class SubscriptionScreen extends StatefulWidget {
-  const SubscriptionScreen({super.key});
+  const SubscriptionScreen({
+    super.key,
+    this.requiredForDownload = false,
+    this.trackTitle,
+  });
+
+  final bool requiredForDownload;
+  final String? trackTitle;
 
   @override
   State<SubscriptionScreen> createState() => _SubscriptionScreenState();
@@ -113,11 +137,13 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                 ),
                 const SizedBox(height: 8),
                 _SetupChecklistTile(
-                  done: !MonetizationConfig.usingTestAdUnits,
+                  done: MonetizationConfig.hasProductionAdUnits,
                   title: '4. Google AdMob Live Ad Units',
-                  subtitle: MonetizationConfig.usingTestAdUnits
-                      ? 'Currently using Google test AdMob IDs. Add your live App ID & Interstitial/Rewarded Unit IDs to earn revenue.'
-                      : 'Live AdMob production ad units active.',
+                  subtitle: MonetizationConfig.hasProductionAdUnits
+                      ? (MonetizationConfig.usingTestAdUnits
+                            ? 'Live AdMob App ID & Interstitial/Rewarded IDs saved (auto-uses safe Google test ads in debug builds, live ads in release builds).'
+                            : 'Live AdMob production ad units active.')
+                      : 'Currently using Google test AdMob IDs. Add your live App ID & Interstitial/Rewarded Unit IDs to earn revenue.',
                 ),
                 const SizedBox(height: 14),
                 _CopyIdChip(
@@ -301,6 +327,62 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
             sliver: SliverList.list(
               children: [
+                if (widget.requiredForDownload && !active) ...[
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          AppTheme.gold.withValues(alpha: 0.22),
+                          AppTheme.emerald.withValues(alpha: 0.14),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: AppTheme.gold.withValues(alpha: 0.7),
+                      ),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.lock_outline_rounded,
+                          color: AppTheme.goldSoft,
+                          size: 24,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Subscription Required to Download',
+                                style: TextStyle(
+                                  color: AppTheme.goldSoft,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14.5,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                widget.trackTitle != null &&
+                                        widget.trackTitle!.trim().isNotEmpty
+                                    ? 'You need a Noorify Plus subscription to download "${widget.trackTitle}" for offline listening. Choose a plan below.'
+                                    : 'You need a Noorify Plus subscription to download Surahs & Halal tracks offline. Choose a plan below.',
+                                style: const TextStyle(
+                                  color: AppTheme.textPrimary,
+                                  fontSize: 12.5,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                ],
                 // Connected Google Account banner
                 Container(
                   padding: const EdgeInsets.all(14),
@@ -371,89 +453,14 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
 
+                // Real Plan Selection Cards immediately visible at top
                 Text(
-                  'Optimizations You Unlock',
+                  'Choose Your Subscription Plan',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
-                const SizedBox(height: 12),
-                const _BenefitCard(
-                  icon: Icons.block_rounded,
-                  accent: AppTheme.emerald,
-                  title: 'No Ads Between Tracks',
-                  description:
-                      'Listen continuously without Google AdMob breaks after long Surahs or every 3 short tracks.',
-                ),
                 const SizedBox(height: 10),
-                const _BenefitCard(
-                  icon: Icons.download_for_offline_rounded,
-                  accent: AppTheme.gold,
-                  title: 'Unlimited Offline Downloads',
-                  description:
-                      'Download any Surah or Halal track like Darbuna Darbun Tawil locally for offline listening.',
-                ),
-                const SizedBox(height: 10),
-                const _BenefitCard(
-                  icon: Icons.auto_awesome_motion_rounded,
-                  accent: Color(0xFF14B8A6),
-                  title: 'HD Quran Visual Backdrops',
-                  description:
-                      'Contemplate with Haramain, Galaxy, Nature, and Earth high-definition looping visual themes.',
-                ),
-                const SizedBox(height: 10),
-                const _BenefitCard(
-                  icon: Icons.cloud_sync_rounded,
-                  accent: Color(0xFF059669),
-                  title: 'Cross-Device Google Sync',
-                  description:
-                      'Your verified Google Play entitlement and saved library stay linked to your account.',
-                ),
-                const SizedBox(height: 22),
-
-                // Free vs Plus comparison card
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppTheme.divider),
-                  ),
-                  child: const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Free vs. Noorify Plus',
-                        style: TextStyle(
-                          color: AppTheme.textPrimary,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
-                        ),
-                      ),
-                      SizedBox(height: 12),
-                      _CompareRow(
-                        feature: 'AdMob ads after 1 long / 3 short tracks',
-                        freeText: 'Yes',
-                        plusText: 'Ad-Free',
-                      ),
-                      Divider(height: 18),
-                      _CompareRow(
-                        feature: 'Offline Surah & Halal downloads',
-                        freeText: 'Ad Unlock',
-                        plusText: 'Unlimited',
-                      ),
-                      Divider(height: 18),
-                      _CompareRow(
-                        feature: 'Haramain / Galaxy / Nature / Earth HD',
-                        freeText: 'Included',
-                        plusText: 'HD Unlocked',
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // Real Plan Selection Cards (shows live Google Play Store price once configured)
                 Row(
                   children: [
                     Expanded(
@@ -483,7 +490,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
 
                 if (active) ...[
                   Container(
@@ -571,6 +578,86 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     ],
                   ),
                 ],
+                const SizedBox(height: 22),
+
+                Text(
+                  'Optimizations You Unlock',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: 12),
+                const _BenefitCard(
+                  icon: Icons.block_rounded,
+                  accent: AppTheme.emerald,
+                  title: 'No Ads Between Tracks',
+                  description:
+                      'Listen continuously without Google AdMob breaks after long Surahs or every 3 short tracks.',
+                ),
+                const SizedBox(height: 10),
+                const _BenefitCard(
+                  icon: Icons.download_for_offline_rounded,
+                  accent: AppTheme.gold,
+                  title: 'Unlimited Offline Downloads',
+                  description:
+                      'Download any Surah or Halal track like Darbuna Darbun Tawil locally for offline listening.',
+                ),
+                const SizedBox(height: 10),
+                const _BenefitCard(
+                  icon: Icons.auto_awesome_motion_rounded,
+                  accent: Color(0xFF14B8A6),
+                  title: 'HD Quran Visual Backdrops',
+                  description:
+                      'Contemplate with Haramain, Galaxy, Nature, and Earth high-definition looping visual themes.',
+                ),
+                const SizedBox(height: 10),
+                const _BenefitCard(
+                  icon: Icons.cloud_sync_rounded,
+                  accent: Color(0xFF059669),
+                  title: 'Cross-Device Google Sync',
+                  description:
+                      'Your verified Google Play entitlement and saved library stay linked to your account.',
+                ),
+                const SizedBox(height: 22),
+
+                // Free vs Plus comparison card
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: AppTheme.divider),
+                  ),
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Free vs. Noorify Plus',
+                        style: TextStyle(
+                          color: AppTheme.textPrimary,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
+                      ),
+                      SizedBox(height: 12),
+                      _CompareRow(
+                        feature: 'AdMob ads after 1 long / 3 short tracks',
+                        freeText: 'Yes',
+                        plusText: 'Ad-Free',
+                      ),
+                      Divider(height: 18),
+                      _CompareRow(
+                        feature: 'Offline Surah & Halal downloads',
+                        freeText: 'Locked',
+                        plusText: 'Unlimited',
+                      ),
+                      Divider(height: 18),
+                      _CompareRow(
+                        feature: 'Haramain / Galaxy / Nature / Earth HD',
+                        freeText: 'Included',
+                        plusText: 'HD Unlocked',
+                      ),
+                    ],
+                  ),
+                ),
 
                 if (access.statusMessage != null) ...[
                   const SizedBox(height: 10),
@@ -636,12 +723,66 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       ),
                       const SizedBox(height: 4),
                       _StatusLine(
-                        ok: !MonetizationConfig.usingTestAdUnits,
-                        text:
-                            'Google AdMob: ${MonetizationConfig.usingTestAdUnits ? "Test Ad Units Active (Ready for Your Live IDs)" : "Production Ad Units Active"}',
+                        ok: MonetizationConfig.hasProductionAdUnits,
+                        text: MonetizationConfig.hasProductionAdUnits
+                            ? (MonetizationConfig.usingTestAdUnits
+                                  ? 'Google AdMob: Live IDs Connected (Safe Test Ads in Debug)'
+                                  : 'Google AdMob: Production Ad Units Active')
+                            : 'Google AdMob: Test Ad Units Active (Ready for Your Live IDs)',
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Subscriptions automatically renew unless canceled at least 24 hours before the end of the current billing period in Google Play Store → Payments & subscriptions → Subscriptions. Exact local pricing is shown before purchase confirmation.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: AppTheme.textMuted,
+                    fontSize: 11.5,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    TextButton(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const LegalPolicyScreen(
+                              initialSection: LegalSection.privacy,
+                            ),
+                          ),
+                        );
+                      },
+                      child: const Text(
+                        'Privacy Policy',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                    const Text(
+                      '•',
+                      style: TextStyle(color: AppTheme.textMuted),
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const LegalPolicyScreen(
+                              initialSection: LegalSection.terms,
+                            ),
+                          ),
+                        );
+                      },
+                      child: const Text(
+                        'Terms & Subscriptions',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

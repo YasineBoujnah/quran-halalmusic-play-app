@@ -4,10 +4,11 @@ import 'package:provider/provider.dart';
 import '../core/theme/app_theme.dart';
 import '../models/audio_models.dart';
 import '../services/audio_player_service.dart';
+import '../services/download_access_service.dart';
 import '../services/download_service.dart';
 import '../widgets/artwork_tile.dart';
 import '../widgets/track_tile.dart';
-import 'download_access_screen.dart';
+import 'subscription_screen.dart';
 
 /// Spotify-style playlist or reciter detail page with Play/Shuffle and filter bar.
 class PlaylistDetailScreen extends StatefulWidget {
@@ -31,6 +32,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
   Widget build(BuildContext context) {
     final player = context.read<AudioPlayerService>();
     final downloads = context.watch<DownloadService>();
+    final downloadAccess = context.watch<DownloadAccessService>();
     final playlist = widget.playlist;
     final q = _filter.trim().toLowerCase();
     final tracks = q.isEmpty
@@ -216,12 +218,21 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                           tracks.isNotEmpty) ...[
                         const SizedBox(width: 8),
                         IconButton.outlined(
-                          tooltip: 'Download first 5 tracks offline',
+                          tooltip: downloadAccess.hasSubscription
+                              ? 'Download first 5 tracks offline'
+                              : 'Subscribe to download offline',
                           style: IconButton.styleFrom(
                             side: const BorderSide(color: AppTheme.divider),
                             padding: const EdgeInsets.all(13),
                           ),
                           onPressed: () async {
+                            if (!downloadAccess.hasSubscription) {
+                              await openDownloadSubscriptionPrompt(
+                                context,
+                                trackTitle: playlist.title,
+                              );
+                              return;
+                            }
                             final subset = tracks.take(5).toList();
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
@@ -236,24 +247,15 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(downloads.lastError!),
-                                  action: SnackBarAction(
-                                    label: 'Options',
-                                    onPressed: () {
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
-                                          builder: (_) =>
-                                              const DownloadAccessScreen(),
-                                        ),
-                                      );
-                                    },
-                                  ),
                                 ),
                               );
                             }
                           },
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.download_for_offline_outlined,
-                            color: AppTheme.emerald,
+                            color: downloadAccess.hasSubscription
+                                ? AppTheme.emerald
+                                : AppTheme.goldSoft,
                           ),
                         ),
                       ],
