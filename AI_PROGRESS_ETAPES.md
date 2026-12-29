@@ -463,5 +463,17 @@
   - `test/auth_sync_service_test.dart`, `test/legal_policy_screen_test.dart`, `test/widget_test.dart`, `AI_PROGRESS_ETAPES.md`
 - **Verification:** `flutter analyze` passed (`No issues found!`, `10.5s`); `flutter test` passed (`19/19` tests, including `deleteAccount` local-data wipe and `LegalPolicyScreen` Privacy Policy & Terms/Billing tabs).
 
+### [x] Étape 27 — Enabled GitHub Pages for Live Public Privacy Policy & Delete Account URLs
+- **Status:** Completed
+- **Date:** 2026-12-29
+- **Actions Done:**
+  - Enabled GitHub Pages on `YasineBoujnah/quran-halalmusic-play-app` (`branch: main`, `path: /docs`, `public: true`, `https_enforced: true`) via the GitHub plugin CLI (`gh api`).
+  - Published live public HTTPS compliance URLs matching `LegalConfig`:
+    - Privacy Policy: `https://yasineboujnah.github.io/quran-halalmusic-play-app/privacy-policy.html`
+    - Delete Account: `https://yasineboujnah.github.io/quran-halalmusic-play-app/delete-account.html`
+    - Legal Portal Home: `https://yasineboujnah.github.io/quran-halalmusic-play-app/`
+- **Files Updated:**
+  - `AI_PROGRESS_ETAPES.md`
+
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.
