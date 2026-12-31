@@ -549,5 +549,17 @@
 - **Files Updated:**
   - `AI_PROGRESS_ETAPES.md`
 
+### [x] Étape 33 — Connected Live Firebase Admin SDK (`projetintegration-7260f`) to Vercel
+- **Status:** Completed and verified
+- **Date:** 2026-12-31
+- **Actions Done:**
+  - Identified matching Firebase project `projetintegration-7260f` (number `860191789962`, matching Android & Web Google OAuth Client IDs; Firestore `(default)` in `nam5` already active).
+  - Stored service account credentials in Vercel `sakinah-admin` (`prj_7lrTzn8q5Vmn1Eo86rclN4hSjrN8`) as a `sensitive` environment variable `FIREBASE_SERVICE_ACCOUNT_JSON` (`production` and `preview`) — never committed to GitHub.
+  - Redeployed `sakinah-admin` to production (`dpl_Dr9KNCRnnPaY3hs369Zh9vAKESxX`, `READY`, 0 runtime errors).
+- **Verification:** Live `https://sakinah-admin-beige.vercel.app` confirmed `passwordEnforced: true`, `firebaseConfigured: true`, `mode: "live-firebase"`, `firebaseError: null`, `registeredUsers: 10`, `activeSubscribers: 0`, and `5/5` healthy CDN/legal endpoints.
+- **Security Follow-Up:** Because the service account private key (`2848ad616bdd558cc6c492fded0e7b5943c79a54`) was pasted in chat, rotate/revoke it in Firebase Console → Service Accounts and replace `FIREBASE_SERVICE_ACCOUNT_JSON` directly in Vercel Settings when convenient.
+- **Files Updated:**
+  - `AI_PROGRESS_ETAPES.md`
+
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.
