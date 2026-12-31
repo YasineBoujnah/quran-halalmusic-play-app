@@ -536,5 +536,18 @@
   - `admin-web/src/components/AnalyticsCharts.tsx`, `admin-web/src/components/AdminDashboard.tsx`, `admin-web/src/components/LoginGate.tsx`, `AI_PROGRESS_ETAPES.md`
 - **Verification:** `npm run typecheck` (`0 errors`), `npm test` (`2/2 passed`), `npm run build` (`10.3s`, `115 kB` First Load JS), redeployed to Vercel `https://sakinah-admin-beige.vercel.app`.
 
+### [x] Étape 32 — Enforced Admin-Only Password Authentication on Vercel
+- **Status:** Completed and verified
+- **Date:** 2026-12-31
+- **Actions Done:**
+  - Configured Vercel project `sakinah-admin` (`prj_7lrTzn8q5Vmn1Eo86rclN4hSjrN8`) Environment Variables for `production` and `preview` (no secrets stored in git):
+    - `ADMIN_EMAIL` (`plain`, set to `yassineboujnah567@gmail.com`)
+    - `ADMIN_PASSWORD` (`sensitive`, secret)
+    - `ADMIN_SESSION_SECRET` (`sensitive`, 64-hex random HMAC-SHA256 signing key)
+  - Redeployed `sakinah-admin` to production (`dpl_2x75q9Wo24ZYSRy5aon1UMURnW3F`) so `passwordEnforced: true` is active on `https://sakinah-admin-beige.vercel.app`.
+  - No source code changes needed (`src/lib/auth.ts` and `src/components/LoginGate.tsx` already enforce exact owner email + `timingSafeEqual` password check + signed HttpOnly cookie).
+- **Files Updated:**
+  - `AI_PROGRESS_ETAPES.md`
+
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.
