@@ -515,7 +515,8 @@
   - Implemented signed HttpOnly HMAC-SHA256 admin session authentication (`/api/auth/login`, `/api/auth/logout`, `/api/auth/session`) restricted to owner email `yassineboujnah567@gmail.com` (enforces `ADMIN_PASSWORD` when set; clean Preview Sandbox indicator until configured).
   - Implemented Firebase Admin SDK live-ready data store (`src/lib/data-store.ts`) wired to `verifiedPlayPurchaseTokens` + Firebase Auth (`listUsers`, `updateUser`, `deleteUser`) with automatic fallback to interactive Preview Sandbox when `FIREBASE_SERVICE_ACCOUNT_JSON` is not yet configured.
   - Built 6 admin modules: **Analytics** (interactive 14-day SVG Streams & Revenue charts, Plus plan split ring, Top Regions), **Subscriptions** (`noorify_plus_monthly`/`noorify_plus_yearly` search/filter, Grant Plus modal, Revoke/Reactivate, token hash copy, CSV export), **Accounts** (suspend/reactivate, Grant Plus, permanent GDPR/Play account deletion), **Audio Catalog** (feature/hide reciters & Halal playlists, add items), **AdMob & Billing** (live AdMob App ID & unit IDs, ad cadence tuning, Play Console/AdMob links), and **Live Setup** (Vercel env checklist).
-  - Deployed `admin-web/` to Vercel project `sakinah-admin` linked to `YasineBoujnah/quran-halalmusic-play-app` (`main`).
+  - Deployed `admin-web/` to Vercel project `sakinah-admin` (`prj_7lrTzn8q5Vmn1Eo86rclN4hSjrN8`) linked to `YasineBoujnah/quran-halalmusic-play-app` (`main`), production deployment `dpl_5UvGerMJYNMCmAwd2AQsciEdU6JV`:
+    - Live Dashboard URL: `https://sakinah-admin-beige.vercel.app` (verified `HTTP 200`, `/api/admin/overview` returns `401` unauthenticated).
 - **Files Created/Updated:**
   - `admin-web/` (`package.json`, `next.config.ts`, `postcss.config.mjs`, `tsconfig.json`, `.env.example`, `public/app-icon.png`, `public/favicon.png`, `src/lib/*`, `src/app/api/**`, `src/components/*`, `tests/admin-logic.test.mjs`)
   - `.gitignore`, `AI_PROGRESS_ETAPES.md`
