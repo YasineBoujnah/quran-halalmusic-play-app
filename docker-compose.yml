@@ -1,0 +1,11 @@
+services:
+  sakinah-admin:
+    build:
+      context: ./admin-web
+      dockerfile: Dockerfile
+    container_name: sakinah-admin
+    ports:
+      - "3000:3000"
+    env_file:
+      - ./admin-web/.env.local
+    restart: unless-stopped
