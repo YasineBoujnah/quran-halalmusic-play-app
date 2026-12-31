@@ -54,6 +54,10 @@ android {
                 // Fallback to debug key until android/key.properties is created for Play Store.
                 signingConfigs.getByName("debug")
             }
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 }

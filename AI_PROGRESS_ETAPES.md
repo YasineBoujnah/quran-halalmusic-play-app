@@ -585,5 +585,17 @@
 - **Files Created/Updated:**
   - `.gitignore`, `.github/workflows/android-release.yml`, `docs/index.html`, `docs/app-icon.png`, `README.md`, `AI_PROGRESS_ETAPES.md`
 
+### [x] Étape 36 — Fixed R8 Release Startup Crash (`WorkDatabase`) & Published `v1.0.1`
+- **Status:** Completed and verified
+- **Date:** 2026-12-31
+- **Root Cause (from ADB `logcat -b crash`):** Release APKs crashed immediately on launch with `RuntimeException: Unable to get provider androidx.startup.InitializationProvider: Failed to create an instance of androidx.work.impl.WorkDatabase` because R8 minification stripped Room/WorkManager classes when no `proguard-rules.pro` was attached.
+- **Actions Done:**
+  - Added `android/app/proguard-rules.pro` keeping Room/`WorkDatabase_Impl`, `androidx.work.**`, `androidx.startup.**`, `androidx.sqlite.**`, AdMob (`com.google.android.gms.ads.**`), Play Billing (`com.android.billingclient.**`), and `audio_service` (`com.ryanheise.audioservice.**`).
+  - Wired `proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")` inside `android/app/build.gradle.kts` `buildTypes.release`.
+  - Bumped `pubspec.yaml` version to `1.0.1+2` and triggered GitHub Actions release tag `v1.0.1`.
+- **Verification:** Local release APK (`77.0 MB`) installed and cold-launched on Redmi Note 13 Pro+ 5G (`LaunchState: COLD`, `Status: ok`, `PID: 8623`, `APP_ALIVE: True`, `NEW_CRASHES: False`).
+- **Files Created/Updated:**
+  - `android/app/proguard-rules.pro`, `android/app/build.gradle.kts`, `pubspec.yaml`, `AI_PROGRESS_ETAPES.md`
+
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.
