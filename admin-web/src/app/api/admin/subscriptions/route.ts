@@ -36,8 +36,15 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const created = await grantSubscription({ email, productId: body.productId });
-  return NextResponse.json({ ok: true, subscription: created });
+  try {
+    const created = await grantSubscription({ email, productId: body.productId });
+    return NextResponse.json({ ok: true, subscription: created });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Could not grant subscription.' },
+      { status: 503 },
+    );
+  }
 }
 
 export async function PATCH(req: NextRequest) {
@@ -57,12 +64,13 @@ export async function PATCH(req: NextRequest) {
     );
   }
 
-  const ok = await updateSubscriptionStatus(body.id, body.status);
-  if (!ok) {
+  try {
+    await updateSubscriptionStatus(body.id, body.status);
+    return NextResponse.json({ ok: true });
+  } catch (err) {
     return NextResponse.json(
-      { error: 'Subscription record not found.' },
-      { status: 404 },
+      { error: err instanceof Error ? err.message : 'Update failed.' },
+      { status: 503 },
     );
   }
-  return NextResponse.json({ ok: true });
 }

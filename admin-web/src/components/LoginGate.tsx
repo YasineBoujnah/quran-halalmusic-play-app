@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { Lock, ShieldCheck, ArrowRight, Sparkles } from 'lucide-react';
+import { Lock, ShieldCheck, ArrowRight, Info } from 'lucide-react';
 
 interface Props {
   ownerEmail: string;
@@ -56,19 +56,19 @@ export function LoginGate({
             Sakinah Admin
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Subscriptions, Accounts &amp; Analytics Control Center
+            Real Catalog, Subscriptions, Accounts &amp; Live Health
           </p>
         </div>
 
         {!passwordEnforced && (
           <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-gold/35 bg-gold/10 p-3.5 text-xs text-gold-soft">
-            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
             <span>
-              <strong>Preview Mode active.</strong> Set{' '}
+              Set{' '}
               <code className="rounded bg-obsidian/70 px-1 py-0.5 text-[11px]">
                 ADMIN_PASSWORD
               </code>{' '}
-              in Vercel Environment Variables to enforce password protection.
+              in Vercel Environment Variables before connecting live Firebase user data.
             </span>
           </div>
         )}
@@ -118,13 +118,7 @@ export function LoginGate({
             disabled={loading}
             className="flex w-full items-center justify-center gap-2 rounded-xl bg-jade py-3 text-sm font-extrabold text-obsidian transition hover:bg-jade-soft disabled:opacity-60"
           >
-            <span>
-              {loading
-                ? 'Opening...'
-                : passwordEnforced
-                  ? 'Sign In to Dashboard'
-                  : 'Open Admin Dashboard'}
-            </span>
+            <span>{loading ? 'Signing in...' : 'Open Admin Dashboard'}</span>
             <ArrowRight className="h-4 w-4" />
           </button>
         </form>

@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Copy,
   Crown,
+  Database,
   Download,
   ExternalLink,
   LogOut,
@@ -18,7 +19,6 @@ import {
   Settings,
   ShieldAlert,
   SlidersHorizontal,
-  Star,
   Trash2,
   UserCheck,
   UserX,
@@ -27,7 +27,6 @@ import {
 } from 'lucide-react';
 import type {
   AdminOverviewPayload,
-  CatalogItemRecord,
   SubscriptionPlan,
   SubscriptionStatus,
 } from '@/lib/types';
@@ -67,6 +66,12 @@ const STATUS_LABELS: Record<SubscriptionStatus, { label: string; cls: string }> 
   },
 };
 
+function fmtDuration(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
 export function AdminDashboard({
   initialAuthenticated,
   ownerEmail,
@@ -76,6 +81,7 @@ export function AdminDashboard({
   const [data, setData] = useState<AdminOverviewPayload | null>(null);
   const [loading, setLoading] = useState(initialAuthenticated);
   const [tab, setTab] = useState<NavTab>('overview');
+  const [catalogView, setCatalogView] = useState<'reciters' | 'playlists' | 'halal'>('reciters');
   const [mobileMenu, setMobileMenu] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -84,25 +90,16 @@ export function AdminDashboard({
   const [subStatusFilter, setSubStatusFilter] = useState<string>('all');
   const [userQuery, setUserQuery] = useState('');
   const [userFilter, setUserFilter] = useState<string>('all');
+  const [catalogQuery, setCatalogQuery] = useState('');
 
-  // Modals
+  // Grant Plus modal
   const [showGrantModal, setShowGrantModal] = useState(false);
   const [grantEmail, setGrantEmail] = useState('');
   const [grantPlan, setGrantPlan] = useState<SubscriptionPlan>('noorify_plus_yearly');
 
-  const [showCatalogModal, setShowCatalogModal] = useState(false);
-  const [newTitle, setNewTitle] = useState('');
-  const [newArabic, setNewArabic] = useState('');
-  const [newKind, setNewKind] = useState<CatalogItemRecord['kind']>('halal_playlist');
-  const [newTracks, setNewTracks] = useState('10');
-
-  // Cadence edit state
-  const [longThreshold, setLongThreshold] = useState(8);
-  const [shortPerAd, setShortPerAd] = useState(3);
-
   const flash = useCallback((msg: string) => {
     setToast(msg);
-    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3200);
+    setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3600);
   }, []);
 
   const loadData = useCallback(async () => {
@@ -115,10 +112,8 @@ export function AdminDashboard({
       }
       const payload = (await res.json()) as AdminOverviewPayload;
       setData(payload);
-      setLongThreshold(payload.monetization.longTrackThresholdMinutes);
-      setShortPerAd(payload.monetization.shortTracksPerAd);
     } catch {
-      flash('Could not refresh admin data.');
+      flash('Could not load live data.');
     } finally {
       setLoading(false);
     }
@@ -143,13 +138,14 @@ export function AdminDashboard({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: grantEmail, productId: grantPlan }),
     });
-    if (res.ok) {
+    const body = (await res.json()) as { ok?: boolean; error?: string };
+    if (res.ok && body.ok) {
       setShowGrantModal(false);
       setGrantEmail('');
-      flash('Sakinah Plus granted.');
+      flash('Sakinah Plus granted in Firestore.');
       await loadData();
     } else {
-      flash('Failed to grant subscription.');
+      flash(body.error ?? 'Failed to grant subscription.');
     }
   }
 
@@ -159,9 +155,12 @@ export function AdminDashboard({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id, status }),
     });
-    if (res.ok) {
+    const body = (await res.json()) as { ok?: boolean; error?: string };
+    if (res.ok && body.ok) {
       flash(`Subscription updated (${STATUS_LABELS[status].label}).`);
       await loadData();
+    } else {
+      flash(body.error ?? 'Could not update subscription.');
     }
   }
 
@@ -171,7 +170,7 @@ export function AdminDashboard({
   ) {
     if (
       action === 'delete' &&
-      !window.confirm('Permanently delete this user account and its subscription token?')
+      !window.confirm('Permanently delete this user account from Firebase Auth and Firestore?')
     ) {
       return;
     }
@@ -180,72 +179,23 @@ export function AdminDashboard({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ uid, action }),
     });
-    if (res.ok) {
+    const body = (await res.json()) as { ok?: boolean; error?: string };
+    if (res.ok && body.ok) {
       flash(
         action === 'delete'
-          ? 'Account permanently deleted.'
+          ? 'Account deleted from Firebase.'
           : action === 'suspend'
             ? 'Account suspended.'
             : 'Account reactivated.',
       );
       await loadData();
-    }
-  }
-
-  async function handleCatalogToggle(
-    id: string,
-    patch: { featured?: boolean; active?: boolean },
-  ) {
-    const res = await fetch('/api/admin/catalog', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id, ...patch }),
-    });
-    if (res.ok) {
-      flash('Catalog updated.');
-      await loadData();
-    }
-  }
-
-  async function handleAddCatalog(e: FormEvent) {
-    e.preventDefault();
-    const res = await fetch('/api/admin/catalog', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: newTitle,
-        arabicTitle: newArabic,
-        kind: newKind,
-        tracksCount: Number(newTracks) || 10,
-      }),
-    });
-    if (res.ok) {
-      setShowCatalogModal(false);
-      setNewTitle('');
-      setNewArabic('');
-      flash('Added to Sakinah catalog.');
-      await loadData();
-    }
-  }
-
-  async function handleSaveCadence(e: FormEvent) {
-    e.preventDefault();
-    const res = await fetch('/api/admin/catalog', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        longTrackThresholdMinutes: longThreshold,
-        shortTracksPerAd: shortPerAd,
-      }),
-    });
-    if (res.ok) {
-      flash('AdMob cadence updated.');
-      await loadData();
+    } else {
+      flash(body.error ?? 'Action failed.');
     }
   }
 
   function exportSubscriptionsCsv() {
-    if (!data) return;
+    if (!data || data.subscriptions.length === 0) return;
     const rows = [
       ['UID', 'Name', 'Email', 'ProductID', 'PriceUSD', 'Status', 'Store', 'RenewsAt'],
       ...data.subscriptions.map((s) => [
@@ -298,13 +248,11 @@ export function AdminDashboard({
     return data.accounts.filter((a) => {
       if (userFilter === 'plus' && a.plan === 'free') return false;
       if (userFilter === 'free' && a.plan !== 'free') return false;
-      if (userFilter === 'deletion' && a.status !== 'deletion_requested') return false;
       if (userFilter === 'suspended' && a.status !== 'suspended') return false;
       if (!q) return true;
       return (
         a.email.toLowerCase().includes(q) ||
-        a.displayName.toLowerCase().includes(q) ||
-        a.country.toLowerCase().includes(q)
+        a.displayName.toLowerCase().includes(q)
       );
     });
   }, [data, userQuery, userFilter]);
@@ -331,12 +279,19 @@ export function AdminDashboard({
       id: 'accounts',
       label: 'Accounts',
       icon: Users,
-      badge: data?.kpis.pendingDeletions || undefined,
+      badge: data?.kpis.registeredUsers,
     },
-    { id: 'catalog', label: 'Audio Catalog', icon: Music2 },
+    {
+      id: 'catalog',
+      label: 'Real Catalog',
+      icon: Music2,
+      badge: data ? data.kpis.quranRecitersCount + data.kpis.halalTracksCount : undefined,
+    },
     { id: 'monetization', label: 'AdMob & Billing', icon: SlidersHorizontal },
-    { id: 'settings', label: 'Live Setup', icon: Settings },
+    { id: 'settings', label: 'Firebase Setup', icon: Settings },
   ];
+
+  const cq = catalogQuery.trim().toLowerCase();
 
   return (
     <div className="flex min-h-screen bg-obsidian text-ink">
@@ -377,14 +332,8 @@ export function AdminDashboard({
                   <Icon className="h-4 w-4" />
                   {item.label}
                 </span>
-                {item.badge !== undefined && item.badge > 0 && (
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                      item.id === 'accounts'
-                        ? 'bg-danger/20 text-danger'
-                        : 'bg-elevated text-gold-soft'
-                    }`}
-                  >
+                {item.badge !== undefined && (
+                  <span className="rounded-full bg-elevated px-2 py-0.5 text-[11px] font-bold text-ink-muted">
                     {item.badge}
                   </span>
                 )}
@@ -465,7 +414,7 @@ export function AdminDashboard({
             >
               <Menu className="h-4 w-4" />
             </button>
-            <h1 className="text-lg font-extrabold capitalize tracking-tight text-ink">
+            <h1 className="text-lg font-extrabold tracking-tight text-ink">
               {navItems.find((n) => n.id === tab)?.label}
             </h1>
             {data && (
@@ -481,26 +430,30 @@ export function AdminDashboard({
                     data.mode === 'live-firebase' ? 'bg-jade' : 'bg-gold'
                   }`}
                 />
-                {data.mode === 'live-firebase' ? 'Live Firebase' : 'Preview Sandbox'}
+                {data.mode === 'live-firebase'
+                  ? 'Firebase Connected'
+                  : 'Real Local Data • Firebase Not Linked Yet'}
               </span>
             )}
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowGrantModal(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-gold px-3.5 py-2 text-xs font-extrabold text-obsidian transition hover:bg-gold-soft"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              Grant Plus
-            </button>
+            {data?.mode === 'live-firebase' && (
+              <button
+                type="button"
+                onClick={() => setShowGrantModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-gold px-3.5 py-2 text-xs font-extrabold text-obsidian transition hover:bg-gold-soft"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Grant Plus
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void loadData()}
               disabled={loading}
               className="rounded-xl border border-border bg-surface p-2 text-ink-muted transition hover:text-ink"
-              title="Refresh"
+              title="Re-run live checks & refresh"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -519,488 +472,571 @@ export function AdminDashboard({
             </div>
           ) : (
             <>
-              {/* OVERVIEW / ANALYTICS */}
+              {/* OVERVIEW / ANALYTICS (100% REAL DATA ONLY) */}
               {tab === 'overview' && (
                 <div className="space-y-6">
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
                     <KpiCard
-                      label="Active Listeners (30d)"
-                      value={data.kpis.activeListeners30d.toLocaleString()}
-                      sub={`${data.kpis.totalUsers} registered accounts`}
-                      icon={<Activity className="h-4 w-4 text-jade" />}
+                      label="Registered Accounts"
+                      value={String(data.kpis.registeredUsers)}
+                      sub={
+                        data.mode === 'live-firebase'
+                          ? 'Live Firebase Auth'
+                          : 'Connect Firebase to sync users'
+                      }
+                      icon={<Users className="h-4 w-4 text-jade" />}
                     />
                     <KpiCard
-                      label="Sakinah Plus Active"
+                      label="Active Sakinah Plus"
                       value={String(data.kpis.activeSubscribers)}
-                      sub={`${data.kpis.conversionRatePct}% paid conversion`}
+                      sub={`$${data.kpis.mrrUsd.toFixed(2)}/mo MRR (${data.kpis.monthlySubscribers}M / ${data.kpis.yearlySubscribers}Y)`}
                       icon={<Crown className="h-4 w-4 text-gold" />}
                     />
                     <KpiCard
-                      label="Est. Monthly Revenue"
-                      value={`$${(data.kpis.mrrUsd + data.kpis.admobRev30dUsd).toFixed(2)}`}
-                      sub={`$${data.kpis.mrrUsd} Plus • $${data.kpis.admobRev30dUsd} AdMob`}
-                      icon={<BarChart3 className="h-4 w-4 text-jade-soft" />}
+                      label="Real Audio Streams"
+                      value={(
+                        data.kpis.quranSurahStreamsCount +
+                        data.kpis.halalTracksCount
+                      ).toLocaleString()}
+                      sub={`${data.kpis.quranRecitersCount} Reciters • ${data.kpis.halalTracksCount} Halal (${data.kpis.totalHalalMinutes}m)`}
+                      icon={<Music2 className="h-4 w-4 text-jade-soft" />}
                     />
                     <KpiCard
-                      label="Offline Downloads"
-                      value={data.kpis.totalDownloads30d.toLocaleString()}
-                      sub={
-                        data.kpis.pendingDeletions > 0
-                          ? `${data.kpis.pendingDeletions} deletion request(s)`
-                          : '0 pending deletions'
-                      }
-                      icon={<Download className="h-4 w-4 text-gold-soft" />}
+                      label="Live Endpoints Online"
+                      value={`${data.kpis.healthyEndpoints} / ${data.kpis.totalEndpoints}`}
+                      sub={`Checked ${new Date(data.checkedAt).toLocaleTimeString()}`}
+                      icon={<Activity className="h-4 w-4 text-gold-soft" />}
                     />
                   </div>
 
                   <AnalyticsCharts
-                    metrics={data.dailyMetrics}
-                    monthlySubscribers={data.kpis.monthlySubscribers}
-                    yearlySubscribers={data.kpis.yearlySubscribers}
-                    topCountries={data.topCountries}
+                    healthChecks={data.healthChecks}
+                    playlists={data.playlists}
+                    recitersByCountry={data.recitersByCountry}
+                    halalByArtist={data.halalByArtist}
+                    totalReciters={data.kpis.quranRecitersCount}
+                    totalHalalTracks={data.kpis.halalTracksCount}
                   />
-
-                  <div className="rounded-2xl border border-border bg-surface p-5">
-                    <div className="mb-3 flex items-center justify-between">
-                      <h3 className="text-sm font-bold text-ink">
-                        Top Performing Reciters &amp; Halal Playlists
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={() => setTab('catalog')}
-                        className="text-xs font-semibold text-jade hover:underline"
-                      >
-                        Manage Catalog →
-                      </button>
-                    </div>
-                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-                      {data.catalog.slice(0, 6).map((item) => (
-                        <div
-                          key={item.id}
-                          className="flex items-center justify-between rounded-xl border border-border bg-elevated/60 p-3.5"
-                        >
-                          <div className="min-w-0 pr-3">
-                            <div className="truncate text-sm font-bold text-ink">
-                              {item.title}
-                            </div>
-                            <div className="text-xs text-ink-muted">
-                              {item.tracksCount} tracks •{' '}
-                              {item.monthlyPlays.toLocaleString()} plays/mo
-                            </div>
-                          </div>
-                          {item.arabicTitle && (
-                            <span className="shrink-0 text-xs font-bold text-gold-soft">
-                              {item.arabicTitle}
-                            </span>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
                 </div>
               )}
 
-              {/* SUBSCRIPTIONS MANAGER */}
+              {/* SUBSCRIPTIONS (100% REAL FIRESTORE ONLY) */}
               {tab === 'subscriptions' && (
                 <div className="space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex flex-1 flex-wrap items-center gap-2">
-                      <div className="relative min-w-60 flex-1 sm:max-w-xs">
-                        <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-ink-dim" />
-                        <input
-                          value={subQuery}
-                          onChange={(e) => setSubQuery(e.target.value)}
-                          placeholder="Search email, plan, token hash..."
-                          className="w-full rounded-xl border border-border bg-surface py-2 pr-3 pl-9 text-sm text-ink outline-none focus:border-jade"
-                        />
-                      </div>
-                      <select
-                        value={subStatusFilter}
-                        onChange={(e) => setSubStatusFilter(e.target.value)}
-                        className="rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-ink outline-none"
-                      >
-                        <option value="all">All Statuses</option>
-                        <option value="SUBSCRIPTION_STATE_ACTIVE">Active</option>
-                        <option value="SUBSCRIPTION_STATE_IN_GRACE_PERIOD">
-                          Grace Period
-                        </option>
-                        <option value="SUBSCRIPTION_STATE_CANCELED">Canceled</option>
-                        <option value="SUBSCRIPTION_STATE_EXPIRED">Expired</option>
-                      </select>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={exportSubscriptionsCsv}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-elevated"
-                    >
-                      <Download className="h-3.5 w-3.5 text-jade" />
-                      Export CSV
-                    </button>
-                  </div>
-
-                  <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
-                    <table className="w-full text-left text-sm">
-                      <thead className="border-b border-border text-xs uppercase text-ink-dim">
-                        <tr>
-                          <th className="px-4 py-3">Subscriber</th>
-                          <th className="px-4 py-3">Plan</th>
-                          <th className="px-4 py-3">Status</th>
-                          <th className="px-4 py-3">Renews</th>
-                          <th className="px-4 py-3">Token Hash</th>
-                          <th className="px-4 py-3 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border/70">
-                        {filteredSubs.map((s) => {
-                          const badge = STATUS_LABELS[s.status];
-                          const isActive =
-                            s.status === 'SUBSCRIPTION_STATE_ACTIVE' ||
-                            s.status === 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD';
-                          return (
-                            <tr
-                              key={s.id}
-                              className="transition hover:bg-elevated/40"
-                            >
-                              <td className="px-4 py-3">
-                                <div className="font-semibold text-ink">
-                                  {s.displayName}
-                                </div>
-                                <div className="text-xs text-ink-muted">
-                                  {s.email}
-                                </div>
-                              </td>
-                              <td className="px-4 py-3">
-                                <span className="font-semibold text-ink">
-                                  {s.productId === 'noorify_plus_yearly'
-                                    ? 'Annual'
-                                    : 'Monthly'}
-                                </span>
-                                <div className="text-xs text-ink-muted">
-                                  ${s.priceUsd} • {s.store}
-                                </div>
-                              </td>
-                              <td className="px-4 py-3">
-                                <span
-                                  className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-bold ${badge.cls}`}
-                                >
-                                  {badge.label}
-                                </span>
-                              </td>
-                              <td className="px-4 py-3 text-xs text-ink-muted">
-                                {s.renewsAt}
-                              </td>
-                              <td className="px-4 py-3">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    copyValue('Token hash', s.tokenHash)
-                                  }
-                                  className="inline-flex items-center gap-1 rounded-lg bg-elevated px-2 py-1 font-mono text-[11px] text-ink-muted hover:text-ink"
-                                >
-                                  {s.tokenHash.slice(0, 12)}…
-                                  <Copy className="h-3 w-3" />
-                                </button>
-                              </td>
-                              <td className="px-4 py-3 text-right">
-                                {isActive ? (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void handleSubscriptionStatus(
-                                        s.id,
-                                        'SUBSCRIPTION_STATE_CANCELED',
-                                      )
-                                    }
-                                    className="rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-xs font-semibold text-danger hover:bg-danger/20"
-                                  >
-                                    Revoke
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void handleSubscriptionStatus(
-                                        s.id,
-                                        'SUBSCRIPTION_STATE_ACTIVE',
-                                      )
-                                    }
-                                    className="rounded-lg border border-jade/30 bg-jade/10 px-2.5 py-1 text-xs font-semibold text-jade hover:bg-jade/20"
-                                  >
-                                    Reactivate
-                                  </button>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                        {filteredSubs.length === 0 && (
-                          <tr>
-                            <td
-                              colSpan={6}
-                              className="px-4 py-10 text-center text-sm text-ink-muted"
-                            >
-                              No subscriptions match your filter.
-                            </td>
-                          </tr>
+                  {data.mode !== 'live-firebase' ? (
+                    <EmptyFirebaseNotice
+                      title="No Live Subscriptions Yet"
+                      description="Showing zero fake rows. Once you connect FIREBASE_SERVICE_ACCOUNT_JSON in Vercel and activate your Google Play Console products (noorify_plus_monthly & noorify_plus_yearly), every verified subscriber from Firestore verifiedPlayPurchaseTokens will appear here automatically."
+                      onOpenSetup={() => setTab('settings')}
+                    />
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-1 flex-wrap items-center gap-2">
+                          <div className="relative min-w-60 flex-1 sm:max-w-xs">
+                            <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-ink-dim" />
+                            <input
+                              value={subQuery}
+                              onChange={(e) => setSubQuery(e.target.value)}
+                              placeholder="Search email, plan, token hash..."
+                              className="w-full rounded-xl border border-border bg-surface py-2 pr-3 pl-9 text-sm text-ink outline-none focus:border-jade"
+                            />
+                          </div>
+                          <select
+                            value={subStatusFilter}
+                            onChange={(e) => setSubStatusFilter(e.target.value)}
+                            className="rounded-xl border border-border bg-surface px-3 py-2 text-xs font-semibold text-ink outline-none"
+                          >
+                            <option value="all">All Statuses</option>
+                            <option value="SUBSCRIPTION_STATE_ACTIVE">Active</option>
+                            <option value="SUBSCRIPTION_STATE_IN_GRACE_PERIOD">
+                              Grace Period
+                            </option>
+                            <option value="SUBSCRIPTION_STATE_CANCELED">Canceled</option>
+                            <option value="SUBSCRIPTION_STATE_EXPIRED">Expired</option>
+                          </select>
+                        </div>
+                        {data.subscriptions.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={exportSubscriptionsCsv}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-surface px-3.5 py-2 text-xs font-semibold text-ink hover:bg-elevated"
+                          >
+                            <Download className="h-3.5 w-3.5 text-jade" />
+                            Export CSV
+                          </button>
                         )}
-                      </tbody>
-                    </table>
-                  </div>
+                      </div>
+
+                      <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
+                        <table className="w-full text-left text-sm">
+                          <thead className="border-b border-border text-xs uppercase text-ink-dim">
+                            <tr>
+                              <th className="px-4 py-3">Subscriber</th>
+                              <th className="px-4 py-3">Plan</th>
+                              <th className="px-4 py-3">Status</th>
+                              <th className="px-4 py-3">Validated</th>
+                              <th className="px-4 py-3">Token Hash</th>
+                              <th className="px-4 py-3 text-right">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/70">
+                            {filteredSubs.map((s) => {
+                              const badge = STATUS_LABELS[s.status];
+                              const isActive =
+                                s.status === 'SUBSCRIPTION_STATE_ACTIVE' ||
+                                s.status === 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD';
+                              return (
+                                <tr
+                                  key={s.id}
+                                  className="transition hover:bg-elevated/40"
+                                >
+                                  <td className="px-4 py-3">
+                                    <div className="font-semibold text-ink">
+                                      {s.displayName}
+                                    </div>
+                                    <div className="text-xs text-ink-muted">
+                                      {s.email}
+                                    </div>
+                                  </td>
+                                  <td className="px-4 py-3">
+                                    <span className="font-semibold text-ink">
+                                      {s.productId === 'noorify_plus_yearly'
+                                        ? 'Annual'
+                                        : 'Monthly'}
+                                    </span>
+                                    <div className="text-xs text-ink-muted">
+                                      ${s.priceUsd} • {s.store}
+                                    </div>
+                                  </td>
+                                  <td className="px-4 py-3">
+                                    <span
+                                      className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-bold ${badge.cls}`}
+                                    >
+                                      {badge.label}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-3 text-xs text-ink-muted">
+                                    {s.lastValidatedAt}
+                                  </td>
+                                  <td className="px-4 py-3">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        copyValue('Token hash', s.tokenHash)
+                                      }
+                                      className="inline-flex items-center gap-1 rounded-lg bg-elevated px-2 py-1 font-mono text-[11px] text-ink-muted hover:text-ink"
+                                    >
+                                      {s.tokenHash.slice(0, 12)}…
+                                      <Copy className="h-3 w-3" />
+                                    </button>
+                                  </td>
+                                  <td className="px-4 py-3 text-right">
+                                    {isActive ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void handleSubscriptionStatus(
+                                            s.id,
+                                            'SUBSCRIPTION_STATE_CANCELED',
+                                          )
+                                        }
+                                        className="rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-xs font-semibold text-danger hover:bg-danger/20"
+                                      >
+                                        Revoke
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void handleSubscriptionStatus(
+                                            s.id,
+                                            'SUBSCRIPTION_STATE_ACTIVE',
+                                          )
+                                        }
+                                        className="rounded-lg border border-jade/30 bg-jade/10 px-2.5 py-1 text-xs font-semibold text-jade hover:bg-jade/20"
+                                      >
+                                        Reactivate
+                                      </button>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                            {filteredSubs.length === 0 && (
+                              <tr>
+                                <td
+                                  colSpan={6}
+                                  className="px-4 py-10 text-center text-sm text-ink-muted"
+                                >
+                                  0 verified subscriptions in Firestore yet.
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
                 </div>
               )}
 
-              {/* ACCOUNTS MANAGER */}
+              {/* ACCOUNTS (100% REAL FIREBASE AUTH ONLY) */}
               {tab === 'accounts' && (
                 <div className="space-y-4">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative min-w-60 flex-1 sm:max-w-xs">
+                  {data.mode !== 'live-firebase' ? (
+                    <EmptyFirebaseNotice
+                      title="No Live User Accounts Connected Yet"
+                      description="Showing zero fake users. Add your Firebase Admin Service Account JSON in Vercel to view, suspend, grant Plus, or permanently delete real Sakinah accounts."
+                      onOpenSetup={() => setTab('settings')}
+                    />
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div className="relative min-w-60 flex-1 sm:max-w-xs">
+                          <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-ink-dim" />
+                          <input
+                            value={userQuery}
+                            onChange={(e) => setUserQuery(e.target.value)}
+                            placeholder="Search name or email..."
+                            className="w-full rounded-xl border border-border bg-surface py-2 pr-3 pl-9 text-sm text-ink outline-none focus:border-jade"
+                          />
+                        </div>
+                        {[
+                          { id: 'all', label: 'All' },
+                          { id: 'plus', label: 'Sakinah Plus' },
+                          { id: 'free', label: 'Free' },
+                          { id: 'suspended', label: 'Suspended' },
+                        ].map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setUserFilter(f.id)}
+                            className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                              userFilter === f.id
+                                ? 'border-jade bg-jade/15 text-jade'
+                                : 'border-border bg-surface text-ink-muted hover:text-ink'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
+                        <table className="w-full text-left text-sm">
+                          <thead className="border-b border-border text-xs uppercase text-ink-dim">
+                            <tr>
+                              <th className="px-4 py-3">Account</th>
+                              <th className="px-4 py-3">Provider</th>
+                              <th className="px-4 py-3">Plan</th>
+                              <th className="px-4 py-3">Joined</th>
+                              <th className="px-4 py-3">Status</th>
+                              <th className="px-4 py-3 text-right">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-border/70">
+                            {filteredAccounts.map((u) => (
+                              <tr
+                                key={u.uid}
+                                className="transition hover:bg-elevated/40"
+                              >
+                                <td className="px-4 py-3">
+                                  <div className="font-semibold text-ink">
+                                    {u.displayName}
+                                  </div>
+                                  <div className="text-xs text-ink-muted">
+                                    {u.email}
+                                  </div>
+                                </td>
+                                <td className="px-4 py-3 text-xs capitalize text-ink-muted">
+                                  {u.provider}
+                                </td>
+                                <td className="px-4 py-3">
+                                  {u.plan === 'free' ? (
+                                    <span className="text-xs text-ink-muted">
+                                      Free
+                                    </span>
+                                  ) : (
+                                    <span className="inline-flex items-center gap-1 rounded-full border border-gold/30 bg-gold/15 px-2 py-0.5 text-xs font-bold text-gold-soft">
+                                      <Crown className="h-3 w-3" />
+                                      {u.plan === 'noorify_plus_yearly'
+                                        ? 'Yearly'
+                                        : 'Monthly'}
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 text-xs text-ink-muted">
+                                  {u.joinedAt}
+                                </td>
+                                <td className="px-4 py-3">
+                                  <span
+                                    className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                                      u.status === 'active'
+                                        ? 'border-jade/30 bg-jade/15 text-jade'
+                                        : 'border-danger/30 bg-danger/15 text-danger'
+                                    }`}
+                                  >
+                                    {u.status}
+                                  </span>
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  <div className="inline-flex items-center gap-1.5">
+                                    {u.plan === 'free' && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setGrantEmail(u.email);
+                                          setShowGrantModal(true);
+                                        }}
+                                        className="rounded-lg border border-gold/30 bg-gold/10 px-2 py-1 text-xs font-semibold text-gold-soft hover:bg-gold/20"
+                                      >
+                                        + Plus
+                                      </button>
+                                    )}
+                                    {u.status === 'suspended' ? (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void handleAccountAction(u.uid, 'activate')
+                                        }
+                                        className="rounded-lg border border-jade/30 p-1.5 text-jade hover:bg-jade/15"
+                                        title="Reactivate"
+                                      >
+                                        <UserCheck className="h-3.5 w-3.5" />
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          void handleAccountAction(u.uid, 'suspend')
+                                        }
+                                        className="rounded-lg border border-border p-1.5 text-ink-muted hover:text-gold-soft"
+                                        title="Suspend"
+                                      >
+                                        <UserX className="h-3.5 w-3.5" />
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        void handleAccountAction(u.uid, 'delete')
+                                      }
+                                      className="rounded-lg border border-danger/30 p-1.5 text-danger hover:bg-danger/15"
+                                      title="Delete permanently"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                            {filteredAccounts.length === 0 && (
+                              <tr>
+                                <td
+                                  colSpan={6}
+                                  className="px-4 py-10 text-center text-sm text-ink-muted"
+                                >
+                                  0 registered Firebase users yet.
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              {/* REAL APP AUDIO CATALOG */}
+              {tab === 'catalog' && (
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="inline-flex rounded-xl border border-border bg-surface p-1 text-xs font-semibold">
+                      {[
+                        { id: 'reciters', label: `Reciters (${data.reciters.length})` },
+                        { id: 'playlists', label: `Playlists (${data.playlists.length})` },
+                        { id: 'halal', label: `Halal Tracks (${data.halalTracks.length})` },
+                      ].map((v) => (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() =>
+                            setCatalogView(v.id as 'reciters' | 'playlists' | 'halal')
+                          }
+                          className={`rounded-lg px-3 py-1.5 transition ${
+                            catalogView === v.id
+                              ? 'bg-jade text-obsidian'
+                              : 'text-ink-muted hover:text-ink'
+                          }`}
+                        >
+                          {v.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="relative min-w-56">
                       <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-ink-dim" />
                       <input
-                        value={userQuery}
-                        onChange={(e) => setUserQuery(e.target.value)}
-                        placeholder="Search name, email, country..."
+                        value={catalogQuery}
+                        onChange={(e) => setCatalogQuery(e.target.value)}
+                        placeholder="Filter catalog..."
                         className="w-full rounded-xl border border-border bg-surface py-2 pr-3 pl-9 text-sm text-ink outline-none focus:border-jade"
                       />
                     </div>
-                    {[
-                      { id: 'all', label: 'All' },
-                      { id: 'plus', label: 'Sakinah Plus' },
-                      { id: 'free', label: 'Free' },
-                      { id: 'deletion', label: 'Deletion Requests' },
-                      { id: 'suspended', label: 'Suspended' },
-                    ].map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => setUserFilter(f.id)}
-                        className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                          userFilter === f.id
-                            ? 'border-jade bg-jade/15 text-jade'
-                            : 'border-border bg-surface text-ink-muted hover:text-ink'
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
                   </div>
 
-                  <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
-                    <table className="w-full text-left text-sm">
-                      <thead className="border-b border-border text-xs uppercase text-ink-dim">
-                        <tr>
-                          <th className="px-4 py-3">Account</th>
-                          <th className="px-4 py-3">Auth</th>
-                          <th className="px-4 py-3">Plan</th>
-                          <th className="px-4 py-3">Activity</th>
-                          <th className="px-4 py-3">Status</th>
-                          <th className="px-4 py-3 text-right">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-border/70">
-                        {filteredAccounts.map((u) => (
-                          <tr
-                            key={u.uid}
-                            className="transition hover:bg-elevated/40"
+                  {catalogView === 'reciters' && (
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      {data.reciters
+                        .filter(
+                          (r) =>
+                            !cq ||
+                            r.name.toLowerCase().includes(cq) ||
+                            r.country.toLowerCase().includes(cq),
+                        )
+                        .map((r) => (
+                          <div
+                            key={r.id}
+                            className="rounded-2xl border border-border bg-surface p-4"
                           >
-                            <td className="px-4 py-3">
-                              <div className="font-semibold text-ink">
-                                {u.displayName}
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <div className="font-bold text-ink">{r.name}</div>
+                                <div className="text-xs text-ink-muted">
+                                  {r.country} • {r.style}
+                                </div>
                               </div>
-                              <div className="text-xs text-ink-muted">
-                                {u.email} • {u.country}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3 text-xs capitalize text-ink-muted">
-                              {u.provider}
-                            </td>
-                            <td className="px-4 py-3">
-                              {u.plan === 'free' ? (
-                                <span className="text-xs text-ink-muted">
-                                  Free
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-gold/30 bg-gold/15 px-2 py-0.5 text-xs font-bold text-gold-soft">
-                                  <Crown className="h-3 w-3" />
-                                  {u.plan === 'noorify_plus_yearly'
-                                    ? 'Yearly'
-                                    : 'Monthly'}
-                                </span>
-                              )}
-                            </td>
-                            <td className="px-4 py-3 text-xs text-ink-muted">
-                              {u.likedCount} likes • {u.playlistsCount} playlists
-                              <div className="text-[11px] text-ink-dim">
-                                Active {u.lastActiveAt}
-                              </div>
-                            </td>
-                            <td className="px-4 py-3">
-                              <span
-                                className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-bold ${
-                                  u.status === 'active'
-                                    ? 'border-jade/30 bg-jade/15 text-jade'
-                                    : u.status === 'deletion_requested'
-                                      ? 'border-gold/40 bg-gold/15 text-gold-soft'
-                                      : 'border-danger/30 bg-danger/15 text-danger'
-                                }`}
+                              <span className="text-sm font-bold text-gold-soft">
+                                {r.arabicName}
+                              </span>
+                            </div>
+                            <div className="mt-2 flex items-center justify-between text-xs text-ink-dim">
+                              <span>{r.surahTotal} Surahs</span>
+                              <button
+                                type="button"
+                                onClick={() => copyValue('CDN URL', r.serverUrl)}
+                                className="inline-flex items-center gap-1 font-mono text-[11px] text-jade hover:underline"
                               >
-                                {u.status === 'deletion_requested'
-                                  ? 'Deletion Req'
-                                  : u.status}
-                              </span>
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <div className="inline-flex items-center gap-1.5">
-                                {u.plan === 'free' && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setGrantEmail(u.email);
-                                      setShowGrantModal(true);
-                                    }}
-                                    className="rounded-lg border border-gold/30 bg-gold/10 px-2 py-1 text-xs font-semibold text-gold-soft hover:bg-gold/20"
-                                    title="Grant Sakinah Plus"
-                                  >
-                                    + Plus
-                                  </button>
-                                )}
-                                {u.status === 'suspended' ? (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void handleAccountAction(u.uid, 'activate')
-                                    }
-                                    className="rounded-lg border border-jade/30 p-1.5 text-jade hover:bg-jade/15"
-                                    title="Reactivate account"
-                                  >
-                                    <UserCheck className="h-3.5 w-3.5" />
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      void handleAccountAction(u.uid, 'suspend')
-                                    }
-                                    className="rounded-lg border border-border p-1.5 text-ink-muted hover:text-gold-soft"
-                                    title="Suspend account"
-                                  >
-                                    <UserX className="h-3.5 w-3.5" />
-                                  </button>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    void handleAccountAction(u.uid, 'delete')
-                                  }
-                                  className="rounded-lg border border-danger/30 p-1.5 text-danger hover:bg-danger/15"
-                                  title="Delete account permanently"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
+                                cdn.mp3quran.net <Copy className="h-3 w-3" />
+                              </button>
+                            </div>
+                          </div>
                         ))}
-                      </tbody>
-                    </table>
-                  </div>
+                    </div>
+                  )}
+
+                  {catalogView === 'playlists' && (
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                      {data.playlists
+                        .filter(
+                          (p) =>
+                            !cq ||
+                            p.title.toLowerCase().includes(cq) ||
+                            p.subtitle.toLowerCase().includes(cq),
+                        )
+                        .map((p) => (
+                          <div
+                            key={p.id}
+                            className="flex items-center justify-between rounded-2xl border border-border bg-surface p-4"
+                          >
+                            <div className="min-w-0 pr-3">
+                              <div className="truncate font-bold text-ink">
+                                {p.title}
+                              </div>
+                              <div className="truncate text-xs text-ink-muted">
+                                {p.subtitle}
+                              </div>
+                            </div>
+                            <span
+                              className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                                p.kind === 'quran'
+                                  ? 'border-jade/30 bg-jade/15 text-jade'
+                                  : 'border-gold/30 bg-gold/15 text-gold-soft'
+                              }`}
+                            >
+                              {p.tracksCount} tracks
+                            </span>
+                          </div>
+                        ))}
+                    </div>
+                  )}
+
+                  {catalogView === 'halal' && (
+                    <div className="overflow-x-auto rounded-2xl border border-border bg-surface">
+                      <table className="w-full text-left text-sm">
+                        <thead className="border-b border-border text-xs uppercase text-ink-dim">
+                          <tr>
+                            <th className="px-4 py-3">Track</th>
+                            <th className="px-4 py-3">Artist</th>
+                            <th className="px-4 py-3">Duration</th>
+                            <th className="px-4 py-3 text-right">Stream</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-border/70">
+                          {data.halalTracks
+                            .filter(
+                              (t) =>
+                                !cq ||
+                                t.title.toLowerCase().includes(cq) ||
+                                t.artist.toLowerCase().includes(cq),
+                            )
+                            .map((t) => (
+                              <tr key={t.id} className="hover:bg-elevated/40">
+                                <td className="px-4 py-3">
+                                  <div className="font-semibold text-ink">
+                                    {t.title}
+                                  </div>
+                                  {t.arabicTitle && (
+                                    <div className="text-xs text-gold-soft">
+                                      {t.arabicTitle}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="px-4 py-3 text-xs text-ink-muted">
+                                  {t.artist}
+                                </td>
+                                <td className="px-4 py-3 font-mono text-xs text-ink-muted">
+                                  {fmtDuration(t.durationSeconds)}
+                                </td>
+                                <td className="px-4 py-3 text-right">
+                                  <a
+                                    href={t.streamUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-jade hover:underline"
+                                  >
+                                    Open <ExternalLink className="h-3 w-3" />
+                                  </a>
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {/* AUDIO CATALOG */}
-              {tab === 'catalog' && (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <p className="text-sm text-ink-muted">
-                      Control featured Quran reciters and Halal music playlists.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setShowCatalogModal(true)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-jade px-3.5 py-2 text-xs font-extrabold text-obsidian hover:bg-jade-soft"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                      Add Item
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                    {data.catalog.map((c) => (
-                      <div
-                        key={c.id}
-                        className="flex items-center justify-between rounded-2xl border border-border bg-surface p-4"
-                      >
-                        <div className="min-w-0 pr-3">
-                          <div className="flex items-center gap-2">
-                            <span className="truncate font-bold text-ink">
-                              {c.title}
-                            </span>
-                            {c.arabicTitle && (
-                              <span className="shrink-0 text-xs font-bold text-gold-soft">
-                                {c.arabicTitle}
-                              </span>
-                            )}
-                          </div>
-                          <div className="mt-1 flex items-center gap-2 text-xs text-ink-muted">
-                            <span className="capitalize">
-                              {c.kind.replace('_', ' ')}
-                            </span>
-                            <span>•</span>
-                            <span>{c.tracksCount} tracks</span>
-                            <span>•</span>
-                            <span className="text-jade">HTTP 206 OK</span>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleCatalogToggle(c.id, {
-                                featured: !c.featured,
-                              })
-                            }
-                            className={`rounded-xl border p-2 transition ${
-                              c.featured
-                                ? 'border-gold/40 bg-gold/15 text-gold'
-                                : 'border-border text-ink-dim hover:text-ink'
-                            }`}
-                            title="Toggle Featured"
-                          >
-                            <Star className="h-4 w-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void handleCatalogToggle(c.id, {
-                                active: !c.active,
-                              })
-                            }
-                            className={`rounded-xl border px-3 py-1.5 text-xs font-bold ${
-                              c.active
-                                ? 'border-jade/30 bg-jade/15 text-jade'
-                                : 'border-border bg-elevated text-ink-muted'
-                            }`}
-                          >
-                            {c.active ? 'Live' : 'Hidden'}
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* MONETIZATION & ADMOB */}
+              {/* REAL MONETIZATION & BILLING CONFIG */}
               {tab === 'monetization' && (
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-                  <div className="space-y-3 rounded-2xl border border-border bg-surface p-5">
+                  <div className="space-y-2.5 rounded-2xl border border-border bg-surface p-5">
                     <h3 className="text-base font-bold text-ink">
-                      Connected Google AdMob &amp; Play IDs
+                      Real AdMob &amp; Google Play Config
                     </h3>
                     <IdRow
-                      label="Android Package ID"
-                      value={data.monetization.packageName}
+                      label="App Display Name / Package"
+                      value={`${data.monetization.appName} (${data.monetization.packageName})`}
                       onCopy={() =>
                         copyValue('Package ID', data.monetization.packageName)
+                      }
+                    />
+                    <IdRow
+                      label="Play Console Developer"
+                      value={`${data.monetization.playDeveloperAccount} • ID ${data.monetization.playDeveloperId}`}
+                      onCopy={() =>
+                        copyValue('Developer ID', data.monetization.playDeveloperId)
                       }
                     />
                     <IdRow
@@ -1011,7 +1047,7 @@ export function AdminDashboard({
                       }
                     />
                     <IdRow
-                      label="Interstitial Unit ID"
+                      label="Interstitial Ad Unit"
                       value={data.monetization.interstitialUnitId}
                       onCopy={() =>
                         copyValue(
@@ -1021,15 +1057,15 @@ export function AdminDashboard({
                       }
                     />
                     <IdRow
-                      label="Rewarded Unit ID"
+                      label="Rewarded Ad Unit"
                       value={data.monetization.rewardedUnitId}
                       onCopy={() =>
                         copyValue('Rewarded ID', data.monetization.rewardedUnitId)
                       }
                     />
                     <IdRow
-                      label="Google Play SKUs"
-                      value={`${data.monetization.monthlyProductId}, ${data.monetization.yearlyProductId}`}
+                      label="Play Subscription SKUs"
+                      value={`${data.monetization.monthlyProductId} ($${data.monetization.monthlyPriceUsd}) • ${data.monetization.yearlyProductId} ($${data.monetization.yearlyPriceUsd})`}
                       onCopy={() =>
                         copyValue(
                           'Play SKUs',
@@ -1040,67 +1076,44 @@ export function AdminDashboard({
                   </div>
 
                   <div className="space-y-5">
-                    <form
-                      onSubmit={handleSaveCadence}
-                      className="space-y-4 rounded-2xl border border-border bg-surface p-5"
-                    >
+                    <div className="space-y-2.5 rounded-2xl border border-border bg-surface p-5">
                       <h3 className="text-base font-bold text-ink">
-                        Ad Cadence Rules (Free Tier)
+                        OAuth &amp; Ad Cadence (from App Code)
                       </h3>
-                      <div>
-                        <label className="mb-1 block text-xs font-semibold text-ink-muted">
-                          Long Track Threshold (minutes)
-                        </label>
-                        <input
-                          type="number"
-                          min={2}
-                          max={60}
-                          value={longThreshold}
-                          onChange={(e) => setLongThreshold(Number(e.target.value))}
-                          className="w-full rounded-xl border border-border bg-elevated px-3.5 py-2 text-sm text-ink outline-none focus:border-jade"
-                        />
+                      <IdRow
+                        label="Android OAuth Client ID"
+                        value={data.monetization.androidOAuthClientId}
+                        onCopy={() =>
+                          copyValue(
+                            'Android OAuth ID',
+                            data.monetization.androidOAuthClientId,
+                          )
+                        }
+                      />
+                      <IdRow
+                        label="Web OAuth Client ID"
+                        value={data.monetization.webOAuthClientId}
+                        onCopy={() =>
+                          copyValue(
+                            'Web OAuth ID',
+                            data.monetization.webOAuthClientId,
+                          )
+                        }
+                      />
+                      <div className="rounded-xl border border-border bg-elevated/60 px-3.5 py-2.5 text-xs text-ink-muted">
+                        Free-tier ad rule: after <strong className="text-ink">1 long track</strong> (&ge; {data.monetization.longTrackThresholdMinutes} min) or every <strong className="text-ink">{data.monetization.shortTracksPerAd} short tracks</strong>. Plus subscribers see zero ads.
                       </div>
-                      <div>
-                        <label className="mb-1 block text-xs font-semibold text-ink-muted">
-                          Short Tracks Before Ad Break
-                        </label>
-                        <input
-                          type="number"
-                          min={1}
-                          max={10}
-                          value={shortPerAd}
-                          onChange={(e) => setShortPerAd(Number(e.target.value))}
-                          className="w-full rounded-xl border border-border bg-elevated px-3.5 py-2 text-sm text-ink outline-none focus:border-jade"
-                        />
-                      </div>
-                      <button
-                        type="submit"
-                        className="rounded-xl bg-jade px-4 py-2 text-xs font-extrabold text-obsidian hover:bg-jade-soft"
-                      >
-                        Save Cadence
-                      </button>
-                    </form>
+                    </div>
 
                     <div className="rounded-2xl border border-border bg-surface p-5">
-                      <h3 className="text-sm font-bold text-ink">Quick Links</h3>
+                      <h3 className="text-sm font-bold text-ink">Live Consoles &amp; Legal</h3>
                       <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {[
-                          {
-                            label: 'Google Play Console',
-                            href: 'https://play.google.com/console',
-                          },
-                          {
-                            label: 'Google AdMob',
-                            href: 'https://admob.google.com',
-                          },
-                          {
-                            label: 'Privacy Policy (Live)',
-                            href: data.monetization.privacyPolicyUrl,
-                          },
-                          {
-                            label: 'Delete Account (Live)',
-                            href: data.monetization.deleteAccountUrl,
-                          },
+                          { label: 'Google Play Console', href: 'https://play.google.com/console' },
+                          { label: 'Google AdMob', href: 'https://admob.google.com' },
+                          { label: 'Privacy Policy (GitHub)', href: data.monetization.privacyPolicyUrl },
+                          { label: 'Delete Account (GitHub)', href: data.monetization.deleteAccountUrl },
+                          { label: 'Legal Portal (Vercel)', href: data.monetization.vercelLegalUrl },
                         ].map((link) => (
                           <a
                             key={link.label}
@@ -1119,35 +1132,37 @@ export function AdminDashboard({
                 </div>
               )}
 
-              {/* LIVE FIREBASE & VERCEL SETUP */}
+              {/* FIREBASE & VERCEL SETUP */}
               {tab === 'settings' && (
                 <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
                   <div className="space-y-3 rounded-2xl border border-border bg-surface p-5">
                     <h3 className="text-base font-bold text-ink">
-                      Production Readiness
+                      Live Connection Status
                     </h3>
                     <StatusCheck
                       ok={data.passwordProtected}
                       title="Admin Password Protection"
                       desc={
                         data.passwordProtected
-                          ? 'ADMIN_PASSWORD active with HMAC HttpOnly cookies.'
+                          ? 'ADMIN_PASSWORD active with HMAC HttpOnly sessions.'
                           : 'Set ADMIN_PASSWORD & ADMIN_SESSION_SECRET in Vercel.'
                       }
                     />
                     <StatusCheck
-                      ok={data.firebaseConfigured}
-                      title="Live Firebase Auth & Firestore"
+                      ok={data.mode === 'live-firebase'}
+                      title="Firebase Auth & Firestore"
                       desc={
-                        data.firebaseConfigured
-                          ? 'Connected to live users & verifiedPlayPurchaseTokens.'
-                          : 'Add FIREBASE_SERVICE_ACCOUNT_JSON in Vercel to switch from Preview Sandbox to live Firestore.'
+                        data.mode === 'live-firebase'
+                          ? `Connected — reading ${data.kpis.registeredUsers} accounts & ${data.subscriptions.length} subscriptions.`
+                          : data.firebaseError
+                            ? `Error: ${data.firebaseError}`
+                            : 'Add FIREBASE_SERVICE_ACCOUNT_JSON in Vercel to load live users & Play subscriptions.'
                       }
                     />
                     <StatusCheck
-                      ok
-                      title="Public Play Store Legal Pages"
-                      desc="Privacy Policy & Delete Account pages verified HTTP 200."
+                      ok={data.kpis.healthyEndpoints === data.kpis.totalEndpoints}
+                      title="Public Legal & Audio CDNs"
+                      desc={`${data.kpis.healthyEndpoints}/${data.kpis.totalEndpoints} live endpoints returned HTTP 2xx/3xx.`}
                     />
                   </div>
 
@@ -1186,33 +1201,32 @@ FIREBASE_SERVICE_ACCOUNT_JSON=<single-line-json>`}
 
       {/* Grant Plus Modal */}
       {showGrantModal && (
-        <Modal
-          title="Grant Sakinah Plus"
-          onClose={() => setShowGrantModal(false)}
-        >
-          <form onSubmit={handleGrantSubscription} className="space-y-4">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-ink-muted">
-                User Email
-              </label>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="text-base font-extrabold text-ink">
+                Grant Sakinah Plus (Live Firestore)
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowGrantModal(false)}
+                className="rounded-lg p-1 text-ink-muted hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleGrantSubscription} className="space-y-4">
               <input
                 type="email"
                 required
                 value={grantEmail}
                 onChange={(e) => setGrantEmail(e.target.value)}
-                placeholder="listener@gmail.com"
+                placeholder="user@gmail.com"
                 className="w-full rounded-xl border border-border bg-elevated px-3.5 py-2.5 text-sm text-ink outline-none focus:border-jade"
               />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-ink-muted">
-                Plan
-              </label>
               <select
                 value={grantPlan}
-                onChange={(e) =>
-                  setGrantPlan(e.target.value as SubscriptionPlan)
-                }
+                onChange={(e) => setGrantPlan(e.target.value as SubscriptionPlan)}
                 className="w-full rounded-xl border border-border bg-elevated px-3.5 py-2.5 text-sm text-ink outline-none"
               >
                 <option value="noorify_plus_yearly">
@@ -1222,75 +1236,51 @@ FIREBASE_SERVICE_ACCOUNT_JSON=<single-line-json>`}
                   Monthly — noorify_plus_monthly ($2.99/mo)
                 </option>
               </select>
-            </div>
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-gold py-2.5 text-sm font-extrabold text-obsidian hover:bg-gold-soft"
-            >
-              Activate Sakinah Plus
-            </button>
-          </form>
-        </Modal>
-      )}
-
-      {/* Add Catalog Modal */}
-      {showCatalogModal && (
-        <Modal
-          title="Add Catalog Item"
-          onClose={() => setShowCatalogModal(false)}
-        >
-          <form onSubmit={handleAddCatalog} className="space-y-4">
-            <input
-              required
-              value={newTitle}
-              onChange={(e) => setNewTitle(e.target.value)}
-              placeholder="Playlist or Reciter Name"
-              className="w-full rounded-xl border border-border bg-elevated px-3.5 py-2.5 text-sm text-ink outline-none focus:border-jade"
-            />
-            <input
-              value={newArabic}
-              onChange={(e) => setNewArabic(e.target.value)}
-              placeholder="Arabic Title (optional)"
-              className="w-full rounded-xl border border-border bg-elevated px-3.5 py-2.5 text-sm text-ink outline-none focus:border-jade"
-            />
-            <div className="grid grid-cols-2 gap-3">
-              <select
-                value={newKind}
-                onChange={(e) =>
-                  setNewKind(e.target.value as CatalogItemRecord['kind'])
-                }
-                className="rounded-xl border border-border bg-elevated px-3 py-2.5 text-sm text-ink"
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-gold py-2.5 text-sm font-extrabold text-obsidian hover:bg-gold-soft"
               >
-                <option value="halal_playlist">Halal Playlist</option>
-                <option value="quran_playlist">Quran Playlist</option>
-                <option value="reciter">Quran Reciter</option>
-              </select>
-              <input
-                type="number"
-                min={1}
-                max={300}
-                value={newTracks}
-                onChange={(e) => setNewTracks(e.target.value)}
-                placeholder="Tracks"
-                className="rounded-xl border border-border bg-elevated px-3 py-2.5 text-sm text-ink"
-              />
-            </div>
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-jade py-2.5 text-sm font-extrabold text-obsidian hover:bg-jade-soft"
-            >
-              Add to Catalog
-            </button>
-          </form>
-        </Modal>
+                Activate Sakinah Plus
+              </button>
+            </form>
+          </div>
+        </div>
       )}
 
-      {/* Toast */}
       {toast && (
         <div className="fixed right-5 bottom-5 z-50 rounded-xl border border-jade/40 bg-elevated px-4 py-2.5 text-xs font-semibold text-ink shadow-xl">
           {toast}
         </div>
       )}
+    </div>
+  );
+}
+
+function EmptyFirebaseNotice({
+  title,
+  description,
+  onOpenSetup,
+}: {
+  title: string;
+  description: string;
+  onOpenSetup: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center rounded-2xl border border-border bg-surface px-6 py-12 text-center">
+      <div className="rounded-2xl border border-gold/30 bg-gold/10 p-3.5 text-gold">
+        <Database className="h-6 w-6" />
+      </div>
+      <h3 className="mt-4 text-base font-extrabold text-ink">{title}</h3>
+      <p className="mt-2 max-w-lg text-xs leading-relaxed text-ink-muted">
+        {description}
+      </p>
+      <button
+        type="button"
+        onClick={onOpenSetup}
+        className="mt-5 rounded-xl bg-jade px-4 py-2 text-xs font-extrabold text-obsidian hover:bg-jade-soft"
+      >
+        Open Firebase Setup →
+      </button>
     </div>
   );
 }
@@ -1366,34 +1356,6 @@ function StatusCheck({
       <div>
         <div className="text-sm font-bold text-ink">{title}</div>
         <div className="text-xs text-ink-muted">{desc}</div>
-      </div>
-    </div>
-  );
-}
-
-function Modal({
-  title,
-  onClose,
-  children,
-}: {
-  title: string;
-  onClose: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-2xl border border-border bg-surface p-6 shadow-2xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-base font-extrabold text-ink">{title}</h3>
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-lg p-1 text-ink-muted hover:text-ink"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        {children}
       </div>
     </div>
   );

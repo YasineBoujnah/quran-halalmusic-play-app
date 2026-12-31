@@ -522,5 +522,19 @@
   - `.gitignore`, `AI_PROGRESS_ETAPES.md`
 - **Verification:** `npm run typecheck` (`0 errors`), `npm test` (`2/2 passed`), `npm run build` (`next build` succeeded, `116 kB` First Load JS), and live Vercel production deployment verified `READY` (`HTTP 200`).
 
+### [x] Étape 31 — Removed All Mock/Sample Data from Sakinah Admin (100% Real Data Only)
+- **Status:** Completed and verified
+- **Date:** 2026-12-31
+- **Actions Done:**
+  - Removed all placeholder users, fake subscriptions, fake MRR, fake daily stream graphs, and fake country percentages from `admin-web/src/lib/data-store.ts`.
+  - Added `admin-web/src/lib/real-catalog.ts` mirroring Sakinah's exact production catalog (`10` famous Quran reciters = `1,140` Surahs on `cdn.mp3quran.net`, `10` curated Quran/Halal playlists, `24` real Halal vocal tracks including *Darbuna Darbun Tawil*, exact AdMob App/Unit IDs, Google OAuth Android & Web Client IDs, Play Console Developer ID `489740613980739805`, and Play SKUs).
+  - Replaced mock charts with real server-side HTTP health & latency probes (GitHub Pages Privacy Policy/Delete Account, Vercel Legal Portal, Yasser Al-Dosari CDN, Darbuna Darbun Tawil CDN) plus real catalog composition charts (Reciters by Origin, Halal Tracks by Artist, Playlist Track Counts).
+  - Accounts and Subscriptions now show `0` (honest empty state with setup guidance) until `FIREBASE_SERVICE_ACCOUNT_JSON` is added in Vercel, at which point they display live Firebase Auth users and Firestore `verifiedPlayPurchaseTokens`.
+- **Files Created/Updated:**
+  - `admin-web/src/lib/real-catalog.ts`, `admin-web/src/lib/types.ts`, `admin-web/src/lib/data-store.ts`
+  - `admin-web/src/app/api/admin/subscriptions/route.ts`, `admin-web/src/app/api/admin/accounts/route.ts`, `admin-web/src/app/api/admin/catalog/route.ts`
+  - `admin-web/src/components/AnalyticsCharts.tsx`, `admin-web/src/components/AdminDashboard.tsx`, `admin-web/src/components/LoginGate.tsx`, `AI_PROGRESS_ETAPES.md`
+- **Verification:** `npm run typecheck` (`0 errors`), `npm test` (`2/2 passed`), `npm run build` (`10.3s`, `115 kB` First Load JS), redeployed to Vercel `https://sakinah-admin-beige.vercel.app`.
+
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.

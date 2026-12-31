@@ -24,9 +24,13 @@ export async function PATCH(req: NextRequest) {
     );
   }
 
-  const ok = await updateAccountAction({ uid: body.uid, action: body.action });
-  if (!ok) {
-    return NextResponse.json({ error: 'Account not found.' }, { status: 404 });
+  try {
+    await updateAccountAction({ uid: body.uid, action: body.action });
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : 'Account update failed.' },
+      { status: 503 },
+    );
   }
-  return NextResponse.json({ ok: true });
 }
