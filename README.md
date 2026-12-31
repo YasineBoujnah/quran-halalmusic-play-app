@@ -1,8 +1,14 @@
-# Noorify
+# Sakinah (سَكِينَة)
 
-Noorify is a Flutter app for Quran recitations and halal vocal audio. It includes
-reciter and playlist browsing, background playback, offline listening, likes,
-custom playlists, and local listening history.
+Sakinah is a Flutter app for Quran recitations (10 famous reciters, 1,140 Surahs) and curated Halal vocal audio. It includes reciter and playlist browsing, HD ambient backdrops, background lock-screen playback, offline downloads, likes, custom playlists, Google Sign-In sync, and Sakinah Plus subscriptions.
+
+## Download for Android
+
+- **Branded Download Page:** [Download Sakinah for Android](https://sakinah-download.vercel.app) *(also mirrored at [GitHub Pages](https://yasineboujnah.github.io/quran-halalmusic-play-app/))*
+- **Direct Latest APK:** [Download `Sakinah-Android.apk`](https://github.com/YasineBoujnah/quran-halalmusic-play-app/releases/latest/download/Sakinah-Android.apk)
+- **All Releases:** [GitHub Releases](https://github.com/YasineBoujnah/quran-halalmusic-play-app/releases)
+
+Releases are built and published automatically by [`.github/workflows/android-release.yml`](.github/workflows/android-release.yml) whenever a version tag (`v*`) is pushed or triggered manually via **Actions → Build & Release Android APK**.
 
 ## Features
 

@@ -47,6 +47,13 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
+# Android release signing secrets (NEVER commit!)
+android/key.properties
+*.jks
+*.keystore
+*.local.txt
+android/app/google-services.json
+
 # Admin web dashboard build & secrets
 admin-web/node_modules/
 admin-web/.next/

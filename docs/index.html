@@ -2,10 +2,570 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="refresh" content="0; url=./privacy-policy.html" />
-  <title>Sakinah Legal</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sakinah (سَكِينَة) — Download for Android</title>
+  <meta
+    name="description"
+    content="Download Sakinah for Android — listen to 10 famous Quran reciters (1,140 Surahs) and curated Halal vocal nasheeds with HD ambient visuals and offline listening."
+  />
+  <meta name="theme-color" content="#070B0A" />
+  <link rel="icon" type="image/png" href="./app-icon.png" />
+  <style>
+    :root {
+      --bg: #070B0A;
+      --surface: #0F1715;
+      --elevated: #15211E;
+      --border: rgba(255, 255, 255, 0.08);
+      --jade: #22C58B;
+      --jade-soft: #4ADEA8;
+      --gold: #E2C275;
+      --gold-soft: #F2DCA0;
+      --ink: #F2F6F4;
+      --muted: #98A9A3;
+      --dim: #6B7D77;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background:
+        radial-gradient(620px 360px at 50% -60px, rgba(34, 197, 139, 0.16), transparent 70%),
+        radial-gradient(420px 260px at 85% 15%, rgba(226, 194, 117, 0.09), transparent 70%),
+        var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+      min-height: 100vh;
+    }
+
+    .wrap {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 42px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--ink);
+    }
+
+    .brand img {
+      width: 40px;
+      height: 40px;
+      border-radius: 11px;
+      border: 1px solid rgba(226, 194, 117, 0.45);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .brand-name {
+      font-weight: 800;
+      font-size: 1.05rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-ar {
+      color: var(--gold-soft);
+      font-size: 0.85rem;
+      margin-left: 6px;
+      font-weight: 700;
+    }
+
+    .nav-links {
+      display: flex;
+      gap: 16px;
+      font-size: 0.86rem;
+    }
+
+    .nav-links a {
+      color: var(--muted);
+      text-decoration: none;
+      transition: color 0.15s ease;
+    }
+
+    .nav-links a:hover { color: var(--jade-soft); }
+
+    .hero {
+      display: grid;
+      grid-template-columns: 1.35fr 0.85fr;
+      gap: 28px;
+      align-items: center;
+      background: linear-gradient(155deg, rgba(20, 60, 46, 0.34), rgba(15, 23, 21, 0.94));
+      border: 1px solid var(--border);
+      border-radius: 28px;
+      padding: 34px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5);
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      background: rgba(34, 197, 139, 0.12);
+      border: 1px solid rgba(34, 197, 139, 0.35);
+      color: var(--jade-soft);
+      margin-bottom: 16px;
+    }
+
+    .pill .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--jade);
+      box-shadow: 0 0 10px var(--jade);
+    }
+
+    h1 {
+      font-size: clamp(2rem, 4.5vw, 2.85rem);
+      line-height: 1.12;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      margin-bottom: 14px;
+    }
+
+    h1 span { color: var(--gold-soft); }
+
+    .lead {
+      color: var(--muted);
+      font-size: 1rem;
+      max-width: 52ch;
+      margin-bottom: 24px;
+    }
+
+    .cta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 15px 26px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, var(--jade), #17A874);
+      color: #05130E;
+      font-weight: 800;
+      font-size: 0.98rem;
+      text-decoration: none;
+      box-shadow: 0 12px 30px rgba(34, 197, 139, 0.28);
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+
+    .btn-primary:hover { transform: translateY(-1px); filter: brightness(1.06); }
+
+    .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 14px 20px;
+      border-radius: 999px;
+      background: var(--elevated);
+      border: 1px solid var(--border);
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 0.88rem;
+      text-decoration: none;
+      transition: border-color 0.15s ease, color 0.15s ease;
+    }
+
+    .btn-secondary:hover { border-color: rgba(226, 194, 117, 0.5); color: var(--gold-soft); }
+
+    .meta-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .meta-strip strong { color: var(--ink); font-weight: 700; }
+
+    .qr-card {
+      background: rgba(7, 11, 10, 0.72);
+      border: 1px solid rgba(226, 194, 117, 0.25);
+      border-radius: 22px;
+      padding: 22px;
+      text-align: center;
+    }
+
+    .qr-card .app-badge {
+      width: 68px;
+      height: 68px;
+      border-radius: 18px;
+      border: 1.5px solid rgba(226, 194, 117, 0.5);
+      margin: 0 auto 14px;
+      display: block;
+    }
+
+    .qr-box {
+      width: 156px;
+      height: 156px;
+      margin: 0 auto 12px;
+      padding: 10px;
+      background: #FFFFFF;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .qr-box img {
+      width: 136px;
+      height: 136px;
+      display: block;
+      image-rendering: pixelated;
+    }
+
+    .qr-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .qr-sub {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 3px;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-top: 22px;
+    }
+
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 18px;
+      text-align: center;
+    }
+
+    .stat-num {
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: var(--jade-soft);
+      letter-spacing: -0.02em;
+    }
+
+    .stat-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .section-title {
+      font-size: 1.2rem;
+      font-weight: 800;
+      margin: 34px 0 14px;
+      letter-spacing: -0.02em;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+    }
+
+    .step-num {
+      width: 30px;
+      height: 30px;
+      border-radius: 10px;
+      background: rgba(226, 194, 117, 0.14);
+      border: 1px solid rgba(226, 194, 117, 0.38);
+      color: var(--gold-soft);
+      font-weight: 800;
+      font-size: 0.85rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+    }
+
+    .card h3 {
+      font-size: 0.96rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .card p {
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+
+    .verify-box {
+      margin-top: 18px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    .verify-box code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--jade-soft);
+      background: var(--bg);
+      padding: 4px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-size: 0.74rem;
+      word-break: break-all;
+    }
+
+    footer {
+      margin-top: 44px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 0.8rem;
+      color: var(--dim);
+    }
+
+    footer a {
+      color: var(--muted);
+      text-decoration: none;
+      margin-left: 16px;
+    }
+
+    footer a:hover { color: var(--jade-soft); }
+
+    @media (max-width: 780px) {
+      .hero { grid-template-columns: 1fr; padding: 24px; }
+      .stats { grid-template-columns: repeat(2, 1fr); }
+      .grid-3 { grid-template-columns: 1fr; }
+      .qr-card { display: none; }
+      .nav-links { gap: 12px; font-size: 0.8rem; }
+    }
+  </style>
 </head>
 <body>
-  <p>Redirecting to <a href="./privacy-policy.html">Sakinah Privacy Policy &amp; Terms</a>...</p>
+  <div class="wrap">
+    <header class="topbar">
+      <a class="brand" href="./">
+        <img src="./app-icon.png" alt="Sakinah icon" />
+        <div>
+          <span class="brand-name">Sakinah</span>
+          <span class="brand-ar">سَكِينَة</span>
+        </div>
+      </a>
+      <nav class="nav-links">
+        <a href="https://github.com/YasineBoujnah/quran-halalmusic-play-app/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="./privacy-policy.html">Privacy</a>
+        <a href="./delete-account.html">Delete Account</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <div>
+        <div class="pill">
+          <span class="dot"></span>
+          <span id="release-pill">Official Android Release</span>
+        </div>
+        <h1>Peaceful Quran &amp; <span>Halal Audio</span> in One App.</h1>
+        <p class="lead">
+          Stream 10 iconic Quran reciters — including Yasser Al-Dosari, Mishary Alafasy &amp; Al-Sudais — alongside curated vocal-only Halal nasheeds, HD Haramain visuals, and offline listening.
+        </p>
+
+        <div class="cta-row">
+          <a
+            id="download-btn"
+            class="btn-primary"
+            href="https://github.com/YasineBoujnah/quran-halalmusic-play-app/releases/latest/download/Sakinah-Android.apk"
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            <span id="download-label">Download Android APK</span>
+          </a>
+          <a
+            id="releases-btn"
+            class="btn-secondary"
+            href="https://github.com/YasineBoujnah/quran-halalmusic-play-app/releases"
+            target="_blank"
+            rel="noopener"
+          >
+            All Versions
+          </a>
+        </div>
+
+        <div class="meta-strip">
+          <span>Version: <strong id="meta-version">Latest</strong></span>
+          <span>Size: <strong id="meta-size">Android APK</strong></span>
+          <span>Updated: <strong id="meta-date">GitHub Releases</strong></span>
+          <span id="meta-downloads-wrap" style="display:none;">Downloads: <strong id="meta-downloads">0</strong></span>
+        </div>
+      </div>
+
+      <aside class="qr-card">
+        <img class="app-badge" src="./app-icon.png" alt="Sakinah" />
+        <div class="qr-box">
+          <img
+            id="qr-img"
+            alt="Scan to download Sakinah on Android"
+            width="136"
+            height="136"
+          />
+        </div>
+        <div class="qr-title">Scan with Android Phone</div>
+        <div class="qr-sub">Opens direct APK download</div>
+      </aside>
+    </section>
+
+    <section class="stats" aria-label="Catalog highlights">
+      <div class="stat">
+        <div class="stat-num">10</div>
+        <div class="stat-label">Famous Reciters</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num">1,140</div>
+        <div class="stat-label">Full Surah Streams</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num">24</div>
+        <div class="stat-label">Halal Vocal Tracks</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num">4 HD</div>
+        <div class="stat-label">Ambient Backdrops</div>
+      </div>
+    </section>
+
+    <h2 class="section-title">How to Install on Android</h2>
+    <section class="grid-3">
+      <div class="card">
+        <div class="step-num">1</div>
+        <h3>Download the APK</h3>
+        <p>Tap <strong>Download Android APK</strong> above to get the official build hosted on GitHub Releases.</p>
+      </div>
+      <div class="card">
+        <div class="step-num">2</div>
+        <h3>Allow Browser Installs</h3>
+        <p>Open <code>Sakinah-Android.apk</code>. If Android asks, tap <strong>Settings → Allow from this source</strong>.</p>
+      </div>
+      <div class="card">
+        <div class="step-num">3</div>
+        <h3>Install &amp; Listen</h3>
+        <p>Tap <strong>Install</strong>, open <strong>Sakinah</strong>, and enjoy Quran recitations &amp; Halal vocal audio.</p>
+      </div>
+    </section>
+
+    <div class="verify-box">
+      <span>Package ID: <code>com.noorify.app.quran_app</code></span>
+      <span>Hosted via GitHub Actions &amp; Releases • Free &amp; Open Verification</span>
+    </div>
+
+    <footer>
+      <span>© 2026 Sakinah (Yassinebj)</span>
+      <div>
+        <a href="./privacy-policy.html">Privacy Policy</a>
+        <a href="./delete-account.html">Delete Account</a>
+        <a href="https://github.com/YasineBoujnah/quran-halalmusic-play-app" target="_blank" rel="noopener">GitHub</a>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const REPO = 'YasineBoujnah/quran-halalmusic-play-app';
+      const FALLBACK_APK = `https://github.com/${REPO}/releases/latest/download/Sakinah-Android.apk`;
+      const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
+
+      const qrImg = document.getElementById('qr-img');
+      if (qrImg) {
+        qrImg.src =
+          'https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=' +
+          encodeURIComponent(window.location.href);
+      }
+
+      fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+        headers: { Accept: 'application/vnd.github+json' },
+      })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((release) => {
+          if (!release || !release.tag_name) return;
+          const apk = (release.assets || []).find((a) =>
+            a.name && a.name.toLowerCase().endsWith('.apk')
+          );
+
+          const pill = document.getElementById('release-pill');
+          const verEl = document.getElementById('meta-version');
+          const sizeEl = document.getElementById('meta-size');
+          const dateEl = document.getElementById('meta-date');
+          const dlWrap = document.getElementById('meta-downloads-wrap');
+          const dlCount = document.getElementById('meta-downloads');
+          const btn = document.getElementById('download-btn');
+          const label = document.getElementById('download-label');
+          const relBtn = document.getElementById('releases-btn');
+
+          if (pill) pill.textContent = `Official Android Release • ${release.tag_name}`;
+          if (verEl) verEl.textContent = release.tag_name;
+          if (release.published_at && dateEl) {
+            dateEl.textContent = new Date(release.published_at).toISOString().slice(0, 10);
+          }
+          if (relBtn && release.html_url) relBtn.href = release.html_url;
+
+          if (apk && apk.browser_download_url) {
+            const mb = (apk.size / (1024 * 1024)).toFixed(1);
+            if (btn) btn.href = apk.browser_download_url;
+            if (label) label.textContent = `Download APK (${release.tag_name} • ${mb} MB)`;
+            if (sizeEl) sizeEl.textContent = `${mb} MB`;
+            if (typeof apk.download_count === 'number' && dlWrap && dlCount) {
+              dlCount.textContent = String(apk.download_count);
+              dlWrap.style.display = 'inline';
+            }
+          } else if (btn) {
+            btn.href = release.html_url || RELEASES_PAGE;
+          }
+        })
+        .catch(() => {
+          const btn = document.getElementById('download-btn');
+          if (btn) btn.href = FALLBACK_APK;
+        });
+    })();
+  </script>
 </body>
 </html>

@@ -573,5 +573,17 @@
   - `lib/core/config/auth_config.dart`, `lib/services/auth_sync_service.dart`, `lib/services/download_access_service.dart`, `lib/screens/subscription_screen.dart`, `lib/main.dart`, `test/auth_sync_service_test.dart`, `AI_PROGRESS_ETAPES.md`
 - **Verification:** `admin-web` (`npm run typecheck` 0 errors, `npm test` 3/3 passed, `npm run build` succeeded); Flutter (`flutter analyze` 0 issues, `flutter test` 21/21 passed); deployed live to Vercel and verified `/api/app/sync`, `409` duplicate blocking, and duplicate cleanup in Firestore.
 
+### [x] Étape 35 — GitHub Actions Android APK Releases & Branded Sakinah Download Landing Page
+- **Status:** Completed and verified
+- **Date:** 2026-12-31
+- **Actions Done:**
+  - Hardened `.gitignore` to strictly ignore `android/key.properties`, `*.jks`, `*.keystore`, `*.local.txt`, and `android/app/google-services.json`.
+  - Generated permanent local release keystore (`android/app/upload-keystore.jks` + `android/key.properties`, gitignored) and saved local GitHub Actions secrets checklist (`android/github-secrets-checklist.local.txt`, gitignored). Public Release SHA-1: `34:04:49:37:CC:5F:DE:59:04:6A:38:D8:17:DF:D9:5B:21:7D:34:77`.
+  - Created `.github/workflows/android-release.yml` to automatically run `flutter analyze`, `flutter test`, decode release keystore when GitHub Secrets are set, build `Sakinah-Android.apk` + SHA-256 checksum, and publish to GitHub Releases on any `v*` tag push or manual `workflow_dispatch`.
+  - Upgraded `docs/index.html` (+ web-optimized 256px `docs/app-icon.png`) into the branded **Sakinah Android Download Landing Page** (OLED emerald-obsidian & champagne gold theme, live GitHub Releases API version/size/download count, desktop QR code, 3-step Android install guide, and Privacy/Delete Account footer links) and updated `README.md` with download links.
+  - Created public Vercel project `sakinah-download` (`prj_4BF6RTM6oECsH4dorePjUVqx9ZE1`, `rootDirectory: docs`, `ssoProtection: null`) linked to `YasineBoujnah/quran-halalmusic-play-app`, pushed to `main`, and tagged `v1.0.0` to trigger the first automated GitHub Release.
+- **Files Created/Updated:**
+  - `.gitignore`, `.github/workflows/android-release.yml`, `docs/index.html`, `docs/app-icon.png`, `README.md`, `AI_PROGRESS_ETAPES.md`
+
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.
