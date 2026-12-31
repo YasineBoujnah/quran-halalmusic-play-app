@@ -63,7 +63,7 @@ class _AuthScreenState extends State<AuthScreen> {
         Navigator.of(context).pop(true);
       }
     } catch (error) {
-      if (mounted) _showSnack(error.toString());
+      if (mounted) _showSnack(_cleanError(error));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -201,6 +201,12 @@ class _AuthScreenState extends State<AuthScreen> {
         if (mounted) setState(() => _busy = false);
       }
     }
+  }
+
+  String _cleanError(Object error) {
+    final raw = error.toString().trim();
+    const prefix = 'Bad state: ';
+    return raw.startsWith(prefix) ? raw.substring(prefix.length) : raw;
   }
 
   void _showSnack(String message) {

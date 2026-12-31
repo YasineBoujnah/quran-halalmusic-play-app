@@ -422,7 +422,25 @@ class AuthSyncService extends ChangeNotifier {
       _googleInitialized = true;
     }
 
-    final googleUser = await googleSignIn.authenticate();
+    GoogleSignInAccount googleUser;
+    try {
+      googleUser = await googleSignIn.authenticate();
+    } on GoogleSignInException catch (error) {
+      final desc = error.description ?? '';
+      if (desc.contains('reauth failed') || desc.contains('[16]')) {
+        // Clear stale Android Credential Manager cache and retry once.
+        try {
+          await googleSignIn.signOut();
+        } catch (_) {}
+        try {
+          googleUser = await googleSignIn.authenticate();
+        } on GoogleSignInException catch (retryError) {
+          throw StateError(_friendlyGoogleError(retryError));
+        }
+      } else {
+        throw StateError(_friendlyGoogleError(error));
+      }
+    }
     _googleIdToken = googleUser.authentication.idToken;
 
     if (_firebaseConfigurationAvailable) {
@@ -449,6 +467,19 @@ class AuthSyncService extends ChangeNotifier {
       email: googleUser.email,
       photoUrl: googleUser.photoUrl,
     );
+  }
+
+  String _friendlyGoogleError(GoogleSignInException error) {
+    final desc = (error.description ?? '').trim();
+    if (desc.contains('reauth failed') || desc.contains('[16]')) {
+      return 'Google Sign-In could not verify this device or app signature yet. Please try again in a minute or sign in with Email.';
+    }
+    if (error.code == GoogleSignInExceptionCode.canceled) {
+      return 'Google Sign-In was canceled.';
+    }
+    return desc.isNotEmpty
+        ? 'Google Sign-In failed: $desc'
+        : 'Google Sign-In failed (${error.code.name}).';
   }
 
   void _loadPrefs() {

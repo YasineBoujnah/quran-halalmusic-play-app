@@ -265,11 +265,61 @@ void main() {
       expect(storage.likedIds, isNotEmpty);
       expect(storage.customPlaylists, isNotEmpty);
 
-      await auth.deleteAccount(clearLocalLibrary: true);
-      expect(auth.isSignedIn, isFalse);
-      expect(auth.account, isNull);
-      expect(storage.likedIds, isEmpty);
-      expect(storage.customPlaylists, isEmpty);
-    });
+        await auth.deleteAccount(clearLocalLibrary: true);
+        expect(auth.isSignedIn, isFalse);
+        expect(auth.account, isNull);
+        expect(storage.likedIds, isEmpty);
+        expect(storage.customPlaylists, isEmpty);
+      },
+    );
+
+    test(
+      'retries Google Sign-In once after stale Android reauth [16] error',
+      () async {
+        final retryingGoogle = _RetryingGoogleSignIn(
+          _FakeGoogleAccount(
+            id: 'google-retry-1',
+            email: 'yassineboujnah567@gmail.com',
+            displayName: 'Yassine Boujnah',
+            photoUrl: null,
+          ),
+        );
+
+        final storage = StorageService(skipPrefsInit: true);
+        await storage.init();
+        final auth = AuthSyncService(
+          storage: storage,
+          skipPrefsInit: true,
+          googleSignIn: retryingGoogle,
+        );
+        await auth.init();
+
+        await auth.signInWithGoogle();
+        expect(retryingGoogle.attempts, 2);
+        expect(retryingGoogle.signedOut, isTrue);
+        expect(auth.isSignedIn, isTrue);
+        expect(auth.account?.email, 'yassineboujnah567@gmail.com');
+      },
+    );
   });
+}
+
+class _RetryingGoogleSignIn extends _FakeGoogleSignIn {
+  _RetryingGoogleSignIn(super.accountToReturn);
+
+  int attempts = 0;
+
+  @override
+  Future<GoogleSignInAccount> authenticate({
+    List<String> scopeHint = const <String>[],
+  }) async {
+    attempts++;
+    if (attempts == 1) {
+      throw const GoogleSignInException(
+        code: GoogleSignInExceptionCode.canceled,
+        description: '[16] Account reauth failed.',
+      );
+    }
+    return accountToReturn;
+  }
 }

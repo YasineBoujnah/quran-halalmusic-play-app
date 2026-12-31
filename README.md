@@ -8,7 +8,7 @@ Sakinah is a Flutter app for Quran recitations (10 famous reciters, 1,140 Surahs
 - **Direct Latest APK:** [Download `Sakinah-Android.apk`](https://github.com/YasineBoujnah/quran-halalmusic-play-app/releases/latest/download/Sakinah-Android.apk)
 - **All Releases:** [GitHub Releases](https://github.com/YasineBoujnah/quran-halalmusic-play-app/releases)
 
-Releases are built and published automatically by [`.github/workflows/android-release.yml`](.github/workflows/android-release.yml) whenever a version tag (`v*`) is pushed or triggered manually via **Actions → Build & Release Android APK**.
+Every push to `main` automatically runs Flutter + Admin Web tests, verifies Vercel production deployments, and publishes the latest `Sakinah-Android.apk` via [`.github/workflows/ci-cd.yml`](.github/workflows/ci-cd.yml).
 
 ## Features
 

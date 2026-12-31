@@ -597,5 +597,22 @@
 - **Files Created/Updated:**
   - `android/app/proguard-rules.pro`, `android/app/build.gradle.kts`, `pubspec.yaml`, `AI_PROGRESS_ETAPES.md`
 
+### [x] Étape 37 — Fixed Google Sign-In `[16] Account reauth failed.` & Added Unified CI/CD Pipeline (`ci-cd.yml`)
+- **Status:** Completed and verified
+- **Date:** 2026-12-31
+- **Root Cause (`[16] Account reauth failed.`):** The release APK was signed with the new permanent release keystore (`SHA-1: 34:04:49:37:CC:5F:DE:59:04:6A:38:D8:17:DF:D9:5B:21:7D:34:77`), which was not yet registered in Firebase / Google Cloud OAuth for `com.noorify.app.quran_app`.
+- **Actions Done:**
+  - Registered Android app `Sakinah` (`com.noorify.app.quran_app`, App ID `1:860191789962:android:a0ac49ae355695b97b6e73`) in Firebase project `projetintegration-7260f` and attached all 4 Release + Debug SHA-1 & SHA-256 certificates so Google OAuth recognizes both release and debug builds automatically.
+  - Hardened `AuthSyncService.signInWithGoogle()` to automatically clear stale Android Credential Manager cache (`signOut()`) and retry once on `[16] Account reauth failed.`, and replaced raw `GoogleSignInException` strings with clean user-friendly messages in `AuthScreen`.
+  - Replaced `.github/workflows/android-release.yml` with unified **`.github/workflows/ci-cd.yml`** (*Sakinah CI/CD — Test, Vercel & Android APK*) that runs automatically on every `push` to `main`:
+    1. `flutter-test` (`flutter analyze` + `flutter test`)
+    2. `web-test` (`admin-web` `typecheck` + `test` + `next build`)
+    3. `vercel-deploy` (deploys via Vercel CLI when `VERCEL_TOKEN` is set, and verifies HTTP `200` on `sakinah-admin-beige.vercel.app`, `sakinah-download.vercel.app`, and `noorify-legal.vercel.app`)
+    4. `android-apk` (builds `Sakinah-Android.apk` + `.sha256` and publishes to GitHub Releases `v<pubspec version>`)
+  - Bumped `pubspec.yaml` to `1.0.2+3`, added unit test for `[16]` reauth retry, and updated `README.md`.
+- **Files Created/Updated:**
+  - `.github/workflows/ci-cd.yml` (replaces `.github/workflows/android-release.yml`)
+  - `lib/services/auth_sync_service.dart`, `lib/screens/auth_screen.dart`, `test/auth_sync_service_test.dart`, `pubspec.yaml`, `README.md`, `AI_PROGRESS_ETAPES.md`
+
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.

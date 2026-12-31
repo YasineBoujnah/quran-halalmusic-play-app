@@ -1,24 +1,123 @@
-name: Build & Release Android APK
+name: Sakinah CI/CD — Test, Vercel & Android APK
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release version tag (e.g. v1.0.0)'
-        required: true
-        default: 'v1.0.0'
+        description: 'Optional release tag override (defaults to v<pubspec version>)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
 
-jobs:
-  build-android:
-    name: Build Sakinah Android APK
-    runs-on: ubuntu-latest
+concurrency:
+  group: sakinah-cicd-${{ github.ref }}
+  cancel-in-progress: true
 
+jobs:
+  flutter-test:
+    name: Flutter Analyze & Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter (3.47.5)
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: 'stable'
+          cache: true
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Run Flutter analyze & unit/widget tests
+        run: |
+          flutter analyze --no-fatal-infos
+          flutter test
+
+  web-test:
+    name: Admin Web Typecheck, Tests & Build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: admin-web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: admin-web/package-lock.json
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Typecheck, test & production build
+        run: |
+          npm run typecheck
+          npm test
+          npm run build
+
+  vercel-deploy:
+    name: Deploy & Verify Vercel Production
+    runs-on: ubuntu-latest
+    needs: [flutter-test, web-test]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Deploy admin-web via Vercel CLI (when VERCEL_TOKEN is set)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          if [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_ORG_ID" ] && [ -n "$VERCEL_PROJECT_ID" ]; then
+            npm install -g vercel@latest
+            vercel pull --yes --environment=production --cwd admin-web
+            vercel build --prod --cwd admin-web
+            vercel deploy --prebuilt --prod --yes --cwd admin-web
+          else
+            echo "VERCEL_TOKEN not set in GitHub Secrets — Vercel Git Integration handles automatic production deploys on push to main."
+          fi
+
+      - name: Verify live Vercel production endpoints
+        run: |
+          sleep 15
+          for url in \
+            "https://sakinah-admin-beige.vercel.app" \
+            "https://sakinah-download.vercel.app" \
+            "https://noorify-legal.vercel.app/privacy-policy.html"; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" "$url")
+            echo "$url -> HTTP $code"
+            test "$code" -ge 200 -a "$code" -lt 400
+          done
+
+  android-apk:
+    name: Build & Publish Android APK
+    runs-on: ubuntu-latest
+    needs: [flutter-test, web-test]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -43,13 +142,8 @@ jobs:
           fi
           sed -i 's/-Xmx8G -XX:MaxMetaspaceSize=4G/-Xmx3G -XX:MaxMetaspaceSize=1G/' android/gradle.properties
 
-      - name: Install dependencies
+      - name: Install Flutter dependencies
         run: flutter pub get
-
-      - name: Analyze & run tests
-        run: |
-          flutter analyze --no-fatal-infos
-          flutter test
 
       - name: Configure release keystore (when secrets are set)
         id: signing
@@ -89,10 +183,15 @@ jobs:
           (cd release-assets && sha256sum Sakinah-Android.apk > Sakinah-Android.apk.sha256)
           SIZE_MB=$(awk "BEGIN {printf \"%.1f\", $(stat -c%s release-assets/Sakinah-Android.apk)/1048576}")
           SHA256=$(cut -d' ' -f1 release-assets/Sakinah-Android.apk.sha256)
-          TAG="${GITHUB_REF_NAME}"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+
+          PUBSPEC_VER=$(grep -E '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          TAG="v${PUBSPEC_VER}"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [ -n "${{ github.event.inputs.tag }}" ]; then
             TAG="${{ github.event.inputs.tag }}"
           fi
+
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "size_mb=$SIZE_MB" >> "$GITHUB_OUTPUT"
           echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
@@ -117,6 +216,8 @@ jobs:
             ## Sakinah — Quran & Halal Audio (${{ steps.assets.outputs.tag }})
 
             - **Direct APK Download:** `Sakinah-Android.apk` (**${{ steps.assets.outputs.size_mb }} MB**)
+            - **Download Page:** https://sakinah-download.vercel.app
+            - **Admin Dashboard:** https://sakinah-admin-beige.vercel.app
             - **Package ID:** `com.noorify.app.quran_app`
             - **Signing:** `${{ steps.signing.outputs.mode }}`
             - **SHA-256:** `${{ steps.assets.outputs.sha256 }}`
