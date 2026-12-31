@@ -89,15 +89,15 @@ class _LegalPolicyScreenState extends State<LegalPolicyScreen> {
               icon: Icons.badge_outlined,
               title: '1. Information We Collect',
               body:
-                  'Noorify works as a guest without requiring an account. If you choose to sign in with Google or email, we receive your display name, email address, and (for Google Sign-In) profile photo URL so we can personalize your profile and sync your library.\n\n'
+                  'Sakinah works as a guest without requiring an account. If you choose to sign in with Google or email, we receive your display name, email address, and (for Google Sign-In) profile photo URL so we can personalize your profile and sync your library.\n\n'
                   'Your liked Surahs, custom playlists, recently played history, playback progress, and offline audio downloads are stored locally on your device unless you explicitly configure a cloud sync endpoint or export a sync code.',
             ),
             const _PolicyCard(
               icon: Icons.ads_click_rounded,
               title: '2. Advertising (Google AdMob)',
               body:
-                  'For free users, Noorify displays interstitial ads between tracks and supports optional rewarded ads through Google AdMob (App ID: ca-app-pub-3984560152362064~4730795803).\n\n'
-                  'Google AdMob may automatically collect and share device identifiers (such as the Advertising ID), approximate location derived from IP address, diagnostics, and ad interaction data for ad delivery, analytics, and fraud prevention. Subscribed Noorify Plus users do not see ads between tracks.',
+                  'For free users, Sakinah displays interstitial ads between tracks and supports optional rewarded ads through Google AdMob (App ID: ca-app-pub-3984560152362064~4730795803).\n\n'
+                  'Google AdMob may automatically collect and share device identifiers (such as the Advertising ID), approximate location derived from IP address, diagnostics, and ad interaction data for ad delivery, analytics, and fraud prevention. Subscribed Sakinah Plus users do not see ads between tracks.',
             ),
             const _PolicyCard(
               icon: Icons.verified_user_outlined,
@@ -109,7 +109,7 @@ class _LegalPolicyScreenState extends State<LegalPolicyScreen> {
               icon: Icons.delete_forever_outlined,
               title: '4. Data Retention & Account Deletion',
               body:
-                  'You can permanently delete your Noorify account and clear local profile/library data anytime inside the app via Library → Account & Cloud Sync → Delete Account.\n\n'
+                  'You can permanently delete your Sakinah account and clear local profile/library data anytime inside the app via Library → Account & Cloud Sync → Delete Account.\n\n'
                   'You may also request account deletion externally using our web deletion page or by emailing ${LegalConfig.contactEmail}.',
             ),
             const _PolicyCard(
@@ -121,9 +121,9 @@ class _LegalPolicyScreenState extends State<LegalPolicyScreen> {
           ] else ...[
             const _PolicyCard(
               icon: Icons.workspace_premium_outlined,
-              title: '1. Noorify Plus Subscriptions',
+              title: '1. Sakinah Plus Subscriptions',
               body:
-                  'Noorify offers optional auto-renewing subscriptions through Google Play Billing:\n'
+                  'Sakinah offers optional auto-renewing subscriptions through Google Play Billing:\n'
                   '• Monthly Plan (noorify_plus_monthly)\n'
                   '• Annual Plan (noorify_plus_yearly)\n\n'
                   'Exact pricing in your local currency is always shown by Google Play before you confirm payment. Payment is charged to your Google Play account upon purchase confirmation.',
@@ -139,14 +139,14 @@ class _LegalPolicyScreenState extends State<LegalPolicyScreen> {
               icon: Icons.music_note_outlined,
               title: '3. Audio Streaming & Content',
               body:
-                  'Quran recitations and Halal vocal tracks are streamed from third-party public audio hosts. Offline downloads are unlocked with an active Noorify Plus subscription for personal, non-commercial listening inside the app.\n\n'
+                  'Quran recitations and Halal vocal tracks are streamed from third-party public audio hosts. Offline downloads are unlocked with an active Sakinah Plus subscription for personal, non-commercial listening inside the app.\n\n'
                   'Rights holders may request content removal by emailing ${LegalConfig.contactEmail}.',
             ),
             const _PolicyCard(
               icon: Icons.gavel_outlined,
               title: '4. Contact & Account Termination',
               body:
-                  'You may stop using Noorify and delete your account at any time from Account & Cloud Sync. For support, refunds under Google Play policies, or legal inquiries, contact ${LegalConfig.contactEmail}.',
+                  'You may stop using Sakinah and delete your account at any time from Account & Cloud Sync. For support, refunds under Google Play policies, or legal inquiries, contact ${LegalConfig.contactEmail}.',
             ),
           ],
 

@@ -2,6 +2,7 @@ import 'dart:math';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
@@ -15,13 +16,10 @@ import '../widgets/quran_ambient_video.dart';
 import '../widgets/track_tile.dart';
 import 'subscription_screen.dart';
 
-/// Full-screen luxury audio player with HD Quran visual backdrops, reciter portraits,
-/// glassmorphic controls, playback speed, sleep timer, offline downloads, and queue.
+/// Serene, GPU-optimized full-screen audio player with scoped position updates
+/// (no full-tree rebuilds on audio ticks) and minimal glassmorphic controls.
 class FullPlayerScreen extends StatefulWidget {
-  const FullPlayerScreen({
-    super.key,
-    this.enableVideoPlayback = true,
-  });
+  const FullPlayerScreen({super.key, this.enableVideoPlayback = true});
 
   final bool enableVideoPlayback;
 
@@ -32,16 +30,16 @@ class FullPlayerScreen extends StatefulWidget {
 class _FullPlayerScreenState extends State<FullPlayerScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _waveController;
-  double? _draggingSeconds;
   QuranVideoTheme _videoTheme = QuranVideoTheme.haramain;
+  bool _wasPlaying = false;
 
   @override
   void initState() {
     super.initState();
     _waveController = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 10),
-    )..repeat(reverse: true);
+      duration: const Duration(seconds: 8),
+    );
   }
 
   @override
@@ -50,15 +48,14 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
     super.dispose();
   }
 
-  String _formatDuration(Duration d) {
-    final totalSecs = d.inSeconds.clamp(0, 359999);
-    final hrs = totalSecs ~/ 3600;
-    final mins = (totalSecs % 3600) ~/ 60;
-    final secs = totalSecs % 60;
-    if (hrs > 0) {
-      return '$hrs:${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+  void _syncWaveAnimation(bool isPlaying) {
+    if (isPlaying == _wasPlaying) return;
+    _wasPlaying = isPlaying;
+    if (isPlaying) {
+      _waveController.repeat(reverse: true);
+    } else {
+      _waveController.stop();
     }
-    return '$mins:${secs.toString().padLeft(2, '0')}';
   }
 
   void _showSpeedSheet(BuildContext context, AudioPlayerService player) {
@@ -67,7 +64,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
       context: context,
       backgroundColor: AppTheme.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => SafeArea(
         child: Padding(
@@ -76,8 +73,8 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Playback Speed', style: Theme.of(ctx).textTheme.titleLarge),
-              const SizedBox(height: 12),
+              Text('Speed', style: Theme.of(ctx).textTheme.titleLarge),
+              const SizedBox(height: 14),
               Wrap(
                 spacing: 10,
                 runSpacing: 10,
@@ -89,7 +86,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
                       selectedColor: AppTheme.emerald,
                       labelStyle: TextStyle(
                         color: (player.playbackSpeed - s).abs() < 0.01
-                            ? Colors.black
+                            ? const Color(0xFF04130D)
                             : AppTheme.textPrimary,
                         fontWeight: FontWeight.w700,
                       ),
@@ -112,7 +109,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
       context: context,
       backgroundColor: AppTheme.surface,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => SafeArea(
         child: Column(
@@ -138,7 +135,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
                   Icons.bedtime_outlined,
                   color: AppTheme.goldSoft,
                 ),
-                title: Text('$mins minutes'),
+                title: Text('$mins min'),
                 onTap: () {
                   player.setSleepTimer(Duration(minutes: mins));
                   Navigator.pop(ctx);
@@ -149,7 +146,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
                 Icons.stop_circle_outlined,
                 color: AppTheme.emerald,
               ),
-              title: const Text('End of current Surah / Track'),
+              title: const Text('End of track'),
               onTap: () {
                 player.setSleepTimer(null, afterCurrentTrack: true);
                 Navigator.pop(ctx);
@@ -158,7 +155,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
             if (player.sleepRemaining != null || player.stopAfterCurrent)
               ListTile(
                 leading: const Icon(Icons.close_rounded, color: AppTheme.error),
-                title: const Text('Turn off Sleep Timer'),
+                title: const Text('Turn off'),
                 onTap: () {
                   player.setSleepTimer(null);
                   Navigator.pop(ctx);
@@ -177,7 +174,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
       backgroundColor: AppTheme.surface,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (ctx) => DraggableScrollableSheet(
         expand: false,
@@ -186,7 +183,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
         builder: (_, scrollCtrl) => Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              padding: const EdgeInsets.fromLTRB(20, 16, 12, 8),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -213,8 +210,8 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
                       kind: item.kind,
                       accentColor: item.accentColor,
                       imageAsset: item.imageAsset,
-                      size: 44,
-                      borderRadius: 8,
+                      size: 42,
+                      borderRadius: 10,
                       isPlaying: active && player.isPlaying,
                     ),
                     title: Text(
@@ -247,34 +244,65 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
 
   @override
   Widget build(BuildContext context) {
-    final player = context.watch<AudioPlayerService>();
-    final storage = context.watch<StorageService>();
-    final downloads = context.watch<DownloadService>();
-    final downloadAccess = context.watch<DownloadAccessService>();
-    final track = player.currentTrack;
+    final player = context.read<AudioPlayerService>();
+    final state = context.select<
+      AudioPlayerService,
+      ({
+        AudioTrack? track,
+        bool isPlaying,
+        bool isBuffering,
+        bool shuffle,
+        PlayerRepeatMode repeat,
+        double speed,
+        Duration? sleep,
+        bool stopAfter,
+        bool offline,
+        String? error,
+      })
+    >(
+      (p) => (
+        track: p.currentTrack,
+        isPlaying: p.isPlaying,
+        isBuffering: p.isBuffering,
+        shuffle: p.shuffle,
+        repeat: p.repeatMode,
+        speed: p.playbackSpeed,
+        sleep: p.sleepRemaining,
+        stopAfter: p.stopAfterCurrent,
+        offline: p.playingOfflineFile,
+        error: p.errorMessage,
+      ),
+    );
+
+    final track = state.track;
+    _syncWaveAnimation(state.isPlaying);
 
     if (track == null) {
       return const Scaffold(
         backgroundColor: AppTheme.background,
-        body: Center(child: Text('No audio selected.')),
+        body: Center(child: Text('No audio selected')),
       );
     }
 
+    final isLiked = context.select<StorageService, bool>(
+      (s) => s.isLiked(track.id),
+    );
+    final dlSupported = context.select<DownloadService, bool>(
+      (d) => d.supportedOnPlatform,
+    );
+    final isDownloaded = context.select<DownloadService, bool>(
+      (d) => d.isDownloaded(track.id),
+    );
+    final hasSub = context.select<DownloadAccessService, bool>(
+      (a) => a.hasSubscription,
+    );
     final isQuran = track.kind == AudioKind.quran;
-    final isLiked = storage.isLiked(track.id);
-    final maxSeconds = max(player.duration.inSeconds, 1).toDouble();
-    final currentSeconds =
-        (_draggingSeconds ?? player.position.inSeconds.toDouble()).clamp(
-          0.0,
-          maxSeconds,
-        );
 
     return Scaffold(
       backgroundColor: AppTheme.background,
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // High-definition scenic backdrop / looping video / blurred artwork
           Positioned.fill(
             child: QuranAmbientVideoBackdrop(
               theme: isQuran ? _videoTheme : QuranVideoTheme.classic,
@@ -285,78 +313,51 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
                       ? 'assets/images/quran_bg_haramain.jpg'
                       : 'assets/images/halal_epic_cover.jpg'),
               enableVideoPlayback: widget.enableVideoPlayback,
+              isActive: state.isPlaying,
             ),
           ),
-
           SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(18, 8, 18, 26),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
               child: Column(
                 children: [
-                  // Frosted top header bar
+                  // Minimal top bar
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      _GlassCircleButton(
+                      _GlassIconButton(
                         icon: Icons.keyboard_arrow_down_rounded,
                         size: 28,
                         onPressed: () => Navigator.of(context).pop(),
                       ),
                       Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: Column(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.36),
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: AppTheme.gold.withValues(alpha: 0.4),
-                                  ),
-                                ),
-                                child: Text(
-                                  isQuran
-                                      ? (player.playingOfflineFile
-                                            ? 'QURAN • OFFLINE'
-                                            : 'PLAYING QURAN')
-                                      : (player.playingOfflineFile
-                                            ? 'HALAL AUDIO • OFFLINE'
-                                            : 'HALAL AUDIO • VOCAL'),
-                                  style: const TextStyle(
-                                    color: AppTheme.goldSoft,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 1.2,
-                                  ),
+                        child: Column(
+                          children: [
+                            Text(
+                              track.artist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                                shadows: [
+                                  Shadow(color: Colors.black87, blurRadius: 8),
+                                ],
+                              ),
+                            ),
+                            if (state.offline)
+                              const Text(
+                                'Offline',
+                                style: TextStyle(
+                                  color: AppTheme.emerald,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              const SizedBox(height: 4),
-                              Text(
-                                track.artist,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 13.5,
-                                  fontWeight: FontWeight.w700,
-                                  shadows: [
-                                    Shadow(
-                                      color: Colors.black87,
-                                      blurRadius: 8,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
+                          ],
                         ),
                       ),
-                      _GlassCircleButton(
+                      _GlassIconButton(
                         icon: Icons.playlist_add_rounded,
                         tooltip: 'Add to Playlist',
                         onPressed: () =>
@@ -365,24 +366,25 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
                     ],
                   ),
 
-                  // High-Quality Visual Theme Switcher (Quran)
+                  // Compact visual theme switcher (Quran only)
                   if (isQuran) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     SingleChildScrollView(
                       scrollDirection: Axis.horizontal,
                       child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           for (final theme in QuranVideoTheme.values)
                             Padding(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
+                                horizontal: 3.5,
                               ),
-                              child: _BackdropThemePill(
+                              child: _BackdropThemeChip(
                                 theme: theme,
                                 selected: _videoTheme == theme,
-                                onTap: () =>
-                                    setState(() => _videoTheme = theme),
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _videoTheme = theme);
+                                },
                               ),
                             ),
                         ],
@@ -390,144 +392,121 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
                     ),
                   ],
 
-                  const SizedBox(height: 22),
-
-                  // Centerpiece Visual Card
-                  if (isQuran)
-                    _QuranReciterGlassCard(
-                      track: track,
-                      isPlaying: player.isPlaying,
-                      waveController: _waveController,
-                    )
-                  else
-                    LayoutBuilder(
-                      builder: (_, constraints) {
-                        final artSize = min(constraints.maxWidth - 28, 285.0);
-                        return Column(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(6),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(28),
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.22),
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.48),
-                                    blurRadius: 32,
-                                    offset: const Offset(0, 14),
+                  // Centerpiece artwork / reciter portrait
+                  Expanded(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        child: isQuran
+                            ? _QuranReciterFocal(
+                                track: track,
+                                isPlaying: state.isPlaying,
+                                waveController: _waveController,
+                              )
+                            : Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ArtworkTile(
+                                    kind: track.kind,
+                                    accentColor: track.accentColor,
+                                    imageAsset: track.imageAsset,
+                                    size: 248,
+                                    borderRadius: 24,
+                                    arabicText: track.arabicTitle,
+                                  ),
+                                  const SizedBox(height: 18),
+                                  _MiniEqualizer(
+                                    controller: _waveController,
+                                    isPlaying: state.isPlaying,
                                   ),
                                 ],
                               ),
-                              child: ArtworkTile(
-                                kind: track.kind,
-                                accentColor: track.accentColor,
-                                imageAsset: track.imageAsset,
-                                size: artSize,
-                                borderRadius: 22,
-                                arabicText: track.arabicTitle ?? track.title,
-                                badgeText: 'HALAL AUDIO',
-                              ),
-                            ),
-                            const SizedBox(height: 18),
-                            _MiniEqualizer(
-                              controller: _waveController,
-                              isPlaying: player.isPlaying,
-                            ),
-                          ],
-                        );
-                      },
+                      ),
                     ),
+                  ),
 
-                  const SizedBox(height: 22),
-
-                  // Frosted Glass Controls Panel
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(26),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                      child: Container(
-                        padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.46),
-                          borderRadius: BorderRadius.circular(26),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.14),
-                          ),
-                        ),
-                        child: Column(
-                          children: [
-                            // Title + Like button
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        track.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 20,
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        '${track.artist} • ${track.subtitle}',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.78,
-                                          ),
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                IconButton(
-                                  icon: Icon(
-                                    isLiked
-                                        ? Icons.favorite_rounded
-                                        : Icons.favorite_border_rounded,
-                                    color: isLiked
-                                        ? AppTheme.emerald
-                                        : Colors.white,
-                                    size: 27,
-                                  ),
-                                  onPressed: () => storage.toggleLike(track),
-                                ),
-                              ],
+                  // Frosted Glass Control Dock
+                  RepaintBoundary(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(26),
+                      child: BackdropFilter(
+                        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.48),
+                            borderRadius: BorderRadius.circular(26),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.12),
                             ),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          track.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 19,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          track.artist,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.72,
+                                            ),
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: Icon(
+                                      isLiked
+                                          ? Icons.favorite_rounded
+                                          : Icons.favorite_border_rounded,
+                                      color: isLiked
+                                          ? AppTheme.emerald
+                                          : Colors.white,
+                                      size: 26,
+                                    ),
+                                    onPressed: () {
+                                      HapticFeedback.lightImpact();
+                                      context
+                                          .read<StorageService>()
+                                          .toggleLike(track);
+                                    },
+                                  ),
+                                ],
+                              ),
 
-                            if (player.errorMessage != null) ...[
-                              const SizedBox(height: 10),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppTheme.error.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Row(
+                              if (state.error != null) ...[
+                                const SizedBox(height: 8),
+                                Row(
                                   children: [
                                     const Icon(
                                       Icons.wifi_off_rounded,
                                       color: AppTheme.error,
-                                      size: 18,
+                                      size: 16,
                                     ),
                                     const SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
-                                        player.errorMessage!,
+                                        state.error!,
                                         style: const TextStyle(
                                           color: Colors.white,
                                           fontSize: 12,
@@ -540,287 +519,202 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
                                     ),
                                   ],
                                 ),
-                              ),
-                            ],
+                              ],
 
-                            const SizedBox(height: 8),
+                              const SizedBox(height: 6),
+                              _PlayerSeekSection(player: player),
+                              const SizedBox(height: 8),
 
-                            // Refined Seeker
-                            SliderTheme(
-                              data: SliderTheme.of(context).copyWith(
-                                trackHeight: 3.6,
-                                activeTrackColor: AppTheme.emerald,
-                                inactiveTrackColor: Colors.white.withValues(
-                                  alpha: 0.22,
-                                ),
-                                thumbColor: AppTheme.goldSoft,
-                                overlayColor: AppTheme.emerald.withValues(
-                                  alpha: 0.22,
-                                ),
-                                thumbShape: const RoundSliderThumbShape(
-                                  enabledThumbRadius: 6.5,
-                                ),
-                              ),
-                              child: Slider(
-                                value: currentSeconds,
-                                min: 0,
-                                max: maxSeconds,
-                                onChanged: (val) =>
-                                    setState(() => _draggingSeconds = val),
-                                onChangeEnd: (val) {
-                                  setState(() => _draggingSeconds = null);
-                                  player.seek(Duration(seconds: val.round()));
-                                },
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                              ),
-                              child: Row(
+                              // Transport Controls
+                              Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    _formatDuration(
-                                      Duration(
-                                        seconds: currentSeconds.round(),
-                                      ),
+                                  IconButton(
+                                    icon: Icon(
+                                      Icons.shuffle_rounded,
+                                      color: state.shuffle
+                                          ? AppTheme.emerald
+                                          : Colors.white60,
                                     ),
-                                    style: TextStyle(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.72,
+                                    onPressed: player.toggleShuffle,
+                                  ),
+                                  IconButton(
+                                    iconSize: 34,
+                                    color: Colors.white,
+                                    icon: const Icon(
+                                      Icons.skip_previous_rounded,
+                                    ),
+                                    onPressed: () {
+                                      HapticFeedback.lightImpact();
+                                      player.playPrevious();
+                                    },
+                                  ),
+                                  GestureDetector(
+                                    onTap: () {
+                                      HapticFeedback.mediumImpact();
+                                      player.togglePlayPause();
+                                    },
+                                    child: Container(
+                                      width: 64,
+                                      height: 64,
+                                      decoration: BoxDecoration(
+                                        gradient: const LinearGradient(
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                          colors: [
+                                            AppTheme.emerald,
+                                            Color(0xFF159B6E),
+                                          ],
+                                        ),
+                                        shape: BoxShape.circle,
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: AppTheme.emerald.withValues(
+                                              alpha: 0.38,
+                                            ),
+                                            blurRadius: 18,
+                                            offset: const Offset(0, 6),
+                                          ),
+                                        ],
                                       ),
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
+                                      child: state.isBuffering
+                                          ? const Padding(
+                                              padding: EdgeInsets.all(19),
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2.6,
+                                                color: Color(0xFF04130D),
+                                              ),
+                                            )
+                                          : Icon(
+                                              state.isPlaying
+                                                  ? Icons.pause_rounded
+                                                  : Icons.play_arrow_rounded,
+                                              color: const Color(0xFF04130D),
+                                              size: 36,
+                                            ),
                                     ),
                                   ),
-                                  Text(
-                                    player.duration > Duration.zero
-                                        ? _formatDuration(player.duration)
-                                        : '--:--',
-                                    style: TextStyle(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.72,
-                                      ),
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
+                                  IconButton(
+                                    iconSize: 34,
+                                    color: Colors.white,
+                                    icon: const Icon(Icons.skip_next_rounded),
+                                    onPressed: () {
+                                      HapticFeedback.lightImpact();
+                                      player.playNext();
+                                    },
+                                  ),
+                                  IconButton(
+                                    icon: Icon(
+                                      state.repeat == PlayerRepeatMode.one
+                                          ? Icons.repeat_one_rounded
+                                          : Icons.repeat_rounded,
+                                      color:
+                                          state.repeat != PlayerRepeatMode.off
+                                          ? AppTheme.emerald
+                                          : Colors.white60,
                                     ),
+                                    onPressed: player.cycleRepeatMode,
                                   ),
                                 ],
                               ),
-                            ),
 
-                            const SizedBox(height: 10),
-
-                            // Luxury Transport Row
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                IconButton(
-                                  icon: Icon(
-                                    Icons.shuffle_rounded,
-                                    color: player.shuffle
-                                        ? AppTheme.emerald
-                                        : Colors.white.withValues(alpha: 0.72),
-                                  ),
-                                  onPressed: player.toggleShuffle,
-                                ),
-                                IconButton(
-                                  iconSize: 36,
-                                  color: Colors.white,
-                                  icon: const Icon(Icons.skip_previous_rounded),
-                                  onPressed: player.playPrevious,
-                                ),
-                                GestureDetector(
-                                  onTap: player.togglePlayPause,
-                                  child: Container(
-                                    width: 68,
-                                    height: 68,
-                                    decoration: BoxDecoration(
-                                      gradient: const LinearGradient(
-                                        begin: Alignment.topLeft,
-                                        end: Alignment.bottomRight,
-                                        colors: [
-                                          AppTheme.emerald,
-                                          Color(0xFF0FA968),
-                                        ],
+                              const SizedBox(height: 6),
+                              // Compact icon utility strip
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceAround,
+                                children: [
+                                  TextButton(
+                                    onPressed: () =>
+                                        _showSpeedSheet(context, player),
+                                    child: Text(
+                                      '${state.speed}x',
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
                                       ),
-                                      shape: BoxShape.circle,
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: AppTheme.emerald.withValues(
-                                            alpha: 0.45,
-                                          ),
-                                          blurRadius: 20,
-                                          offset: const Offset(0, 6),
-                                        ),
-                                      ],
-                                    ),
-                                    child: player.isBuffering
-                                        ? const Padding(
-                                            padding: EdgeInsets.all(20),
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2.8,
-                                              color: Colors.black,
-                                            ),
-                                          )
-                                        : Icon(
-                                            player.isPlaying
-                                                ? Icons.pause_rounded
-                                                : Icons.play_arrow_rounded,
-                                            color: Colors.black,
-                                            size: 38,
-                                          ),
-                                  ),
-                                ),
-                                IconButton(
-                                  iconSize: 36,
-                                  color: Colors.white,
-                                  icon: const Icon(Icons.skip_next_rounded),
-                                  onPressed: player.playNext,
-                                ),
-                                IconButton(
-                                  icon: Icon(
-                                    player.repeatMode == PlayerRepeatMode.one
-                                        ? Icons.repeat_one_rounded
-                                        : Icons.repeat_rounded,
-                                    color:
-                                        player.repeatMode !=
-                                            PlayerRepeatMode.off
-                                        ? AppTheme.emerald
-                                        : Colors.white.withValues(alpha: 0.72),
-                                  ),
-                                  onPressed: player.cycleRepeatMode,
-                                ),
-                              ],
-                            ),
-
-                            const SizedBox(height: 12),
-                            Divider(
-                              height: 1,
-                              color: Colors.white.withValues(alpha: 0.12),
-                            ),
-                            const SizedBox(height: 6),
-
-                            // Utility Controls: Speed, Timer, Queue, Offline Download
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceAround,
-                              children: [
-                                TextButton.icon(
-                                  onPressed: () =>
-                                      _showSpeedSheet(context, player),
-                                  icon: const Icon(
-                                    Icons.speed_rounded,
-                                    size: 17,
-                                    color: Colors.white70,
-                                  ),
-                                  label: Text(
-                                    '${player.playbackSpeed}x',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12.5,
                                     ),
                                   ),
-                                ),
-                                TextButton.icon(
-                                  onPressed: () =>
-                                      _showSleepTimerSheet(context, player),
-                                  icon: Icon(
-                                    Icons.bedtime_outlined,
-                                    size: 17,
-                                    color:
-                                        player.sleepRemaining != null ||
-                                            player.stopAfterCurrent
-                                        ? AppTheme.goldSoft
-                                        : Colors.white70,
-                                  ),
-                                  label: Text(
-                                    player.sleepRemaining != null
-                                        ? _formatDuration(
-                                            player.sleepRemaining!,
-                                          )
-                                        : player.stopAfterCurrent
-                                        ? 'End of Track'
-                                        : 'Timer',
-                                    style: TextStyle(
-                                      color:
-                                          player.sleepRemaining != null ||
-                                              player.stopAfterCurrent
-                                          ? AppTheme.goldSoft
-                                          : Colors.white,
-                                      fontSize: 12.5,
-                                    ),
-                                  ),
-                                ),
-                                TextButton.icon(
-                                  onPressed: () =>
-                                      _showQueueSheet(context, player),
-                                  icon: const Icon(
-                                    Icons.queue_music_rounded,
-                                    size: 17,
-                                    color: Colors.white70,
-                                  ),
-                                  label: Text(
-                                    'Queue (${player.queue.length})',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12.5,
-                                    ),
-                                  ),
-                                ),
-                                if (downloads.supportedOnPlatform)
                                   IconButton(
-                                    tooltip: downloads.isDownloaded(track.id)
-                                        ? 'Downloaded offline'
-                                        : downloadAccess.hasSubscription
-                                        ? 'Download offline'
-                                        : 'Subscribe to download offline',
+                                    tooltip: 'Sleep Timer',
                                     icon: Icon(
-                                      downloads.isDownloaded(track.id)
-                                          ? Icons.download_done_rounded
-                                          : Icons.download_for_offline_outlined,
-                                      color: downloads.isDownloaded(track.id)
-                                          ? AppTheme.emerald
-                                          : downloadAccess.hasSubscription
-                                          ? Colors.white70
-                                          : AppTheme.goldSoft,
+                                      Icons.bedtime_outlined,
+                                      size: 20,
+                                      color:
+                                          state.sleep != null || state.stopAfter
+                                          ? AppTheme.goldSoft
+                                          : Colors.white70,
                                     ),
-                                    onPressed: () async {
-                                      if (downloads.isDownloaded(track.id)) {
-                                        await downloads.deleteDownload(
-                                          track.id,
-                                        );
-                                        return;
-                                      }
-                                      if (!downloadAccess.hasSubscription) {
-                                        await openDownloadSubscriptionPrompt(
-                                          context,
-                                          trackTitle: track.title,
-                                        );
-                                        return;
-                                      }
-                                      final downloaded = await downloads
-                                          .downloadTrack(track);
-                                      if (!downloaded && context.mounted) {
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              downloads.lastError ??
-                                                  downloadAccess
-                                                      .statusMessage ??
-                                                  'Download failed.',
-                                            ),
-                                          ),
-                                        );
-                                      }
-                                    },
+                                    onPressed: () =>
+                                        _showSleepTimerSheet(context, player),
                                   ),
-                              ],
-                            ),
-                          ],
+                                  IconButton(
+                                    tooltip: 'Queue',
+                                    icon: const Icon(
+                                      Icons.queue_music_rounded,
+                                      size: 21,
+                                      color: Colors.white70,
+                                    ),
+                                    onPressed: () =>
+                                        _showQueueSheet(context, player),
+                                  ),
+                                  if (dlSupported)
+                                    IconButton(
+                                      tooltip: isDownloaded
+                                          ? 'Remove offline download'
+                                          : hasSub
+                                          ? 'Download offline'
+                                          : 'Subscribe to download',
+                                      icon: Icon(
+                                        isDownloaded
+                                            ? Icons.download_done_rounded
+                                            : Icons
+                                                  .download_for_offline_outlined,
+                                        size: 21,
+                                        color: isDownloaded
+                                            ? AppTheme.emerald
+                                            : hasSub
+                                            ? Colors.white70
+                                            : AppTheme.goldSoft,
+                                      ),
+                                      onPressed: () async {
+                                        final downloads = context
+                                            .read<DownloadService>();
+                                        if (isDownloaded) {
+                                          await downloads.deleteDownload(
+                                            track.id,
+                                          );
+                                          return;
+                                        }
+                                        if (!hasSub) {
+                                          await openDownloadSubscriptionPrompt(
+                                            context,
+                                            trackTitle: track.title,
+                                          );
+                                          return;
+                                        }
+                                        final ok = await downloads
+                                            .downloadTrack(track);
+                                        if (!ok && context.mounted) {
+                                          ScaffoldMessenger.of(
+                                            context,
+                                          ).showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                downloads.lastError ??
+                                                    'Download failed.',
+                                              ),
+                                            ),
+                                          );
+                                        }
+                                      },
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -835,8 +729,103 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
   }
 }
 
-class _GlassCircleButton extends StatelessWidget {
-  const _GlassCircleButton({
+/// Isolated seek bar + timestamps so only this widget updates on 200ms ticks.
+class _PlayerSeekSection extends StatefulWidget {
+  const _PlayerSeekSection({required this.player});
+
+  final AudioPlayerService player;
+
+  @override
+  State<_PlayerSeekSection> createState() => _PlayerSeekSectionState();
+}
+
+class _PlayerSeekSectionState extends State<_PlayerSeekSection> {
+  double? _draggingSeconds;
+
+  String _fmt(Duration d) {
+    final totalSecs = d.inSeconds.clamp(0, 359999);
+    final hrs = totalSecs ~/ 3600;
+    final mins = (totalSecs % 3600) ~/ 60;
+    final secs = totalSecs % 60;
+    if (hrs > 0) {
+      return '$hrs:${mins.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
+    }
+    return '$mins:${secs.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<Duration>(
+      valueListenable: widget.player.durationNotifier,
+      builder: (_, dur, _) {
+        final effectiveDur = dur > Duration.zero ? dur : widget.player.duration;
+        final maxSeconds = max(effectiveDur.inSeconds, 1).toDouble();
+        return ValueListenableBuilder<Duration>(
+          valueListenable: widget.player.positionNotifier,
+          builder: (_, pos, _) {
+            final current = (_draggingSeconds ?? pos.inSeconds.toDouble())
+                .clamp(0.0, maxSeconds);
+            return Column(
+              children: [
+                SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 3.2,
+                    activeTrackColor: AppTheme.emerald,
+                    inactiveTrackColor: Colors.white.withValues(alpha: 0.2),
+                    thumbColor: AppTheme.goldSoft,
+                    overlayColor: AppTheme.emerald.withValues(alpha: 0.22),
+                    thumbShape: const RoundSliderThumbShape(
+                      enabledThumbRadius: 6,
+                    ),
+                  ),
+                  child: Slider(
+                    value: current,
+                    min: 0,
+                    max: maxSeconds,
+                    onChanged: (v) => setState(() => _draggingSeconds = v),
+                    onChangeEnd: (v) {
+                      setState(() => _draggingSeconds = null);
+                      widget.player.seek(Duration(seconds: v.round()));
+                    },
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        _fmt(Duration(seconds: current.round())),
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.7),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        effectiveDur > Duration.zero
+                            ? _fmt(effectiveDur)
+                            : '--:--',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.7),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
+class _GlassIconButton extends StatelessWidget {
+  const _GlassIconButton({
     required this.icon,
     required this.onPressed,
     this.tooltip,
@@ -852,9 +841,9 @@ class _GlassCircleButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.36),
+        color: Colors.black.withValues(alpha: 0.34),
         shape: BoxShape.circle,
-        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
       ),
       child: IconButton(
         tooltip: tooltip,
@@ -865,8 +854,8 @@ class _GlassCircleButton extends StatelessWidget {
   }
 }
 
-class _BackdropThemePill extends StatelessWidget {
-  const _BackdropThemePill({
+class _BackdropThemeChip extends StatelessWidget {
+  const _BackdropThemeChip({
     required this.theme,
     required this.selected,
     required this.onTap,
@@ -881,41 +870,34 @@ class _BackdropThemePill extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        duration: AppTheme.fastMotion,
+        curve: AppTheme.smoothCurve,
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
         decoration: BoxDecoration(
           color: selected
               ? AppTheme.emerald
-              : Colors.black.withValues(alpha: 0.44),
-          borderRadius: BorderRadius.circular(20),
+              : Colors.black.withValues(alpha: 0.4),
+          borderRadius: BorderRadius.circular(18),
           border: Border.all(
             color: selected
                 ? AppTheme.emerald
-                : Colors.white.withValues(alpha: 0.22),
+                : Colors.white.withValues(alpha: 0.18),
           ),
-          boxShadow: selected
-              ? [
-                  BoxShadow(
-                    color: AppTheme.emerald.withValues(alpha: 0.35),
-                    blurRadius: 12,
-                  ),
-                ]
-              : null,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               theme.icon,
-              size: 14,
-              color: selected ? Colors.black : AppTheme.goldSoft,
+              size: 13.5,
+              color: selected ? const Color(0xFF04130D) : AppTheme.goldSoft,
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 5),
             Text(
               theme.label,
               style: TextStyle(
-                color: selected ? Colors.black : Colors.white,
-                fontSize: 12,
+                color: selected ? const Color(0xFF04130D) : Colors.white,
+                fontSize: 11.5,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -926,8 +908,8 @@ class _BackdropThemePill extends StatelessWidget {
   }
 }
 
-class _QuranReciterGlassCard extends StatelessWidget {
-  const _QuranReciterGlassCard({
+class _QuranReciterFocal extends StatelessWidget {
+  const _QuranReciterFocal({
     required this.track,
     required this.isPlaying,
     required this.waveController,
@@ -940,145 +922,110 @@ class _QuranReciterGlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final portraitAsset = track.imageAsset ?? 'assets/images/quran_cover.jpg';
+    final decodePx = (132 * MediaQuery.devicePixelRatioOf(context))
+        .round()
+        .clamp(160, 420);
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(28),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 126,
+          height: 126,
+          padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.32),
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(
-              color: AppTheme.gold.withValues(alpha: 0.32),
-              width: 1.1,
+            shape: BoxShape.circle,
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [AppTheme.gold, AppTheme.emerald],
             ),
-          ),
-          child: Column(
-            children: [
-              // Glowing Reciter Portrait Frame
-              Container(
-                width: 118,
-                height: 118,
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [AppTheme.gold, AppTheme.emerald],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.emerald.withValues(alpha: 0.35),
-                      blurRadius: 22,
-                    ),
-                  ],
-                ),
-                child: ClipOval(
-                  child: Image.asset(
-                    portraitAsset,
-                    fit: BoxFit.cover,
-                    alignment: Alignment.topCenter,
-                    errorBuilder: (_, _, _) => const ColoredBox(
-                      color: AppTheme.surfaceElevated,
-                      child: Icon(
-                        Icons.menu_book_rounded,
-                        color: AppTheme.goldSoft,
-                        size: 46,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              if (track.arabicTitle != null && track.arabicTitle!.isNotEmpty)
-                Text(
-                  track.arabicTitle!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 30,
-                    fontWeight: FontWeight.w800,
-                    height: 1.3,
-                    shadows: [
-                      Shadow(color: Colors.black87, blurRadius: 12),
-                    ],
-                  ),
-                ),
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.36),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text(
-                  track.subtitle,
-                  style: const TextStyle(
-                    color: AppTheme.goldSoft,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              _MiniEqualizer(
-                controller: waveController,
-                isPlaying: isPlaying,
+            boxShadow: [
+              BoxShadow(
+                color: AppTheme.emerald.withValues(alpha: 0.28),
+                blurRadius: 24,
               ),
             ],
           ),
+          child: ClipOval(
+            child: Image.asset(
+              portraitAsset,
+              fit: BoxFit.cover,
+              alignment: Alignment.topCenter,
+              cacheWidth: decodePx,
+              errorBuilder: (_, _, _) => const ColoredBox(
+                color: AppTheme.surfaceElevated,
+                child: Icon(
+                  Icons.menu_book_rounded,
+                  color: AppTheme.goldSoft,
+                  size: 46,
+                ),
+              ),
+            ),
+          ),
         ),
-      ),
+        const SizedBox(height: 18),
+        if (track.arabicTitle != null && track.arabicTitle!.isNotEmpty)
+          Text(
+            track.arabicTitle!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 32,
+              fontWeight: FontWeight.w800,
+              height: 1.25,
+              shadows: [Shadow(color: Colors.black87, blurRadius: 14)],
+            ),
+          ),
+        const SizedBox(height: 14),
+        _MiniEqualizer(controller: waveController, isPlaying: isPlaying),
+      ],
     );
   }
 }
 
 class _MiniEqualizer extends StatelessWidget {
-  const _MiniEqualizer({
-    required this.controller,
-    required this.isPlaying,
-  });
+  const _MiniEqualizer({required this.controller, required this.isPlaying});
 
   final AnimationController controller;
   final bool isPlaying;
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (_, _) {
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(20, (i) {
-            final phase = (controller.value * 2 * pi) + i * 0.52;
-            final h = isPlaying ? (6 + 15 * (0.5 + 0.5 * sin(phase))) : 5.0;
-            return AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              margin: const EdgeInsets.symmetric(horizontal: 2.3),
-              width: 3,
-              height: h,
-              decoration: BoxDecoration(
-                gradient: isPlaying
-                    ? const LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [AppTheme.goldSoft, AppTheme.emerald],
-                      )
-                    : null,
-                color: isPlaying ? null : Colors.white.withValues(alpha: 0.28),
-                borderRadius: BorderRadius.circular(3),
-              ),
-            );
-          }),
-        );
-      },
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: controller,
+        builder: (_, _) {
+          return SizedBox(
+            height: 22,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(16, (i) {
+                final phase = (controller.value * 2 * pi) + i * 0.55;
+                final h = isPlaying ? (5 + 14 * (0.5 + 0.5 * sin(phase))) : 4.5;
+                return Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 2.4),
+                  width: 3,
+                  height: h,
+                  decoration: BoxDecoration(
+                    gradient: isPlaying
+                        ? const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [AppTheme.goldSoft, AppTheme.emerald],
+                          )
+                        : null,
+                    color: isPlaying
+                        ? null
+                        : Colors.white.withValues(alpha: 0.28),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                );
+              }),
+            ),
+          );
+        },
+      ),
     );
   }
 }

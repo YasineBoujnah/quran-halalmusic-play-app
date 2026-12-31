@@ -7,8 +7,8 @@
 ---
 
 ## Project Snapshot
-- **Project Name:** `quran_app` (Display Name: **Noorify** — Quran & Halal Audio)
-- **Workspace:** `e:\my project\quran-app`
+- **Project Name:** `quran_app` (Display Name: **Sakinah** — Quran & Halal Audio; Android package `com.noorify.app.quran_app` preserved for OAuth, AdMob & Play Billing)
+- **Workspace:** `E:\Projects\quran-app`
 - **Framework / SDK:** Flutter `3.47.5` (stable) / Dart `3.13.4`
 - **Target Platforms:** Cross-platform Flutter (Android, iOS, Windows Desktop, Web)
 - **Core Concept:**
@@ -487,6 +487,25 @@
     - Legal Home: `https://noorify-legal.vercel.app/`
 - **Files Updated:**
   - `AI_PROGRESS_ETAPES.md`
+
+### [x] Étape 29 — Sakinah Rebrand, Custom App Icon, OLED Luxury UI/UX Redesign & Performance Overhaul
+- **Status:** Completed and verified
+- **Date:** 2026-12-31
+- **Actions Done:**
+  - **Rebrand to Sakinah (`سَكِينَة`):** Updated display name across Android (`AndroidManifest.xml`), iOS (`Info.plist`), Web (`index.html`, `manifest.json`), Windows (`main.cpp`, `Runner.rc`), audio notification channel, all Flutter UI screens, and hosted legal docs (`docs/index.html`, `docs/privacy-policy.html`, `docs/delete-account.html`). Preserved `com.noorify.app.quran_app` package ID, Play Billing SKUs (`noorify_plus_monthly`, `noorify_plus_yearly`), AdMob IDs, and SharedPreferences keys for zero-breakage upgrades.
+  - **New App Icon Across All Platforms:** Generated a minimalist emerald-obsidian & brushed champagne-gold crescent + soundwave icon (`assets/images/app_icon.png`) and exported all Android mipmaps (`mdpi`–`xxxhdpi`), Android adaptive icon (`mipmap-anydpi-v26/ic_launcher.xml` + `drawable-nodpi/ic_launcher_foreground.png` + `#081714` background), 15 iOS `AppIcon.appiconset` PNGs, Web favicon/PWA icons, and multi-size Windows `app_icon.ico`. Also updated Android launch splash screen (`launch_background.xml`, `styles.xml`) to deep obsidian `#070B0A` (no white cold-start flash).
+  - **OLED Luxury Palette & Smooth Transitions:** Upgraded `AppTheme` to OLED obsidian-pine (`#070B0A`), luminous jade emerald (`#22C58B`), champagne gold (`#E2C275`), and soft pearl ink (`#F2F6F4`); added `AppTheme.smoothRoute`, `AppTheme.modalRoute`, native platform `PageTransitionsTheme`, floating frosted-glass bottom dock with smooth `_FadeIndexedStack` + `ExcludeSemantics`, and tactile haptics.
+  - **Streamlined Low-Clutter UX (Less Text, Fewer Buttons, Fewer Taps):** Removed duplicate filter pills, redundant top Search button, noisy track badges, and verbose helper copy across Home, Search, Library, Playlist Detail, Full Player, Auth, and Subscription screens; added 1-tap play buttons on hero & reciter cards, swipe-to-skip on `MiniPlayer`, compact quick-collection cards (`Liked`, `Offline`, `Recent`) in Library, and Google-first 1-tap Auth layout.
+  - **Performance Overhaul:** Split `AudioPlayerService` high-frequency updates into `positionNotifier` / `durationNotifier` (`ValueNotifier<Duration>`) so audio ticks no longer call `notifyListeners()` or rebuild screens/lists; throttled `savePlaybackCheckpoint` disk writes from 5×/sec to every 5s during playback; deferred AdMob/Play Billing/AudioService warmup until after first frame (`addPostFrameCallback`); switched `TrackTile`, `MiniPlayer`, `HomeScreen`, and `FullPlayerScreen` to surgical `context.select`; added `cacheWidth` image downsampling, `RepaintBoundary`, and paused equalizer/backdrop animations when playback pauses.
+- **Files Created/Updated:**
+  - `assets/images/app_icon.png`, Android/iOS/Web/Windows launcher icons & dark launch splash XMLs
+  - `lib/core/theme/app_theme.dart`, `lib/core/config/legal_config.dart`, `lib/main.dart`
+  - `lib/services/audio_player_service.dart`, `lib/services/download_access_service.dart`
+  - `lib/widgets/artwork_tile.dart`, `lib/widgets/mini_player.dart`, `lib/widgets/track_tile.dart`, `lib/widgets/quran_ambient_video.dart`, `lib/widgets/ad_break_overlay.dart`
+  - `lib/screens/home_screen.dart`, `lib/screens/full_player_screen.dart`, `lib/screens/playlist_detail_screen.dart`, `lib/screens/search_screen.dart`, `lib/screens/library_screen.dart`, `lib/screens/auth_screen.dart`, `lib/screens/subscription_screen.dart`, `lib/screens/account_sync_screen.dart`, `lib/screens/legal_policy_screen.dart`
+  - `docs/index.html`, `docs/privacy-policy.html`, `docs/delete-account.html`
+  - `test/widget_test.dart`, `test/legal_policy_screen_test.dart`, `test/audio_player_service_test.dart`, `AI_PROGRESS_ETAPES.md`
+- **Verification:** `flutter analyze` passed (`No issues found!`, `5.5s`); `flutter test` passed (`20/20` tests, including the new `AudioPlayerService` zero-rebuild position-tick regression test); `flutter build apk --debug` succeeded (`√ Built build\app\outputs\flutter-apk\app-debug.apk`), confirming the new Android adaptive icons, dark splash XMLs, and manifest label compile cleanly.
 
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.

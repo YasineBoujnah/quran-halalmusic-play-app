@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
@@ -10,7 +11,7 @@ import '../widgets/artwork_tile.dart';
 import '../widgets/track_tile.dart';
 import 'subscription_screen.dart';
 
-/// Spotify-style playlist or reciter detail page with Play/Shuffle and filter bar.
+/// Streamlined playlist & reciter detail screen with less text and 1-tap play.
 class PlaylistDetailScreen extends StatefulWidget {
   const PlaylistDetailScreen({
     super.key,
@@ -31,8 +32,12 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final player = context.read<AudioPlayerService>();
-    final downloads = context.watch<DownloadService>();
-    final downloadAccess = context.watch<DownloadAccessService>();
+    final dlSupported = context.select<DownloadService, bool>(
+      (d) => d.supportedOnPlatform,
+    );
+    final hasSub = context.select<DownloadAccessService, bool>(
+      (a) => a.hasSubscription,
+    );
     final playlist = widget.playlist;
     final q = _filter.trim().toLowerCase();
     final tracks = q.isEmpty
@@ -47,27 +52,30 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
     return Scaffold(
       backgroundColor: AppTheme.background,
       body: CustomScrollView(
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
         slivers: [
           SliverAppBar(
-            expandedHeight: 270,
+            expandedHeight: 230,
             pinned: true,
             backgroundColor: AppTheme.surface,
             flexibleSpace: FlexibleSpaceBar(
-              background: Container(
+              background: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      playlist.accentColor.withValues(alpha: 0.72),
-                      playlist.secondaryColor.withValues(alpha: 0.55),
+                      playlist.accentColor.withValues(alpha: 0.65),
+                      playlist.secondaryColor.withValues(alpha: 0.45),
                       AppTheme.background,
                     ],
                   ),
                 ),
                 child: SafeArea(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 48, 20, 16),
+                    padding: const EdgeInsets.fromLTRB(20, 48, 20, 14),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
@@ -76,14 +84,9 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                           accentColor: playlist.accentColor,
                           secondaryColor: playlist.secondaryColor,
                           imageAsset: playlist.imageAsset,
-                          size: 132,
-                          borderRadius: 16,
-                          arabicText:
-                              widget.arabicHeader ??
-                              (playlist.kind == AudioKind.quran
-                                  ? 'القرآن الكريم'
-                                  : 'أناشيد إسلامية'),
-                          badgeText: playlist.badge,
+                          size: 118,
+                          borderRadius: 18,
+                          arabicText: widget.arabicHeader,
                         ),
                         const SizedBox(width: 16),
                         Expanded(
@@ -91,26 +94,6 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                             mainAxisAlignment: MainAxisAlignment.end,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.35),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  playlist.badge,
-                                  style: const TextStyle(
-                                    color: AppTheme.goldSoft,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.8,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
                               Text(
                                 playlist.title,
                                 maxLines: 2,
@@ -124,20 +107,11 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                playlist.subtitle,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppTheme.textPrimary,
-                                  fontSize: 13,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                '${playlist.tracks.length} tracks • ${playlist.kind.label}',
+                                '${playlist.tracks.length} tracks',
                                 style: const TextStyle(
                                   color: AppTheme.textSecondary,
-                                  fontSize: 12,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
                             ],
@@ -152,108 +126,96 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              padding: const EdgeInsets.fromLTRB(18, 8, 18, 12),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    playlist.description,
-                    style: const TextStyle(
-                      color: AppTheme.textSecondary,
-                      fontSize: 13.5,
-                      height: 1.4,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
                   Row(
                     children: [
                       Expanded(
                         child: FilledButton.icon(
                           style: FilledButton.styleFrom(
                             backgroundColor: AppTheme.emerald,
-                            foregroundColor: Colors.black,
-                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            foregroundColor: const Color(0xFF04130D),
+                            padding: const EdgeInsets.symmetric(vertical: 13),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(28),
+                              borderRadius: BorderRadius.circular(26),
                             ),
                           ),
                           onPressed: tracks.isEmpty
                               ? null
-                              : () => player.playPlaylist(
-                                  playlist.copyWith(tracks: tracks),
-                                ),
-                          icon: const Icon(Icons.play_arrow_rounded, size: 24),
+                              : () {
+                                  HapticFeedback.lightImpact();
+                                  player.playPlaylist(
+                                    playlist.copyWith(tracks: tracks),
+                                  );
+                                },
+                          icon: const Icon(Icons.play_arrow_rounded, size: 22),
                           label: const Text(
                             'Play All',
                             style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 14.5,
                             ),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      OutlinedButton.icon(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppTheme.textPrimary,
+                      const SizedBox(width: 10),
+                      IconButton.outlined(
+                        tooltip: 'Shuffle',
+                        style: IconButton.styleFrom(
                           side: const BorderSide(color: AppTheme.divider),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 20,
-                            vertical: 14,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(28),
-                          ),
+                          padding: const EdgeInsets.all(12),
                         ),
                         onPressed: tracks.isEmpty
                             ? null
-                            : () => player.playPlaylist(
-                                playlist.copyWith(tracks: tracks),
-                                shuffled: true,
-                              ),
+                            : () {
+                                HapticFeedback.lightImpact();
+                                player.playPlaylist(
+                                  playlist.copyWith(tracks: tracks),
+                                  shuffled: true,
+                                );
+                              },
                         icon: const Icon(Icons.shuffle_rounded, size: 20),
-                        label: const Text('Shuffle'),
                       ),
-                      if (downloads.supportedOnPlatform &&
-                          tracks.isNotEmpty) ...[
+                      if (dlSupported && tracks.isNotEmpty) ...[
                         const SizedBox(width: 8),
                         IconButton.outlined(
-                          tooltip: downloadAccess.hasSubscription
-                              ? 'Download first 5 tracks offline'
-                              : 'Subscribe to download offline',
+                          tooltip: hasSub
+                              ? 'Download first 5 offline'
+                              : 'Subscribe to download',
                           style: IconButton.styleFrom(
                             side: const BorderSide(color: AppTheme.divider),
-                            padding: const EdgeInsets.all(13),
+                            padding: const EdgeInsets.all(12),
                           ),
                           onPressed: () async {
-                            if (!downloadAccess.hasSubscription) {
+                            if (!hasSub) {
                               await openDownloadSubscriptionPrompt(
                                 context,
                                 trackTitle: playlist.title,
                               );
                               return;
                             }
+                            final downloads = context.read<DownloadService>();
                             final subset = tracks.take(5).toList();
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  'Downloading ${subset.length} tracks for offline listening...',
+                                  'Downloading ${subset.length} tracks...',
                                 ),
                               ),
                             );
                             await downloads.downloadTracks(subset);
-                            if (!context.mounted) return;
-                            if (downloads.lastError != null) {
+                            if (context.mounted &&
+                                downloads.lastError != null) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(downloads.lastError!),
-                                ),
+                                SnackBar(content: Text(downloads.lastError!)),
                               );
                             }
                           },
                           icon: Icon(
                             Icons.download_for_offline_outlined,
-                            color: downloadAccess.hasSubscription
+                            size: 20,
+                            color: hasSub
                                 ? AppTheme.emerald
                                 : AppTheme.goldSoft,
                           ),
@@ -262,12 +224,12 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                     ],
                   ),
                   if (playlist.tracks.length > 12) ...[
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     TextField(
                       onChanged: (val) => setState(() => _filter = val),
                       decoration: InputDecoration(
-                        hintText: 'Filter Surah or track inside playlist...',
-                        prefixIcon: const Icon(Icons.search_rounded),
+                        hintText: 'Filter Surahs...',
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
                         filled: true,
                         fillColor: AppTheme.surface,
                         border: OutlineInputBorder(
@@ -290,14 +252,14 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
               hasScrollBody: false,
               child: Center(
                 child: Text(
-                  'No matching tracks found.',
+                  'No tracks found',
                   style: TextStyle(color: AppTheme.textSecondary),
                 ),
               ),
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 120),
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 130),
               sliver: SliverList.builder(
                 itemCount: tracks.length,
                 itemBuilder: (context, index) {

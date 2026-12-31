@@ -89,13 +89,13 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.noorify.app" "\0"
-            VALUE "FileDescription", "quran_app" "\0"
+            VALUE "CompanyName", "Sakinah" "\0"
+            VALUE "FileDescription", "Sakinah — Quran & Halal Audio" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "quran_app" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.noorify.app. All rights reserved." "\0"
+            VALUE "InternalName", "sakinah" "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Yassine Boujnah. All rights reserved." "\0"
             VALUE "OriginalFilename", "quran_app.exe" "\0"
-            VALUE "ProductName", "quran_app" "\0"
+            VALUE "ProductName", "Sakinah" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

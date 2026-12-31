@@ -261,9 +261,7 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                         _runAuthAction(sync.signInWithGoogle);
                       } else {
                         Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const AuthScreen(),
-                          ),
+                          AppTheme.smoothRoute<void>(const AuthScreen()),
                         );
                       }
                     },
@@ -486,11 +484,12 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 8),
-          Container(
-            decoration: BoxDecoration(
-              color: AppTheme.surface,
+          Material(
+            color: AppTheme.surface,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: AppTheme.divider),
+              side: const BorderSide(color: AppTheme.divider),
             ),
             child: Column(
               children: [
@@ -507,8 +506,8 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () {
                     Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const LegalPolicyScreen(
+                      AppTheme.smoothRoute<void>(
+                        const LegalPolicyScreen(
                           initialSection: LegalSection.privacy,
                         ),
                       ),
@@ -529,8 +528,8 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () {
                     Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const LegalPolicyScreen(
+                      AppTheme.smoothRoute<void>(
+                        const LegalPolicyScreen(
                           initialSection: LegalSection.terms,
                         ),
                       ),
@@ -573,13 +572,13 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           backgroundColor: AppTheme.surfaceElevated,
-          title: const Text('Delete Noorify Account?'),
+          title: const Text('Delete Sakinah Account?'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text(
-                'This permanently deletes your Noorify account profile and signs you out. Note: deleting your account does not cancel an active Google Play subscription — manage billing in Google Play Store.',
+                'This permanently deletes your Sakinah account profile and signs you out. Note: deleting your account does not cancel an active Google Play subscription — manage billing in Google Play Store.',
                 style: TextStyle(
                   color: AppTheme.textSecondary,
                   fontSize: 13,

@@ -1,4 +1,8 @@
+import 'dart:async';
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import 'core/theme/app_theme.dart';
@@ -17,12 +21,23 @@ import 'widgets/mini_player.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const NoorifyApp());
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.light,
+      systemNavigationBarColor: AppTheme.background,
+      systemNavigationBarIconBrightness: Brightness.light,
+    ),
+  );
+  runApp(const SakinahApp());
 }
 
-/// Root application widget for Noorify — Quran & Halal Audio.
-class NoorifyApp extends StatefulWidget {
-  const NoorifyApp({
+/// Backward-compatible alias for tests or callers importing `NoorifyApp`.
+typedef NoorifyApp = SakinahApp;
+
+/// Root application widget for Sakinah — Quran & Halal Audio.
+class SakinahApp extends StatefulWidget {
+  const SakinahApp({
     super.key,
     this.catalogProvider,
     this.storageService,
@@ -42,10 +57,10 @@ class NoorifyApp extends StatefulWidget {
   final AdService? adService;
 
   @override
-  State<NoorifyApp> createState() => _NoorifyAppState();
+  State<SakinahApp> createState() => _SakinahAppState();
 }
 
-class _NoorifyAppState extends State<NoorifyApp> {
+class _SakinahAppState extends State<SakinahApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   late final StorageService _storage;
@@ -84,21 +99,36 @@ class _NoorifyAppState extends State<NoorifyApp> {
     _catalog = widget.catalogProvider ?? CatalogProvider();
     _player =
         widget.audioPlayerService ??
-        (AudioPlayerService(
+        AudioPlayerService(
           storage: _storage,
           downloads: _downloads,
           ads: _ads,
           downloadAccess: _downloadAccess,
-        )..initBackgroundControls());
-    _initializeLocalState();
+        );
+    _initializeApp();
   }
 
-  Future<void> _initializeLocalState() async {
-    await _storage.init();
-    await Future.wait([_downloads.init(), _authSync.init(), _catalog.init()]);
-    await _downloadAccess.init();
-    _ads.preloadInterstitial();
+  Future<void> _initializeApp() async {
+    // Critical path for instant first interactive paint
+    await Future.wait([_storage.init(), _catalog.init()]);
+    await Future.wait([_downloads.init(), _authSync.init()]);
     await _player.restoreLastSession();
+
+    // Defer heavy native SDK warmup (AdMob, Play Billing, AudioService)
+    // until after the first frame so cold launch stays silky smooth.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(_warmUpPlatformServices());
+    });
+  }
+
+  Future<void> _warmUpPlatformServices() async {
+    await _downloadAccess.init();
+    if (!mounted) return;
+    _ads.preloadInterstitial();
+    if (_ownsPlayer) {
+      await _player.initBackgroundControls();
+    }
   }
 
   @override
@@ -129,7 +159,7 @@ class _NoorifyAppState extends State<NoorifyApp> {
       ],
       child: MaterialApp(
         navigatorKey: _navigatorKey,
-        title: 'Noorify • Quran & Halal Audio',
+        title: 'Sakinah • Quran & Halal Audio',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.darkTheme(),
         builder: (context, child) => AdBreakListener(
@@ -142,7 +172,7 @@ class _NoorifyAppState extends State<NoorifyApp> {
   }
 }
 
-/// Spotify-style bottom navigation shell with persistent floating Mini-Player.
+/// Minimal floating-dock navigation shell with smooth tab fade and MiniPlayer.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -153,41 +183,190 @@ class MainShell extends StatefulWidget {
 class _MainShellState extends State<MainShell> {
   int _tabIndex = 0;
 
+  late final List<Widget> _pages = [
+    HomeScreen(onOpenSearchTab: () => _selectTab(1)),
+    const SearchScreen(),
+    const LibraryScreen(),
+  ];
+
+  void _selectTab(int idx) {
+    if (_tabIndex == idx) return;
+    HapticFeedback.selectionClick();
+    setState(() => _tabIndex = idx);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final pages = [
-      HomeScreen(onOpenSearchTab: () => setState(() => _tabIndex = 1)),
-      const SearchScreen(),
-      const LibraryScreen(),
-    ];
-
     return Scaffold(
       backgroundColor: AppTheme.background,
+      extendBody: true,
       body: Stack(
         children: [
-          IndexedStack(index: _tabIndex, children: pages),
-          const Positioned(left: 0, right: 0, bottom: 0, child: MiniPlayer()),
+          _FadeIndexedStack(index: _tabIndex, children: _pages),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const MiniPlayer(),
+                _GlassBottomDock(
+                  key: const Key('bottom-dock'),
+                  currentIndex: _tabIndex,
+                  onTap: _selectTab,
+                ),
+              ],
+            ),
+          ),
         ],
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _tabIndex,
-        onTap: (idx) => setState(() => _tabIndex = idx),
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.home_outlined),
-            activeIcon: Icon(Icons.home_rounded),
-            label: 'Home',
+    );
+  }
+}
+
+/// Preserves scroll position across tabs while animating opacity smoothly.
+class _FadeIndexedStack extends StatelessWidget {
+  const _FadeIndexedStack({
+    required this.index,
+    required this.children,
+  });
+
+  final int index;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (var i = 0; i < children.length; i++)
+          ExcludeSemantics(
+            excluding: i != index,
+            child: IgnorePointer(
+              ignoring: i != index,
+              child: AnimatedOpacity(
+                opacity: i == index ? 1.0 : 0.0,
+                duration: AppTheme.fastMotion,
+                curve: AppTheme.smoothCurve,
+                child: TickerMode(enabled: i == index, child: children[i]),
+              ),
+            ),
           ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.search_rounded),
-            label: 'Search',
+      ],
+    );
+  }
+}
+
+class _GlassBottomDock extends StatelessWidget {
+  const _GlassBottomDock({
+    super.key,
+    required this.currentIndex,
+    required this.onTap,
+  });
+
+  final int currentIndex;
+  final ValueChanged<int> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
+    return RepaintBoundary(
+      child: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: Container(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, bottomInset > 0 ? bottomInset : 10),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0A100E).withValues(alpha: 0.88),
+              border: Border(
+                top: BorderSide(
+                  color: Colors.white.withValues(alpha: 0.06),
+                ),
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _DockItem(
+                  label: 'Home',
+                  icon: Icons.home_outlined,
+                  activeIcon: Icons.home_rounded,
+                  selected: currentIndex == 0,
+                  onTap: () => onTap(0),
+                ),
+                _DockItem(
+                  label: 'Search',
+                  icon: Icons.search_rounded,
+                  activeIcon: Icons.search_rounded,
+                  selected: currentIndex == 1,
+                  onTap: () => onTap(1),
+                ),
+                _DockItem(
+                  label: 'Library',
+                  icon: Icons.library_music_outlined,
+                  activeIcon: Icons.library_music_rounded,
+                  selected: currentIndex == 2,
+                  onTap: () => onTap(2),
+                ),
+              ],
+            ),
           ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.library_music_outlined),
-            activeIcon: Icon(Icons.library_music_rounded),
-            label: 'Library',
-          ),
-        ],
+        ),
+      ),
+    );
+  }
+}
+
+class _DockItem extends StatelessWidget {
+  const _DockItem({
+    required this.label,
+    required this.icon,
+    required this.activeIcon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final IconData activeIcon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: AppTheme.fastMotion,
+        curve: AppTheme.smoothCurve,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
+        decoration: BoxDecoration(
+          color: selected
+              ? AppTheme.emerald.withValues(alpha: 0.14)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              selected ? activeIcon : icon,
+              size: 22,
+              color: selected ? AppTheme.emerald : AppTheme.textMuted,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: selected ? AppTheme.emerald : AppTheme.textMuted,
+                fontSize: 12.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

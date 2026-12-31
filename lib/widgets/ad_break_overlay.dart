@@ -66,9 +66,7 @@ class _AdBreakListenerState extends State<AdBreakListener> {
               onSubscribeTap: () {
                 navState.pop();
                 navState.push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const SubscriptionScreen(),
-                  ),
+                  AppTheme.smoothRoute<void>(const SubscriptionScreen()),
                 );
               },
             ),
@@ -189,7 +187,7 @@ class _InAppAdDialogState extends State<_InAppAdDialog> {
                   ),
                   SizedBox(height: 10),
                   Text(
-                    'Enjoy Uninterrupted Quran & Halal Audio',
+                    'Ad-Free Listening',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: AppTheme.textPrimary,
@@ -199,7 +197,7 @@ class _InAppAdDialogState extends State<_InAppAdDialog> {
                   ),
                   SizedBox(height: 6),
                   Text(
-                    'Subscribe to Noorify Plus to remove all ads between tracks and unlock offline downloads.',
+                    'Upgrade to Sakinah Plus for zero ads & offline downloads.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: AppTheme.textSecondary,

@@ -21,11 +21,12 @@ void main() {
 
     await tester.tap(find.text('Terms & Billing'));
     await tester.pumpAndSettle();
-    expect(find.text('1. Noorify Plus Subscriptions'), findsOneWidget);
+    expect(find.text('1. Sakinah Plus Subscriptions'), findsOneWidget);
     expect(find.text('2. Auto-Renewal & Cancellation'), findsOneWidget);
   });
 
-  test('LegalConfig exposes public GitHub Pages compliance URLs', () {
+  test('LegalConfig exposes Sakinah brand and public GitHub Pages compliance URLs', () {
+    expect(LegalConfig.appName, 'Sakinah');
     expect(
       LegalConfig.privacyPolicyUrl,
       'https://yasineboujnah.github.io/quran-halalmusic-play-app/privacy-policy.html',

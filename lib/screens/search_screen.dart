@@ -8,7 +8,7 @@ import '../services/catalog_provider.dart';
 import '../widgets/track_tile.dart';
 import 'playlist_detail_screen.dart';
 
-/// Spotify-style Search & Browse Categories screen for Quran and Halal Music.
+/// Clean, minimal Search & Browse screen for Surahs, reciters, and Halal music.
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
 
@@ -31,12 +31,10 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget build(BuildContext context) {
     final catalog = context.watch<CatalogProvider>();
     final player = context.read<AudioPlayerService>();
-    final results = _query.trim().isEmpty
+    final hasQuery = _query.trim().isNotEmpty;
+    final results = !hasQuery
         ? const <AudioTrack>[]
-        : catalog.searchTracks(
-            _query,
-            preferredReciterId: _preferredReciterId,
-          );
+        : catalog.searchTracks(_query, preferredReciterId: _preferredReciterId);
 
     final browseCategories = [
       ...catalog.quranPlaylists,
@@ -46,27 +44,28 @@ class _SearchScreenState extends State<SearchScreen> {
     return SafeArea(
       bottom: false,
       child: CustomScrollView(
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
         slivers: [
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Search',
-                    style: Theme.of(context)
-                        .textTheme
-                        .headlineMedium
-                        ?.copyWith(fontSize: 26),
+                    style: Theme.of(
+                      context,
+                    ).textTheme.headlineMedium?.copyWith(fontSize: 25),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _controller,
                     onChanged: (val) => setState(() => _query = val),
                     decoration: InputDecoration(
-                      hintText:
-                          'Search Surahs, Yasser Al-Dosari, Maher Zain, sleep...',
+                      hintText: 'Surahs, reciters, nasheeds...',
                       prefixIcon: const Icon(Icons.search_rounded),
                       suffixIcon: _query.isNotEmpty
                           ? IconButton(
@@ -80,112 +79,105 @@ class _SearchScreenState extends State<SearchScreen> {
                       filled: true,
                       fillColor: AppTheme.surfaceElevated,
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(16),
                         borderSide: BorderSide.none,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 10),
-                  // Preferred reciter quick switch for Surah search results
-                  SizedBox(
-                    height: 36,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: catalog.reciters.take(6).length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 8),
-                      itemBuilder: (_, idx) {
-                        final reciter = catalog.reciters[idx];
-                        final selected = reciter.id == _preferredReciterId;
-                        return ChoiceChip(
-                          label: Text(reciter.name),
-                          selected: selected,
-                          selectedColor: AppTheme.emerald,
-                          backgroundColor: AppTheme.surface,
-                          labelStyle: TextStyle(
-                            color: selected
-                                ? Colors.black
-                                : AppTheme.textSecondary,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                          onSelected: (_) => setState(
-                            () => _preferredReciterId = reciter.id,
-                          ),
-                        );
-                      },
+                  if (hasQuery) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 36,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: catalog.reciters.take(6).length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (_, idx) {
+                          final reciter = catalog.reciters[idx];
+                          final selected = reciter.id == _preferredReciterId;
+                          return ChoiceChip(
+                            label: Text(reciter.name),
+                            selected: selected,
+                            selectedColor: AppTheme.emerald,
+                            backgroundColor: AppTheme.surface,
+                            labelStyle: TextStyle(
+                              color: selected
+                                  ? const Color(0xFF04130D)
+                                  : AppTheme.textSecondary,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                            onSelected: (_) => setState(
+                              () => _preferredReciterId = reciter.id,
+                            ),
+                          );
+                        },
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
           ),
-          if (_query.trim().isEmpty) ...[
+          if (!hasQuery) ...[
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 12),
                 child: Text(
-                  'Browse Playlists & Vibes',
+                  'Browse',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 120),
+              padding: const EdgeInsets.fromLTRB(18, 0, 18, 150),
               sliver: SliverGrid.builder(
                 itemCount: browseCategories.length,
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: 2,
                   mainAxisSpacing: 12,
                   crossAxisSpacing: 12,
-                  childAspectRatio: 1.75,
+                  childAspectRatio: 1.8,
                 ),
                 itemBuilder: (context, index) {
                   final pl = browseCategories[index];
                   return GestureDetector(
                     onTap: () {
                       Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => PlaylistDetailScreen(playlist: pl),
+                        AppTheme.smoothRoute<void>(
+                          PlaylistDetailScreen(playlist: pl),
                         ),
                       );
                     },
                     child: Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(18),
                         gradient: LinearGradient(
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                           colors: [
-                            pl.accentColor.withValues(alpha: 0.9),
+                            pl.accentColor.withValues(alpha: 0.85),
                             pl.secondaryColor,
                           ],
                         ),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.1),
+                        ),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            pl.kind.label.toUpperCase(),
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.8,
-                            ),
+                      child: Align(
+                        alignment: Alignment.bottomLeft,
+                        child: Text(
+                          pl.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14.5,
+                            height: 1.2,
                           ),
-                          Text(
-                            pl.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14.5,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   );
@@ -197,24 +189,21 @@ class _SearchScreenState extends State<SearchScreen> {
               hasScrollBody: false,
               child: Center(
                 child: Text(
-                  'No matching Surahs, reciters, or nasheeds.',
+                  'No matches found',
                   style: TextStyle(color: AppTheme.textSecondary),
                 ),
               ),
             ),
           ] else ...[
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 8, 120),
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 150),
               sliver: SliverList.builder(
                 itemCount: results.length,
                 itemBuilder: (context, index) {
                   final track = results[index];
                   return TrackTile(
                     track: track,
-                    onTap: () => player.playTrack(
-                      track,
-                      contextQueue: results,
-                    ),
+                    onTap: () => player.playTrack(track, contextQueue: results),
                   );
                 },
               ),

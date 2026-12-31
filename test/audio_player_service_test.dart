@@ -284,7 +284,7 @@ void main() {
         final downloaded = await downloads.downloadTrack(track1);
 
         expect(downloaded, isFalse);
-        expect(downloads.lastError, contains('Subscribe to Noorify Plus'));
+        expect(downloads.lastError, contains('Subscribe to Sakinah Plus'));
         expect(downloads.isDownloaded(track1.id), isFalse);
 
         await access.activatePreviewSubscription();
@@ -292,6 +292,32 @@ void main() {
 
         access.dispose();
         downloads.dispose();
+      },
+    );
+
+    test(
+      'position ticks update positionNotifier without firing full ChangeNotifier rebuilds',
+      () async {
+        final backend = FakeAudioBackend();
+        final service = AudioPlayerService(
+          backend: backend,
+          enableBackgroundService: false,
+        );
+        await service.playTrack(track1);
+
+        var listenerCalls = 0;
+        service.addListener(() => listenerCalls++);
+
+        backend.positionController.add(const Duration(seconds: 1));
+        backend.positionController.add(const Duration(seconds: 2));
+        backend.positionController.add(const Duration(seconds: 3));
+        await Future<void>.delayed(Duration.zero);
+
+        expect(service.position, const Duration(seconds: 3));
+        expect(service.positionNotifier.value, const Duration(seconds: 3));
+        expect(listenerCalls, 0);
+
+        service.dispose();
       },
     );
   });

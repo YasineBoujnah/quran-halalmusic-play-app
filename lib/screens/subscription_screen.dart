@@ -11,24 +11,19 @@ import '../widgets/user_avatar.dart';
 import 'auth_screen.dart';
 import 'legal_policy_screen.dart';
 
-/// Navigates an unsubscribed user who tapped Download directly to the Subscription
-/// plans screen with a clear banner explaining that offline downloads require Noorify Plus.
+/// Opens Sakinah Plus plans with a clear download-required banner when unsubscribed.
 Future<void> openDownloadSubscriptionPrompt(
   BuildContext context, {
   String? trackTitle,
 }) async {
   await Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => SubscriptionScreen(
-        requiredForDownload: true,
-        trackTitle: trackTitle,
-      ),
+    AppTheme.smoothRoute<void>(
+      SubscriptionScreen(requiredForDownload: true, trackTitle: trackTitle),
     ),
   );
 }
 
-/// Luxury Spotify-inspired Subscription screen backed strictly by real Google Play Billing
-/// and live Google AdMob / Firebase verification status (zero fake activation buttons).
+/// Clean, luxury Sakinah Plus Subscription screen backed by real Google Play Billing.
 class SubscriptionScreen extends StatefulWidget {
   const SubscriptionScreen({
     super.key,
@@ -53,7 +48,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     ).showSnackBar(SnackBar(content: Text('$label copied')));
   }
 
-  Future<void> _openGoogleMonetizationSetupSheet(
+  Future<void> _openSetupSheet(
     BuildContext context,
     AuthSyncService auth,
     DownloadAccessService access,
@@ -73,81 +68,49 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppTheme.gold.withValues(alpha: 0.16),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Icon(
-                        Icons.storefront_rounded,
-                        color: AppTheme.goldSoft,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Google Play & AdMob Setup',
-                            style: TextStyle(
-                              color: AppTheme.textPrimary,
-                              fontSize: 17,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          Text(
-                            'Real billing & ad revenue linked to your Google account',
-                            style: TextStyle(
-                              color: AppTheme.textSecondary,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                const Text(
+                  'Play Billing & AdMob Status',
+                  style: TextStyle(
+                    color: AppTheme.textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-                const SizedBox(height: 16),
-                _SetupChecklistTile(
+                const SizedBox(height: 14),
+                _SetupRow(
                   done: auth.isSignedIn,
-                  title: '1. Google Account Sign-In',
+                  title: 'Google Account',
                   subtitle: auth.isSignedIn
-                      ? 'Signed in as ${auth.account!.email}'
-                      : 'Sign in with Google first to bind subscriptions to your account.',
+                      ? auth.account!.email
+                      : 'Sign in required',
                 ),
                 const SizedBox(height: 8),
-                _SetupChecklistTile(
+                _SetupRow(
                   done: access.storeProductReady,
-                  title: '2. Google Play Console Subscriptions',
+                  title: 'Play Console Subscriptions',
                   subtitle: access.storeProductReady
-                      ? 'Live products loaded (${MonetizationConfig.monthlyProductId}, ${MonetizationConfig.yearlyProductId})'
-                      : 'Upload signed .aab to Internal Testing & activate products: ${MonetizationConfig.monthlyProductId} & ${MonetizationConfig.yearlyProductId}',
+                      ? 'Connected'
+                      : '${MonetizationConfig.monthlyProductId}, ${MonetizationConfig.yearlyProductId}',
                 ),
                 const SizedBox(height: 8),
-                _SetupChecklistTile(
+                _SetupRow(
                   done: access.purchaseReady,
-                  title: '3. Server-Side Purchase Verification',
+                  title: 'Purchase Verification',
                   subtitle: access.purchaseReady
-                      ? 'Firebase verifier ready (validateGooglePlaySubscription).'
+                      ? 'Ready'
                       : access.purchaseReadinessMessage,
                 ),
                 const SizedBox(height: 8),
-                _SetupChecklistTile(
+                _SetupRow(
                   done: MonetizationConfig.hasProductionAdUnits,
-                  title: '4. Google AdMob Live Ad Units',
-                  subtitle: MonetizationConfig.hasProductionAdUnits
-                      ? (MonetizationConfig.usingTestAdUnits
-                            ? 'Live AdMob App ID & Interstitial/Rewarded IDs saved (auto-uses safe Google test ads in debug builds, live ads in release builds).'
-                            : 'Live AdMob production ad units active.')
-                      : 'Currently using Google test AdMob IDs. Add your live App ID & Interstitial/Rewarded Unit IDs to earn revenue.',
+                  title: 'Google AdMob',
+                  subtitle: MonetizationConfig.usingTestAdUnits
+                      ? 'Live IDs saved (safe test ads in debug)'
+                      : 'Live production ads active',
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 _CopyIdChip(
-                  label: 'Android Package ID',
+                  label: 'Package ID',
                   value: AuthConfig.androidPackageName,
                   onCopy: () => _copy(
                     context,
@@ -155,18 +118,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     AuthConfig.androidPackageName,
                   ),
                 ),
-                const SizedBox(height: 8),
-                _CopyIdChip(
-                  label: 'Play Subscription Product IDs',
-                  value:
-                      '${MonetizationConfig.monthlyProductId}, ${MonetizationConfig.yearlyProductId}',
-                  onCopy: () => _copy(
-                    context,
-                    'Subscription IDs',
-                    '${MonetizationConfig.monthlyProductId}, ${MonetizationConfig.yearlyProductId}',
-                  ),
-                ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 FilledButton.icon(
                   onPressed: access.busy
                       ? null
@@ -174,8 +126,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           await access.refreshStoreProducts();
                           if (ctx.mounted) Navigator.pop(ctx);
                         },
-                  icon: const Icon(Icons.refresh_rounded),
-                  label: const Text('Refresh Google Play Products'),
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: const Text('Refresh Products'),
                 ),
               ],
             ),
@@ -193,7 +145,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     if (!auth.isSignedIn) {
       await Navigator.of(
         context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const AuthScreen()));
+      ).push(AppTheme.smoothRoute<void>(const AuthScreen()));
       return;
     }
 
@@ -202,14 +154,13 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       return;
     }
 
-    // Attempt a live Google Play query first before showing setup checklist
     await access.refreshStoreProducts();
     if (!context.mounted) return;
 
     if (access.storeProductReady && access.purchaseReady) {
       await access.buySubscription(yearly: _yearlySelected);
     } else {
-      await _openGoogleMonetizationSetupSheet(context, auth, access);
+      await _openSetupSheet(context, auth, access);
     }
   }
 
@@ -223,97 +174,58 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
     final ctaLabel = !auth.isSignedIn
         ? 'Sign in with Google to Subscribe'
-        : access.storeProductReady && access.purchaseReady
-        ? 'Subscribe with ${access.storeName}'
         : 'Subscribe with ${access.storeName}';
 
     return Scaffold(
       backgroundColor: AppTheme.background,
       body: CustomScrollView(
+        physics: const BouncingScrollPhysics(
+          parent: AlwaysScrollableScrollPhysics(),
+        ),
         slivers: [
           SliverAppBar(
             pinned: true,
-            expandedHeight: 220,
+            expandedHeight: 185,
             backgroundColor: AppTheme.surface,
             flexibleSpace: FlexibleSpaceBar(
-              background: Container(
+              background: DecoratedBox(
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      Color(0xFF1A4D38),
-                      Color(0xFF0E291E),
+                      Color(0xFF143C2E),
+                      Color(0xFF0A1D16),
                       AppTheme.background,
                     ],
                   ),
                 ),
                 child: SafeArea(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 48, 20, 18),
+                    padding: const EdgeInsets.fromLTRB(20, 48, 20, 16),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.end,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
+                        Text(
+                          active ? 'SAKINAH PLUS ACTIVE' : 'SAKINAH PLUS',
+                          style: TextStyle(
                             color: active
-                                ? AppTheme.emerald.withValues(alpha: 0.22)
-                                : AppTheme.gold.withValues(alpha: 0.22),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(
-                              color: active ? AppTheme.emerald : AppTheme.gold,
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                active
-                                    ? Icons.verified_rounded
-                                    : Icons.workspace_premium_rounded,
-                                size: 15,
-                                color: active
-                                    ? AppTheme.emerald
-                                    : AppTheme.goldSoft,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                active
-                                    ? 'NOORIFY PLUS ACTIVE'
-                                    : 'GOOGLE PLAY SUBSCRIPTION',
-                                style: TextStyle(
-                                  color: active
-                                      ? AppTheme.emerald
-                                      : AppTheme.goldSoft,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 10.5,
-                                  letterSpacing: 0.85,
-                                ),
-                              ),
-                            ],
+                                ? AppTheme.emerald
+                                : AppTheme.goldSoft,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 11,
+                            letterSpacing: 1.2,
                           ),
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 6),
                         const Text(
-                          'Pure Quran & Halal Audio,\nZero Interruptions',
+                          'Zero Ads. Unlimited Offline.',
                           style: TextStyle(
                             color: Colors.white,
                             fontSize: 25,
                             fontWeight: FontWeight.w800,
-                            height: 1.16,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          'Billed securely via Google Play • Cancel anytime in Play Store',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.72),
-                            fontSize: 12,
+                            letterSpacing: -0.5,
                           ),
                         ),
                       ],
@@ -324,31 +236,25 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
             ),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
+            padding: const EdgeInsets.fromLTRB(18, 12, 18, 40),
             sliver: SliverList.list(
               children: [
                 if (widget.requiredForDownload && !active) ...[
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          AppTheme.gold.withValues(alpha: 0.22),
-                          AppTheme.emerald.withValues(alpha: 0.14),
-                        ],
-                      ),
+                      color: AppTheme.gold.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(
-                        color: AppTheme.gold.withValues(alpha: 0.7),
+                        color: AppTheme.gold.withValues(alpha: 0.55),
                       ),
                     ),
                     child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Icon(
                           Icons.lock_outline_rounded,
                           color: AppTheme.goldSoft,
-                          size: 24,
+                          size: 22,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
@@ -360,21 +266,20 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                                 style: TextStyle(
                                   color: AppTheme.goldSoft,
                                   fontWeight: FontWeight.w800,
-                                  fontSize: 14.5,
+                                  fontSize: 14,
                                 ),
                               ),
-                              const SizedBox(height: 3),
-                              Text(
-                                widget.trackTitle != null &&
-                                        widget.trackTitle!.trim().isNotEmpty
-                                    ? 'You need a Noorify Plus subscription to download "${widget.trackTitle}" for offline listening. Choose a plan below.'
-                                    : 'You need a Noorify Plus subscription to download Surahs & Halal tracks offline. Choose a plan below.',
-                                style: const TextStyle(
-                                  color: AppTheme.textPrimary,
-                                  fontSize: 12.5,
-                                  height: 1.35,
+                              if (widget.trackTitle != null &&
+                                  widget.trackTitle!.trim().isNotEmpty)
+                                Text(
+                                  widget.trackTitle!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppTheme.textPrimary,
+                                    fontSize: 12,
+                                  ),
                                 ),
-                              ),
                             ],
                           ),
                         ),
@@ -383,93 +288,14 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
-                // Connected Google Account banner
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: auth.isSignedIn
-                          ? AppTheme.emerald.withValues(alpha: 0.5)
-                          : AppTheme.divider,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      UserAvatar(account: auth.account, radius: 22),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              auth.isSignedIn
-                                  ? auth.account!.displayName
-                                  : 'Connect Your Google Account',
-                              style: const TextStyle(
-                                color: AppTheme.textPrimary,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14.5,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              auth.isSignedIn
-                                  ? auth.account!.email
-                                  : 'Required to tie your real Google Play subscription to your profile',
-                              style: const TextStyle(
-                                color: AppTheme.textSecondary,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (!auth.isSignedIn)
-                        FilledButton(
-                          style: FilledButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 8,
-                            ),
-                            minimumSize: Size.zero,
-                          ),
-                          onPressed: () {
-                            Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const AuthScreen(),
-                              ),
-                            );
-                          },
-                          child: const Text('Sign In'),
-                        )
-                      else
-                        const Icon(
-                          Icons.verified_user_rounded,
-                          color: AppTheme.emerald,
-                          size: 20,
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 18),
 
-                // Real Plan Selection Cards immediately visible at top
-                Text(
-                  'Choose Your Subscription Plan',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 10),
+                // Plan selection cards
                 Row(
                   children: [
                     Expanded(
                       child: _PlanTile(
                         title: 'Monthly',
                         price: monthlyProduct?.price ?? '\$2.99 / mo',
-                        subLabel: monthlyProduct != null
-                            ? 'Google Play Live'
-                            : MonetizationConfig.monthlyProductId,
                         badge: 'FLEXIBLE',
                         selected: !_yearlySelected,
                         onTap: () => setState(() => _yearlySelected = false),
@@ -480,10 +306,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       child: _PlanTile(
                         title: 'Annual',
                         price: yearlyProduct?.price ?? '\$24.99 / yr',
-                        subLabel: yearlyProduct != null
-                            ? 'Google Play Live'
-                            : MonetizationConfig.yearlyProductId,
-                        badge: 'BEST VALUE • SAVE 30%',
+                        badge: 'SAVE 30%',
                         selected: _yearlySelected,
                         onTap: () => setState(() => _yearlySelected = true),
                       ),
@@ -492,12 +315,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                if (active) ...[
+                if (active)
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: AppTheme.emerald.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: AppTheme.emerald),
                     ),
                     child: const Row(
@@ -509,22 +332,22 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                         SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Noorify Plus is verified & active! Ads are disabled and offline downloads are unlocked.',
+                            'Sakinah Plus is active.',
                             style: TextStyle(
                               color: AppTheme.textPrimary,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
                       ],
                     ),
-                  ),
-                ] else ...[
+                  )
+                else ...[
                   FilledButton.icon(
                     style: FilledButton.styleFrom(
                       backgroundColor: AppTheme.gold,
-                      foregroundColor: Colors.black,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      foregroundColor: const Color(0xFF141005),
+                      padding: const EdgeInsets.symmetric(vertical: 15),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(28),
                       ),
@@ -538,7 +361,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                             height: 18,
                             child: CircularProgressIndicator(
                               strokeWidth: 2.2,
-                              color: Colors.black,
+                              color: Color(0xFF141005),
                             ),
                           )
                         : Icon(
@@ -554,107 +377,108 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      TextButton.icon(
+                      TextButton(
                         onPressed: access.busy ? null : access.restorePurchases,
-                        icon: const Icon(Icons.restore_rounded, size: 17),
-                        label: const Text('Restore Purchases'),
+                        child: const Text('Restore Purchases'),
                       ),
-                      const SizedBox(width: 6),
-                      TextButton.icon(
+                      const Text(
+                        '•',
+                        style: TextStyle(color: AppTheme.textMuted),
+                      ),
+                      TextButton(
                         onPressed: access.busy
                             ? null
-                            : () => _openGoogleMonetizationSetupSheet(
-                                context,
-                                auth,
-                                access,
-                              ),
-                        icon: const Icon(Icons.tune_rounded, size: 17),
-                        label: const Text('Billing & AdMob Setup'),
+                            : () => _openSetupSheet(context, auth, access),
+                        child: const Text('Billing Status'),
                       ),
                     ],
                   ),
                 ],
-                const SizedBox(height: 22),
+                const SizedBox(height: 18),
 
-                Text(
-                  'Optimizations You Unlock',
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 12),
-                const _BenefitCard(
-                  icon: Icons.block_rounded,
-                  accent: AppTheme.emerald,
-                  title: 'No Ads Between Tracks',
-                  description:
-                      'Listen continuously without Google AdMob breaks after long Surahs or every 3 short tracks.',
-                ),
-                const SizedBox(height: 10),
-                const _BenefitCard(
-                  icon: Icons.download_for_offline_rounded,
-                  accent: AppTheme.gold,
-                  title: 'Unlimited Offline Downloads',
-                  description:
-                      'Download any Surah or Halal track like Darbuna Darbun Tawil locally for offline listening.',
-                ),
-                const SizedBox(height: 10),
-                const _BenefitCard(
-                  icon: Icons.auto_awesome_motion_rounded,
-                  accent: Color(0xFF14B8A6),
-                  title: 'HD Quran Visual Backdrops',
-                  description:
-                      'Contemplate with Haramain, Galaxy, Nature, and Earth high-definition looping visual themes.',
-                ),
-                const SizedBox(height: 10),
-                const _BenefitCard(
-                  icon: Icons.cloud_sync_rounded,
-                  accent: Color(0xFF059669),
-                  title: 'Cross-Device Google Sync',
-                  description:
-                      'Your verified Google Play entitlement and saved library stay linked to your account.',
-                ),
-                const SizedBox(height: 22),
-
-                // Free vs Plus comparison card
+                // Compact benefits container
                 Container(
                   padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.surface,
+                    borderRadius: BorderRadius.circular(18),
+                    border: Border.all(color: AppTheme.divider),
+                  ),
+                  child: const Column(
+                    children: [
+                      _PerkRow(
+                        icon: Icons.block_rounded,
+                        color: AppTheme.emerald,
+                        title: 'No Ads Between Tracks',
+                      ),
+                      Divider(height: 22),
+                      _PerkRow(
+                        icon: Icons.download_for_offline_rounded,
+                        color: AppTheme.goldSoft,
+                        title: 'Unlimited Offline Downloads',
+                      ),
+                      Divider(height: 22),
+                      _PerkRow(
+                        icon: Icons.auto_awesome_motion_rounded,
+                        color: Color(0xFF14B8A6),
+                        title: 'HD Haramain, Galaxy, Nature & Earth',
+                      ),
+                      Divider(height: 22),
+                      _PerkRow(
+                        icon: Icons.cloud_sync_rounded,
+                        color: AppTheme.emeraldSoft,
+                        title: 'Cross-Device Google Sync',
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // Compact account chip
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
                   decoration: BoxDecoration(
                     color: AppTheme.surface,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: AppTheme.divider),
                   ),
-                  child: const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  child: Row(
                     children: [
-                      Text(
-                        'Free vs. Noorify Plus',
-                        style: TextStyle(
-                          color: AppTheme.textPrimary,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
+                      UserAvatar(account: auth.account, radius: 18),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          auth.isSignedIn
+                              ? auth.account!.email
+                              : 'Sign in to link your Google account',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppTheme.textSecondary,
+                            fontSize: 13,
+                          ),
                         ),
                       ),
-                      SizedBox(height: 12),
-                      _CompareRow(
-                        feature: 'AdMob ads after 1 long / 3 short tracks',
-                        freeText: 'Yes',
-                        plusText: 'Ad-Free',
-                      ),
-                      Divider(height: 18),
-                      _CompareRow(
-                        feature: 'Offline Surah & Halal downloads',
-                        freeText: 'Locked',
-                        plusText: 'Unlimited',
-                      ),
-                      Divider(height: 18),
-                      _CompareRow(
-                        feature: 'Haramain / Galaxy / Nature / Earth HD',
-                        freeText: 'Included',
-                        plusText: 'HD Unlocked',
-                      ),
+                      if (!auth.isSignedIn)
+                        TextButton(
+                          onPressed: () => Navigator.of(context).push(
+                            AppTheme.smoothRoute<void>(const AuthScreen()),
+                          ),
+                          child: const Text('Sign In'),
+                        )
+                      else
+                        const Icon(
+                          Icons.verified_user_rounded,
+                          color: AppTheme.emerald,
+                          size: 18,
+                        ),
                     ],
                   ),
                 ),
@@ -670,94 +494,31 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     ),
                   ),
                 ],
-
-                const SizedBox(height: 18),
-                // Live Google Play & AdMob Connection Status Card
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: AppTheme.surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: AppTheme.divider),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Google Play & AdMob Status',
-                            style: TextStyle(
-                              color: AppTheme.textPrimary,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13.5,
-                            ),
-                          ),
-                          InkWell(
-                            onTap: access.busy
-                                ? null
-                                : access.refreshStoreProducts,
-                            child: const Text(
-                              'Refresh',
-                              style: TextStyle(
-                                color: AppTheme.emerald,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      _StatusLine(
-                        ok: access.storeProductReady,
-                        text:
-                            'Play Billing: ${access.storeProductReady ? "Live Products Connected" : "Awaiting Play Console Products"}',
-                      ),
-                      const SizedBox(height: 4),
-                      _StatusLine(
-                        ok: access.purchaseReady,
-                        text:
-                            'Purchase Verifier: ${access.purchaseReady ? "Firebase Verified Ready" : "Awaiting Firebase Auth & Function"}',
-                      ),
-                      const SizedBox(height: 4),
-                      _StatusLine(
-                        ok: MonetizationConfig.hasProductionAdUnits,
-                        text: MonetizationConfig.hasProductionAdUnits
-                            ? (MonetizationConfig.usingTestAdUnits
-                                  ? 'Google AdMob: Live IDs Connected (Safe Test Ads in Debug)'
-                                  : 'Google AdMob: Production Ad Units Active')
-                            : 'Google AdMob: Test Ad Units Active (Ready for Your Live IDs)',
-                      ),
-                    ],
-                  ),
-                ),
                 const SizedBox(height: 16),
-                Text(
-                  'Subscriptions automatically renew unless canceled at least 24 hours before the end of the current billing period in Google Play Store → Payments & subscriptions → Subscriptions. Exact local pricing is shown before purchase confirmation.',
+
+                // Required Google Play auto-renewal disclosure
+                const Text(
+                  'Auto-renews via Google Play unless canceled at least 24h before renewal in Play Store → Subscriptions.',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: AppTheme.textMuted,
                     fontSize: 11.5,
                     height: 1.4,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Wrap(
                   alignment: WrapAlignment.center,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     TextButton(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const LegalPolicyScreen(
-                              initialSection: LegalSection.privacy,
-                            ),
+                      onPressed: () => Navigator.of(context).push(
+                        AppTheme.smoothRoute<void>(
+                          const LegalPolicyScreen(
+                            initialSection: LegalSection.privacy,
                           ),
-                        );
-                      },
+                        ),
+                      ),
                       child: const Text(
                         'Privacy Policy',
                         style: TextStyle(fontSize: 12),
@@ -768,15 +529,13 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       style: TextStyle(color: AppTheme.textMuted),
                     ),
                     TextButton(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const LegalPolicyScreen(
-                              initialSection: LegalSection.terms,
-                            ),
+                      onPressed: () => Navigator.of(context).push(
+                        AppTheme.smoothRoute<void>(
+                          const LegalPolicyScreen(
+                            initialSection: LegalSection.terms,
                           ),
-                        );
-                      },
+                        ),
+                      ),
                       child: const Text(
                         'Terms & Subscriptions',
                         style: TextStyle(fontSize: 12),
@@ -793,28 +552,30 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   }
 }
 
-class _StatusLine extends StatelessWidget {
-  const _StatusLine({required this.ok, required this.text});
+class _PerkRow extends StatelessWidget {
+  const _PerkRow({
+    required this.icon,
+    required this.color,
+    required this.title,
+  });
 
-  final bool ok;
-  final String text;
+  final IconData icon;
+  final Color color;
+  final String title;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(
-          ok ? Icons.check_circle_rounded : Icons.schedule_rounded,
-          size: 15,
-          color: ok ? AppTheme.emerald : AppTheme.goldSoft,
-        ),
-        const SizedBox(width: 8),
+        Icon(icon, color: color, size: 20),
+        const SizedBox(width: 12),
         Expanded(
           child: Text(
-            text,
+            title,
             style: const TextStyle(
-              color: AppTheme.textSecondary,
-              fontSize: 12,
+              color: AppTheme.textPrimary,
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
             ),
           ),
         ),
@@ -823,8 +584,76 @@ class _StatusLine extends StatelessWidget {
   }
 }
 
-class _SetupChecklistTile extends StatelessWidget {
-  const _SetupChecklistTile({
+class _PlanTile extends StatelessWidget {
+  const _PlanTile({
+    required this.title,
+    required this.price,
+    required this.badge,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String title;
+  final String price;
+  final String badge;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: AppTheme.fastMotion,
+        curve: AppTheme.smoothCurve,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: selected ? AppTheme.surfaceElevated : AppTheme.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(
+            color: selected ? AppTheme.gold : AppTheme.divider,
+            width: selected ? 1.8 : 1,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              badge,
+              style: TextStyle(
+                color: selected ? AppTheme.goldSoft : AppTheme.textMuted,
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.7,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              title,
+              style: const TextStyle(
+                color: AppTheme.textPrimary,
+                fontWeight: FontWeight.w700,
+                fontSize: 15.5,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              price,
+              style: const TextStyle(
+                color: AppTheme.emerald,
+                fontWeight: FontWeight.w800,
+                fontSize: 16,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SetupRow extends StatelessWidget {
+  const _SetupRow({
     required this.done,
     required this.title,
     required this.subtitle,
@@ -836,52 +665,38 @@ class _SetupChecklistTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppTheme.surfaceElevated,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: done
-              ? AppTheme.emerald.withValues(alpha: 0.45)
-              : AppTheme.divider,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          done ? Icons.check_circle_rounded : Icons.schedule_rounded,
+          color: done ? AppTheme.emerald : AppTheme.goldSoft,
+          size: 18,
         ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            done ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
-            color: done ? AppTheme.emerald : AppTheme.goldSoft,
-            size: 19,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: AppTheme.textPrimary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                  ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  color: AppTheme.textPrimary,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13.5,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    color: AppTheme.textSecondary,
-                    fontSize: 11.5,
-                    height: 1.3,
-                  ),
+              ),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 12,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -900,7 +715,7 @@ class _CopyIdChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: AppTheme.background,
         borderRadius: BorderRadius.circular(12),
@@ -920,7 +735,6 @@ class _CopyIdChip extends StatelessWidget {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 2),
                 Text(
                   value,
                   maxLines: 1,
@@ -938,202 +752,12 @@ class _CopyIdChip extends StatelessWidget {
             visualDensity: VisualDensity.compact,
             icon: const Icon(
               Icons.copy_rounded,
-              size: 18,
+              size: 17,
               color: AppTheme.emerald,
             ),
             onPressed: onCopy,
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _BenefitCard extends StatelessWidget {
-  const _BenefitCard({
-    required this.icon,
-    required this.accent,
-    required this.title,
-    required this.description,
-  });
-
-  final IconData icon;
-  final Color accent;
-  final String title;
-  final String description;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.divider),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: accent, size: 22),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: AppTheme.textPrimary,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14.5,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  description,
-                  style: const TextStyle(
-                    color: AppTheme.textSecondary,
-                    fontSize: 12.5,
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CompareRow extends StatelessWidget {
-  const _CompareRow({
-    required this.feature,
-    required this.freeText,
-    required this.plusText,
-  });
-
-  final String feature;
-  final String freeText;
-  final String plusText;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          flex: 3,
-          child: Text(
-            feature,
-            style: const TextStyle(color: AppTheme.textPrimary, fontSize: 13),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            freeText,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: AppTheme.textSecondary, fontSize: 12),
-          ),
-        ),
-        Expanded(
-          child: Text(
-            plusText,
-            textAlign: TextAlign.right,
-            style: const TextStyle(
-              color: AppTheme.emerald,
-              fontWeight: FontWeight.w700,
-              fontSize: 12.5,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _PlanTile extends StatelessWidget {
-  const _PlanTile({
-    required this.title,
-    required this.price,
-    required this.subLabel,
-    required this.badge,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String title;
-  final String price;
-  final String subLabel;
-  final String badge;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: selected ? AppTheme.surfaceElevated : AppTheme.surface,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? AppTheme.gold : AppTheme.divider,
-            width: selected ? 2 : 1,
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              badge,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: selected ? AppTheme.goldSoft : AppTheme.textMuted,
-                fontSize: 9.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.7,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              title,
-              style: const TextStyle(
-                color: AppTheme.textPrimary,
-                fontWeight: FontWeight.w700,
-                fontSize: 15,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              price,
-              style: const TextStyle(
-                color: AppTheme.emerald,
-                fontWeight: FontWeight.w800,
-                fontSize: 14.5,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              subLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: AppTheme.textMuted,
-                fontSize: 10,
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

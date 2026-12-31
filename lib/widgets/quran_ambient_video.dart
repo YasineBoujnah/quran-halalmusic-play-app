@@ -53,10 +53,8 @@ enum QuranVideoTheme {
   final String? backgroundImageAsset;
 }
 
-/// High-definition atmospheric backdrop for Quran & Halal audio playback:
-/// renders ultra-sharp editorial photography with subtle Ken Burns breathing motion,
-/// crossfades into looping ambient video (Galaxy, Nature, Earth) when supported,
-/// and applies a calibrated cinema vignette so foreground player UI stays crisp.
+/// GPU-friendly HD atmospheric backdrop wrapped in a RepaintBoundary with
+/// screen-width downsampling and subtle Ken Burns drift.
 class QuranAmbientVideoBackdrop extends StatefulWidget {
   const QuranAmbientVideoBackdrop({
     super.key,
@@ -64,12 +62,14 @@ class QuranAmbientVideoBackdrop extends StatefulWidget {
     required this.accentColor,
     this.fallbackImageAsset,
     this.enableVideoPlayback = true,
+    this.isActive = true,
   });
 
   final QuranVideoTheme theme;
   final Color accentColor;
   final String? fallbackImageAsset;
   final bool enableVideoPlayback;
+  final bool isActive;
 
   @override
   State<QuranAmbientVideoBackdrop> createState() =>
@@ -95,14 +95,26 @@ class _QuranAmbientVideoBackdropState extends State<QuranAmbientVideoBackdrop>
     super.initState();
     _ambientController = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 16),
-    )..repeat(reverse: true);
+      duration: const Duration(seconds: 18),
+    );
+    if (widget.isActive) {
+      _ambientController.repeat(reverse: true);
+    }
     _initVideoForTheme();
   }
 
   @override
   void didUpdateWidget(covariant QuranAmbientVideoBackdrop oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.isActive != widget.isActive) {
+      if (widget.isActive) {
+        _ambientController.repeat(reverse: true);
+        _videoController?.play();
+      } else {
+        _ambientController.stop();
+        _videoController?.pause();
+      }
+    }
     if (oldWidget.theme != widget.theme ||
         oldWidget.enableVideoPlayback != widget.enableVideoPlayback) {
       _initVideoForTheme();
@@ -132,7 +144,9 @@ class _QuranAmbientVideoBackdropState extends State<QuranAmbientVideoBackdrop>
       }
       await controller.setLooping(true);
       await controller.setVolume(0);
-      await controller.play();
+      if (widget.isActive) {
+        await controller.play();
+      }
       if (mounted && _videoController == controller) {
         setState(() => _videoReady = true);
       }
@@ -159,89 +173,90 @@ class _QuranAmbientVideoBackdropState extends State<QuranAmbientVideoBackdrop>
         widget.theme.backgroundImageAsset ?? widget.fallbackImageAsset;
     final isPortraitBlur =
         widget.theme == QuranVideoTheme.classic && photoAsset != null;
+    final decodeWidth = (MediaQuery.sizeOf(context).width *
+            MediaQuery.devicePixelRatioOf(context))
+        .round()
+        .clamp(480, 1280);
 
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // 1. High-definition photographic backdrop with subtle Ken Burns drift
-        if (photoAsset != null)
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 550),
-            child: AnimatedBuilder(
-              key: ValueKey<String>('${widget.theme.name}:$photoAsset'),
-              animation: _ambientController,
-              builder: (_, child) {
-                final scale = 1.03 + (_ambientController.value * 0.06);
-                final offsetY = (_ambientController.value - 0.5) * 14;
-                return Transform.translate(
-                  offset: Offset(0, offsetY),
-                  child: Transform.scale(scale: scale, child: child),
-                );
-              },
-              child: isPortraitBlur
-                  ? ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                      child: Image.asset(
+    return RepaintBoundary(
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (photoAsset != null)
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 450),
+              child: AnimatedBuilder(
+                key: ValueKey<String>('${widget.theme.name}:$photoAsset'),
+                animation: _ambientController,
+                builder: (_, child) {
+                  final scale = 1.03 + (_ambientController.value * 0.05);
+                  final offsetY = (_ambientController.value - 0.5) * 10;
+                  return Transform.translate(
+                    offset: Offset(0, offsetY),
+                    child: Transform.scale(scale: scale, child: child),
+                  );
+                },
+                child: isPortraitBlur
+                    ? ImageFiltered(
+                        imageFilter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                        child: Image.asset(
+                          photoAsset,
+                          fit: BoxFit.cover,
+                          alignment: Alignment.topCenter,
+                          cacheWidth: 360,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        ),
+                      )
+                    : Image.asset(
                         photoAsset,
                         fit: BoxFit.cover,
-                        alignment: Alignment.topCenter,
+                        alignment: Alignment.center,
+                        cacheWidth: decodeWidth,
                         errorBuilder: (_, _, _) => const SizedBox.shrink(),
                       ),
-                    )
-                  : Image.asset(
-                      photoAsset,
-                      fit: BoxFit.cover,
-                      alignment: Alignment.center,
-                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                    ),
+              ),
             ),
-          ),
-
-        // 2. Looping HD ambient video (crossfades smoothly over HD poster photo)
-        if (_videoReady && controller != null && controller.value.isInitialized)
-          AnimatedOpacity(
-            opacity: _videoReady ? 0.88 : 0.0,
-            duration: const Duration(milliseconds: 550),
-            child: FittedBox(
-              fit: BoxFit.cover,
-              clipBehavior: Clip.hardEdge,
-              child: SizedBox(
-                width: controller.value.size.width,
-                height: controller.value.size.height,
-                child: VideoPlayer(controller),
+          if (_videoReady && controller != null && controller.value.isInitialized)
+            AnimatedOpacity(
+              opacity: 0.88,
+              duration: const Duration(milliseconds: 450),
+              child: FittedBox(
+                fit: BoxFit.cover,
+                clipBehavior: Clip.hardEdge,
+                child: SizedBox(
+                  width: controller.value.size.width,
+                  height: controller.value.size.height,
+                  child: VideoPlayer(controller),
+                ),
+              ),
+            ),
+          AnimatedBuilder(
+            animation: _ambientController,
+            builder: (_, _) => CustomPaint(
+              painter: _AmbientShimmerPainter(
+                progress: _ambientController.value,
+                theme: widget.theme,
+                accentColor: widget.accentColor,
               ),
             ),
           ),
-
-        // 3. Soft atmospheric glow & stardust shimmer layer
-        AnimatedBuilder(
-          animation: _ambientController,
-          builder: (_, _) => CustomPaint(
-            painter: _AmbientShimmerPainter(
-              progress: _ambientController.value,
-              theme: widget.theme,
-              accentColor: widget.accentColor,
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: const [0.0, 0.3, 0.62, 1.0],
+                colors: [
+                  Colors.black.withValues(alpha: 0.45),
+                  Colors.black.withValues(alpha: 0.14),
+                  Colors.black.withValues(alpha: 0.56),
+                  AppTheme.background.withValues(alpha: 0.97),
+                ],
+              ),
             ),
           ),
-        ),
-
-        // 4. Calibrated cinema vignette for crisp glassmorphic UI contrast
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: const [0.0, 0.28, 0.62, 1.0],
-              colors: [
-                Colors.black.withValues(alpha: 0.50),
-                Colors.black.withValues(alpha: 0.16),
-                Colors.black.withValues(alpha: 0.58),
-                AppTheme.background.withValues(alpha: 0.96),
-              ],
-            ),
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -261,29 +276,28 @@ class _AmbientShimmerPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final tint = switch (theme) {
       QuranVideoTheme.haramain => AppTheme.gold,
-      QuranVideoTheme.galaxy => const Color(0xFF4F46E5),
-      QuranVideoTheme.nature => const Color(0xFF10B981),
-      QuranVideoTheme.earth => const Color(0xFF0284C7),
+      QuranVideoTheme.galaxy => const Color(0xFF38BDF8),
+      QuranVideoTheme.nature => const Color(0xFF22C58B),
+      QuranVideoTheme.earth => const Color(0xFF0EA5E9),
       QuranVideoTheme.classic => accentColor,
     };
 
-    final center = Offset(size.width / 2, size.height * 0.30);
+    final center = Offset(size.width / 2, size.height * 0.28);
     final glowPaint = Paint()
-      ..color = tint.withValues(alpha: 0.10 + progress * 0.06)
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 48);
-    canvas.drawCircle(center, size.width * 0.36, glowPaint);
+      ..color = tint.withValues(alpha: 0.08 + progress * 0.05)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 42);
+    canvas.drawCircle(center, size.width * 0.32, glowPaint);
 
-    // Delicate floating light motes
-    for (var i = 0; i < 28; i++) {
+    for (var i = 0; i < 18; i++) {
       final x = ((i * 73 + 19) % 101) / 101 * size.width;
-      final y = ((i * 37 + 13) % 103) / 103 * (size.height * 0.65);
+      final y = ((i * 37 + 13) % 103) / 103 * (size.height * 0.60);
       final twinkle = (sin(progress * 2 * pi + i * 0.7) + 1) / 2;
-      final radius = 0.6 + (i % 3) * 0.45;
+      final radius = 0.7 + (i % 3) * 0.4;
       final particlePaint = Paint()
         ..color = (theme == QuranVideoTheme.haramain
                 ? AppTheme.goldSoft
                 : Colors.white)
-            .withValues(alpha: 0.10 + twinkle * 0.32);
+            .withValues(alpha: 0.08 + twinkle * 0.26);
       canvas.drawCircle(Offset(x, y), radius, particlePaint);
     }
   }

@@ -88,17 +88,21 @@ class AudioPlayerService extends ChangeNotifier {
     _subscriptions.addAll([
       _backend.onPositionChanged.listen((pos) {
         _position = pos;
-        _saveCheckpoint();
-        if ((pos.inSeconds - _lastSyncedSecond).abs() >= 1) {
-          _lastSyncedSecond = pos.inSeconds;
+        positionNotifier.value = pos;
+        final secs = pos.inSeconds;
+        if ((secs - _lastCheckpointSecond).abs() >= 5) {
+          _lastCheckpointSecond = secs;
+          _saveCheckpoint();
+        }
+        if ((secs - _lastSyncedSecond).abs() >= 1) {
+          _lastSyncedSecond = secs;
           _syncBackground();
         }
-        notifyListeners();
       }),
       _backend.onDurationChanged.listen((dur) {
         _duration = dur;
+        durationNotifier.value = duration;
         _syncBackground();
-        notifyListeners();
       }),
       _backend.onPlayerStateChanged.listen((state) {
         _playerState = state;
@@ -122,10 +126,16 @@ class AudioPlayerService extends ChangeNotifier {
   final Random _random = Random();
   NoorifyAudioHandler? _bgHandler;
   int _lastSyncedSecond = -1;
+  int _lastCheckpointSecond = -10;
   bool _playingOfflineFile = false;
   bool _restoredNeedsStart = false;
   bool _pendingAdBreak = false;
   AudioTrack? _lastCompletedTrack;
+
+  /// Scoped high-frequency playback notifiers so only sliders & progress bars
+  /// repaint during audio playback instead of rebuilding entire screens.
+  final ValueNotifier<Duration> positionNotifier = ValueNotifier(Duration.zero);
+  final ValueNotifier<Duration> durationNotifier = ValueNotifier(Duration.zero);
 
   List<AudioTrack> _queue = [];
   int _currentIndex = -1;
@@ -186,6 +196,7 @@ class AudioPlayerService extends ChangeNotifier {
           await _backend.stop();
           _playerState = PlayerState.stopped;
           _position = Duration.zero;
+          positionNotifier.value = Duration.zero;
           _saveCheckpoint();
           _syncBackground();
           notifyListeners();
@@ -200,7 +211,7 @@ class AudioPlayerService extends ChangeNotifier {
         builder: () => handler,
         config: const AudioServiceConfig(
           androidNotificationChannelId: 'com.noorify.app.quran_app.audio',
-          androidNotificationChannelName: 'Noorify Audio Playback',
+          androidNotificationChannelName: 'Sakinah Audio Playback',
           androidNotificationOngoing: true,
           androidStopForegroundOnPause: true,
         ),
@@ -270,6 +281,8 @@ class AudioPlayerService extends ChangeNotifier {
     _currentIndex = checkpoint.currentIndex;
     _position = checkpoint.position;
     _duration = Duration(seconds: currentTrack?.durationSeconds ?? 0);
+    positionNotifier.value = _position;
+    durationNotifier.value = duration;
     _playerState = PlayerState.paused;
     _restoredNeedsStart = true;
     _syncBackground();
@@ -299,9 +312,12 @@ class AudioPlayerService extends ChangeNotifier {
     _isBuffering = true;
     _position = resumePosition;
     _lastSyncedSecond = -1;
+    _lastCheckpointSecond = resumePosition.inSeconds;
     _duration = track.durationSeconds > 0
         ? Duration(seconds: track.durationSeconds)
         : Duration.zero;
+    positionNotifier.value = _position;
+    durationNotifier.value = duration;
     _syncBackground();
     notifyListeners();
 
@@ -358,8 +374,9 @@ class AudioPlayerService extends ChangeNotifier {
 
   Future<void> seek(Duration target) async {
     _position = target;
+    _lastCheckpointSecond = target.inSeconds;
+    positionNotifier.value = target;
     _syncBackground();
-    notifyListeners();
     _saveCheckpoint();
     try {
       await _backend.seek(target);
@@ -389,6 +406,7 @@ class AudioPlayerService extends ChangeNotifier {
       await _backend.stop();
       _playerState = PlayerState.stopped;
       _position = Duration.zero;
+      positionNotifier.value = Duration.zero;
       _saveCheckpoint();
       notifyListeners();
     }
@@ -481,6 +499,7 @@ class AudioPlayerService extends ChangeNotifier {
       _stopAfterCurrent = false;
       _playerState = PlayerState.stopped;
       _position = Duration.zero;
+      positionNotifier.value = Duration.zero;
       notifyListeners();
       return;
     }
@@ -535,6 +554,8 @@ class AudioPlayerService extends ChangeNotifier {
     for (final sub in _subscriptions) {
       sub.cancel();
     }
+    positionNotifier.dispose();
+    durationNotifier.dispose();
     _backend.dispose();
     super.dispose();
   }

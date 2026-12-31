@@ -69,7 +69,7 @@ class DownloadAccessService extends ChangeNotifier {
     }
     if (skipInitialization || !_supportsNativeStore) {
       _statusMessage = _hasPreviewSubscription
-          ? 'Noorify Plus preview is active.'
+          ? 'Sakinah Plus preview is active.'
           : 'Store billing requires Google Play / App Store.';
       notifyListeners();
       return;
@@ -162,7 +162,7 @@ class DownloadAccessService extends ChangeNotifier {
     }
   }
 
-  /// Activates local Noorify Plus subscription preview for isolated unit tests.
+  /// Activates local Sakinah Plus subscription preview for isolated unit tests.
   Future<void> activatePreviewSubscription() async {
     if (!kDebugMode) {
       _statusMessage =
@@ -172,7 +172,7 @@ class DownloadAccessService extends ChangeNotifier {
     }
     _hasPreviewSubscription = true;
     _statusMessage =
-        'Noorify Plus is active! Enjoy ad-free listening & offline downloads.';
+        'Sakinah Plus is active! Enjoy ad-free listening & offline downloads.';
     notifyListeners();
     await _prefs?.setBool(_previewSubKey, true);
   }
@@ -266,8 +266,8 @@ class DownloadAccessService extends ChangeNotifier {
           sawVerifiedPurchase = true;
           hasActivePurchase = hasActivePurchase || isActive;
           _statusMessage = isActive
-              ? 'Noorify Plus is active on this store account.'
-              : 'Google Play did not confirm an active Noorify Plus subscription.';
+              ? 'Sakinah Plus is active on this store account.'
+              : 'Google Play did not confirm an active Sakinah Plus subscription.';
         } catch (error) {
           _statusMessage =
               'Purchase could not be verified and was not activated: $error';
@@ -295,7 +295,7 @@ class DownloadAccessService extends ChangeNotifier {
   Future<bool> authorizeDownload() async {
     if (hasSubscription) return true;
     _statusMessage =
-        'Subscribe to Noorify Plus to download tracks for offline listening.';
+        'Subscribe to Sakinah Plus to download tracks for offline listening.';
     notifyListeners();
     return false;
   }

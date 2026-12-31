@@ -10,6 +10,7 @@ import 'package:quran_app/services/catalog_provider.dart';
 import 'package:quran_app/services/download_access_service.dart';
 import 'package:quran_app/services/download_service.dart';
 import 'package:quran_app/services/storage_service.dart';
+import 'package:quran_app/widgets/mini_player.dart';
 
 import 'audio_player_service_test.dart';
 
@@ -74,7 +75,7 @@ class _WidgetFakeGoogleSignIn implements GoogleSignIn {
 
 void main() {
   testWidgets(
-    'NoorifyApp renders login prompt, top Subscribe, Quran videos, and tab navigation',
+    'SakinahApp renders streamlined UI, Google sign-in, subscription gate, player, and tabs',
     (WidgetTester tester) async {
       final storage = StorageService(skipPrefsInit: true);
       await storage.init();
@@ -109,7 +110,6 @@ void main() {
       final catalog = CatalogProvider();
       await catalog.init();
 
-      // Verify all 10 famous Quran reciters have real photos & Darbuna Darbun Tawil is present
       expect(catalog.reciters.every((r) => r.imageAsset != null), isTrue);
       expect(
         catalog.allHalalTracks.any(
@@ -117,10 +117,7 @@ void main() {
         ),
         isTrue,
       );
-      expect(
-        catalog.halalPlaylists.first.title,
-        'Epic & Trending Halal Hits',
-      );
+      expect(catalog.halalPlaylists.first.title, 'Epic & Trending Halal Hits');
 
       final backend = FakeAudioBackend();
       final player = AudioPlayerService(
@@ -133,7 +130,7 @@ void main() {
       );
 
       await tester.pumpWidget(
-        NoorifyApp(
+        SakinahApp(
           storageService: storage,
           downloadService: downloads,
           downloadAccessService: downloadAccess,
@@ -145,67 +142,36 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Top Subscribe button & Large Login Banner visible when signed out
+      // Streamlined Home screen: top Subscribe pill, compact login card, Quran & Halal cards
       expect(find.text('Subscribe'), findsOneWidget);
-      expect(find.text('Sign in to Noorify'), findsOneWidget);
-      expect(find.text('Quran Playlists'), findsOneWidget);
-      expect(find.text('Halal Music'), findsOneWidget);
+      expect(find.text('Sign in to Sakinah'), findsOneWidget);
+      expect(find.text('Quran'), findsOneWidget);
+      expect(find.text('Halal Music'), findsWidgets);
 
       // Open Subscription page from top button & verify real Google Play subscription UI
       await tester.tap(find.text('Subscribe'));
       await tester.pumpAndSettle();
-      expect(find.text('Choose Your Subscription Plan'), findsOneWidget);
+      expect(find.text('Zero Ads. Unlimited Offline.'), findsOneWidget);
       expect(find.text('Monthly'), findsOneWidget);
       expect(find.text('Annual'), findsOneWidget);
-      expect(find.textContaining('debug preview'), findsNothing);
-
-      // Signed-out Subscribe CTA requires real Google Sign-In
-      await tester.scrollUntilVisible(
-        find.text('Sign in with Google to Subscribe'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
       expect(find.text('Sign in with Google to Subscribe'), findsOneWidget);
-
-      await tester.scrollUntilVisible(
-        find.text('Optimizations You Unlock'),
-        150,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Optimizations You Unlock'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('No Ads Between Tracks'),
-        150,
-        scrollable: find.byType(Scrollable).first,
-      );
       expect(find.text('No Ads Between Tracks'), findsOneWidget);
-      await tester.scrollUntilVisible(
-        find.text('Unlimited Offline Downloads'),
-        150,
-        scrollable: find.byType(Scrollable).first,
-      );
       expect(find.text('Unlimited Offline Downloads'), findsOneWidget);
+      expect(find.textContaining('debug preview'), findsNothing);
 
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      // Open AuthScreen from Large Login Banner and test real Google OAuth flow
+      // Open AuthScreen from compact Sign-In card and test Google OAuth flow
       expect(authSync.googleOAuthConfigured, isTrue);
-      await tester.tap(find.text('Sign In / Google'));
+      await tester.tap(find.text('Sign In').first);
       await tester.pumpAndSettle();
-      expect(find.text('Welcome to Noorify'), findsOneWidget);
-      expect(find.text('Create Account'), findsOneWidget);
+      expect(find.text('Welcome to Sakinah'), findsOneWidget);
       expect(find.text('Continue with Google'), findsOneWidget);
 
-      await tester.scrollUntilVisible(
-        find.text('Continue with Google'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
       await tester.tap(find.text('Continue with Google'));
       await tester.pumpAndSettle();
 
-      // Signed in via Google directly: setup sheet skipped, profile imported
       expect(find.text('Connect Google Sign-In'), findsNothing);
       expect(
         fakeGoogleSignIn.initializedServerClientId,
@@ -217,23 +183,15 @@ void main() {
         authSync.account?.photoUrl,
         'https://lh3.googleusercontent.com/a/fake-avatar',
       );
-      expect(find.text('Sign in to Noorify'), findsNothing);
+      expect(find.text('Sign in to Sakinah'), findsNothing);
       expect(find.text('Salam, Yassine'), findsOneWidget);
 
-      // Scroll down to Famous Quran Reciters and open Yasser Al-Dosari
-      final recitersTitle = find.text('Famous Quran Reciters');
-      await tester.scrollUntilVisible(
-        recitersTitle,
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      expect(recitersTitle, findsOneWidget);
-
+      // Open Yasser Al-Dosari reciter page
+      expect(find.text('Reciters'), findsOneWidget);
       await tester.tap(find.text('Yasser Al-Dosari').first);
       await tester.pumpAndSettle();
 
-      // Tapping download while unsubscribed opens SubscriptionScreen with download notice & plans
+      // Tapping download while unsubscribed opens SubscriptionScreen with notice & plans
       await tester.tap(find.byIcon(Icons.download_for_offline_outlined).first);
       await tester.pumpAndSettle();
       expect(find.text('Subscription Required to Download'), findsOneWidget);
@@ -251,12 +209,16 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      // Open FullPlayerScreen and verify Haramain / Galaxy / Nature / Earth / Reciter backdrops
-      await tester.tap(find.textContaining('Surah Al-Faatiha'));
+      // Open FullPlayerScreen from MiniPlayer & verify all 5 HD visual themes
+      await tester.tap(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.textContaining('Surah Al-Faatiha'),
+        ),
+      );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 400));
 
-      expect(find.text('PLAYING QURAN'), findsOneWidget);
       expect(find.text('Haramain'), findsOneWidget);
       expect(find.text('Galaxy'), findsOneWidget);
       expect(find.text('Nature'), findsOneWidget);
@@ -268,23 +230,17 @@ void main() {
 
       await tester.tap(find.byIcon(Icons.keyboard_arrow_down_rounded));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 400));
 
-      // Navigate to Search & Library tabs
-      await tester.tap(find.text('Search'));
+      // Navigate to Search & Library tabs via smooth dock
+      final dock = find.byKey(const Key('bottom-dock'));
+      await tester.tap(find.descendant(of: dock, matching: find.text('Search')));
       await tester.pumpAndSettle();
-      expect(find.text('Browse Playlists & Vibes'), findsOneWidget);
+      expect(find.text('Browse'), findsOneWidget);
 
-      await tester.tap(find.text('Library'));
+      await tester.tap(find.descendant(of: dock, matching: find.text('Library')));
       await tester.pumpAndSettle();
       expect(find.text('Your Library'), findsOneWidget);
-
-      // Verify Google Play compliance Privacy Policy & Terms screen is reachable
-      await tester.scrollUntilVisible(
-        find.text('Privacy Policy & Terms'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
       expect(find.text('Privacy Policy & Terms'), findsOneWidget);
 
       player.dispose();

@@ -7,12 +7,9 @@ import '../core/theme/app_theme.dart';
 import '../services/auth_sync_service.dart';
 import 'legal_policy_screen.dart';
 
-/// Full-screen Spotify-inspired Login and Create Account screen with Google Sign-In.
+/// Clean, low-friction Sakinah Login & Create Account screen with Google Sign-In first.
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({
-    super.key,
-    this.initialCreateAccount = false,
-  });
+  const AuthScreen({super.key, this.initialCreateAccount = false});
 
   final bool initialCreateAccount;
 
@@ -47,7 +44,7 @@ class _AuthScreenState extends State<AuthScreen> {
     final email = _emailController.text.trim();
     final password = _passwordController.text;
     if (email.isEmpty || password.isEmpty) {
-      _showSnack('Please enter your email and password.');
+      _showSnack('Enter your email and password.');
       return;
     }
 
@@ -88,8 +85,6 @@ class _AuthScreenState extends State<AuthScreen> {
       return;
     }
 
-    // Guide the user to connect their Google Cloud Web OAuth Client ID so the real
-    // Google "Choose an account" screen opens and fetches Google photo + name.
     final clientIdCtrl = TextEditingController(
       text: auth.effectiveGoogleServerClientId,
     );
@@ -117,25 +112,13 @@ class _AuthScreenState extends State<AuthScreen> {
                 _GoogleBadge(),
                 SizedBox(width: 12),
                 Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Connect Google Sign-In',
-                        style: TextStyle(
-                          color: AppTheme.textPrimary,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      Text(
-                        'Opens Google\'s real "Choose an account" sheet & imports your Google photo and name',
-                        style: TextStyle(
-                          color: AppTheme.textSecondary,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
+                  child: Text(
+                    'Connect Google Sign-In',
+                    style: TextStyle(
+                      color: AppTheme.textPrimary,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ],
@@ -148,7 +131,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 Clipboard.setData(
                   const ClipboardData(text: AuthConfig.androidPackageName),
                 );
-                _showSnack('Package name copied');
+                _showSnack('Package copied');
               },
             ),
             const SizedBox(height: 8),
@@ -168,12 +151,10 @@ class _AuthScreenState extends State<AuthScreen> {
               decoration: InputDecoration(
                 labelText: 'Google Web OAuth Client ID',
                 hintText: '123456789-abc....apps.googleusercontent.com',
-                helperText:
-                    'From console.cloud.google.com/apis/credentials (Web + Android OAuth)',
                 filled: true,
                 fillColor: AppTheme.surfaceElevated,
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(14),
                   borderSide: BorderSide.none,
                 ),
               ),
@@ -190,7 +171,7 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text(
-                'Save & Open Google Account Chooser',
+                'Save & Continue',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
@@ -204,11 +185,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
     if (shouldConnect == true) {
       if (pastedId.isEmpty) {
-        if (mounted) {
-          _showSnack(
-            'Paste your Google Web OAuth Client ID (...apps.googleusercontent.com) first.',
-          );
-        }
+        if (mounted) _showSnack('Paste your Google Web OAuth Client ID first.');
         return;
       }
       setState(() => _busy = true);
@@ -233,62 +210,59 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthSyncService>();
+    final iconCache = (80 * MediaQuery.devicePixelRatioOf(context))
+        .round()
+        .clamp(120, 260);
 
     return Scaffold(
-      body: Container(
+      body: DecoratedBox(
         decoration: const BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Color(0xFF143C2B),
+              Color(0xFF103025),
               AppTheme.background,
               AppTheme.background,
             ],
-            stops: [0.0, 0.42, 1.0],
+            stops: [0.0, 0.38, 1.0],
           ),
         ),
         child: SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(22, 12, 22, 28),
+            padding: const EdgeInsets.fromLTRB(22, 10, 22, 24),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Align(
                   alignment: Alignment.centerLeft,
                   child: IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 28),
+                    icon: const Icon(Icons.close_rounded, size: 26),
                     onPressed: () => Navigator.of(context).pop(false),
                   ),
                 ),
                 const SizedBox(height: 6),
                 Center(
                   child: Container(
-                    width: 82,
-                    height: 82,
+                    width: 78,
+                    height: 78,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(22),
                       border: Border.all(
-                        color: AppTheme.gold.withValues(alpha: 0.7),
-                        width: 1.8,
+                        color: AppTheme.gold.withValues(alpha: 0.6),
+                        width: 1.5,
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: AppTheme.emerald.withValues(alpha: 0.25),
-                          blurRadius: 24,
-                          offset: const Offset(0, 8),
-                        ),
-                      ],
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(20),
                       child: Image.asset(
-                        'assets/images/noorify_logo.jpg',
+                        'assets/images/app_icon.png',
                         fit: BoxFit.cover,
+                        cacheWidth: iconCache,
                         errorBuilder: (_, _, _) => const Icon(
                           Icons.mosque_rounded,
                           color: AppTheme.emerald,
-                          size: 42,
+                          size: 38,
                         ),
                       ),
                     ),
@@ -296,33 +270,77 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
                 const SizedBox(height: 16),
                 const Text(
-                  'Welcome to Noorify',
+                  'Welcome to Sakinah',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: AppTheme.textPrimary,
-                    fontSize: 26,
+                    fontSize: 25,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.5,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 const Text(
-                  'Save favorite Surahs, sync playlists, and unlock your personalized Islamic listening library.',
+                  'Quran & Halal Audio',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: AppTheme.textSecondary,
                     fontSize: 13.5,
-                    height: 1.4,
                   ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 24),
 
-                // Segmented Sign In / Create Account switch
+                // Primary 1-tap Google Sign-In at the top
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Colors.black,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                  ),
+                  onPressed: _busy ? null : () => _handleGoogleTap(auth),
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _GoogleBadge(),
+                      SizedBox(width: 10),
+                      Text(
+                        'Continue with Google',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
+                const Row(
+                  children: [
+                    Expanded(child: Divider(color: AppTheme.divider)),
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12),
+                      child: Text(
+                        'OR',
+                        style: TextStyle(
+                          color: AppTheme.textMuted,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    Expanded(child: Divider(color: AppTheme.divider)),
+                  ],
+                ),
+                const SizedBox(height: 18),
+
                 Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
                     color: AppTheme.surface,
-                    borderRadius: BorderRadius.circular(28),
+                    borderRadius: BorderRadius.circular(24),
                     border: Border.all(color: AppTheme.divider),
                   ),
                   child: Row(
@@ -344,12 +362,12 @@ class _AuthScreenState extends State<AuthScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
 
                 if (auth.pendingVerificationEmail != null) ...[
                   Container(
                     padding: const EdgeInsets.all(14),
-                    margin: const EdgeInsets.only(bottom: 14),
+                    margin: const EdgeInsets.only(bottom: 12),
                     decoration: BoxDecoration(
                       color: AppTheme.surfaceElevated,
                       borderRadius: BorderRadius.circular(14),
@@ -367,15 +385,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        const Text(
-                          'Open the verification link in your inbox, then tap below.',
-                          style: TextStyle(
-                            color: AppTheme.textSecondary,
-                            fontSize: 12,
-                          ),
-                        ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
                         OutlinedButton(
                           onPressed: _busy ? null : auth.checkEmailVerification,
                           child: const Text("I've verified my email"),
@@ -390,29 +400,29 @@ class _AuthScreenState extends State<AuthScreen> {
                     controller: _nameController,
                     textCapitalization: TextCapitalization.words,
                     decoration: _inputStyle(
-                      label: 'Display Name',
-                      hint: 'e.g. Yassine',
+                      label: 'Name',
+                      hint: 'Your name',
                       icon: Icons.person_outline_rounded,
                     ),
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                 ],
                 TextField(
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
                   decoration: _inputStyle(
-                    label: 'Email Address',
+                    label: 'Email',
                     hint: 'you@example.com',
                     icon: Icons.email_outlined,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 TextField(
                   controller: _passwordController,
                   obscureText: _obscurePassword,
                   decoration: _inputStyle(
                     label: 'Password',
-                    hint: _creatingAccount ? 'Minimum 6 characters' : '••••••••',
+                    hint: _creatingAccount ? 'Min 6 characters' : '••••••••',
                     icon: Icons.lock_outline_rounded,
                     suffix: IconButton(
                       icon: Icon(
@@ -421,18 +431,17 @@ class _AuthScreenState extends State<AuthScreen> {
                             : Icons.visibility_outlined,
                         color: AppTheme.textSecondary,
                       ),
-                      onPressed: () => setState(
-                        () => _obscurePassword = !_obscurePassword,
-                      ),
+                      onPressed: () =>
+                          setState(() => _obscurePassword = !_obscurePassword),
                     ),
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
                 FilledButton(
                   style: FilledButton.styleFrom(
                     backgroundColor: AppTheme.emerald,
-                    foregroundColor: Colors.black,
-                    padding: const EdgeInsets.symmetric(vertical: 15),
+                    foregroundColor: const Color(0xFF04130D),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(28),
                     ),
@@ -446,60 +455,11 @@ class _AuthScreenState extends State<AuthScreen> {
                         : 'Sign In',
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
-                      fontSize: 15.5,
+                      fontSize: 15,
                     ),
                   ),
                 ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    const Expanded(child: Divider(color: AppTheme.divider)),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: Text(
-                        'OR',
-                        style: TextStyle(
-                          color: AppTheme.textMuted,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const Expanded(child: Divider(color: AppTheme.divider)),
-                  ],
-                ),
-                const SizedBox(height: 18),
-
-                // Google Sign-In Button
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    backgroundColor: AppTheme.surface,
-                    foregroundColor: AppTheme.textPrimary,
-                    side: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.24),
-                    ),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(28),
-                    ),
-                  ),
-                  onPressed: _busy ? null : () => _handleGoogleTap(auth),
-                  child: const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      _GoogleBadge(),
-                      SizedBox(width: 12),
-                      Text(
-                        'Continue with Google',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 TextButton(
                   onPressed: () => Navigator.of(context).pop(false),
                   child: const Text(
@@ -512,15 +472,13 @@ class _AuthScreenState extends State<AuthScreen> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     TextButton(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const LegalPolicyScreen(
-                              initialSection: LegalSection.privacy,
-                            ),
+                      onPressed: () => Navigator.of(context).push(
+                        AppTheme.smoothRoute<void>(
+                          const LegalPolicyScreen(
+                            initialSection: LegalSection.privacy,
                           ),
-                        );
-                      },
+                        ),
+                      ),
                       child: const Text(
                         'Privacy Policy',
                         style: TextStyle(
@@ -534,15 +492,13 @@ class _AuthScreenState extends State<AuthScreen> {
                       style: TextStyle(color: AppTheme.textMuted),
                     ),
                     TextButton(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => const LegalPolicyScreen(
-                              initialSection: LegalSection.terms,
-                            ),
+                      onPressed: () => Navigator.of(context).push(
+                        AppTheme.smoothRoute<void>(
+                          const LegalPolicyScreen(
+                            initialSection: LegalSection.terms,
                           ),
-                        );
-                      },
+                        ),
+                      ),
                       child: const Text(
                         'Terms & Billing',
                         style: TextStyle(
@@ -584,7 +540,7 @@ class _AuthScreenState extends State<AuthScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppTheme.emerald, width: 1.5),
+        borderSide: const BorderSide(color: AppTheme.emerald, width: 1.4),
       ),
     );
   }
@@ -606,19 +562,20 @@ class _AuthTabButton extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(vertical: 11),
+        duration: AppTheme.fastMotion,
+        curve: AppTheme.smoothCurve,
+        padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
           color: selected ? AppTheme.emerald : Colors.transparent,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(20),
         ),
         child: Text(
           label,
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: selected ? Colors.black : AppTheme.textSecondary,
+            color: selected ? const Color(0xFF04130D) : AppTheme.textSecondary,
             fontWeight: FontWeight.w700,
-            fontSize: 14,
+            fontSize: 13.5,
           ),
         ),
       ),
@@ -632,8 +589,8 @@ class _GoogleBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 24,
-      height: 24,
+      width: 22,
+      height: 22,
       decoration: const BoxDecoration(
         color: Colors.white,
         shape: BoxShape.circle,
@@ -669,7 +626,7 @@ class _CopyInfoRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: AppTheme.surfaceElevated,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: AppTheme.divider),
       ),
       child: Row(
