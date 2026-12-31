@@ -46,3 +46,12 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Admin web dashboard build & secrets
+admin-web/node_modules/
+admin-web/.next/
+admin-web/.env
+admin-web/.env.local
+admin-web/.env.*.local
+admin-web/.vercel/
+

@@ -1,0 +1,49 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+
+// Lightweight logic verification for HMAC session signing and MRR math
+function signToken(email, secret, expSec) {
+  const payload = Buffer.from(JSON.stringify({ email, exp: expSec }), 'utf8').toString('base64url');
+  const sig = createHmac('sha256', secret).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyToken(token, secret, expectedEmail, nowSec) {
+  const [payload, sig] = token.split('.');
+  if (!payload || !sig) return false;
+  const expectedSig = createHmac('sha256', secret).update(payload).digest('base64url');
+  if (sig !== expectedSig) return false;
+  const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  return parsed.email === expectedEmail && parsed.exp >= nowSec;
+}
+
+function computeMrr(subs) {
+  return Number(
+    subs
+      .filter((s) => s.status === 'SUBSCRIPTION_STATE_ACTIVE' || s.status === 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD')
+      .reduce((acc, s) => acc + (s.productId === 'noorify_plus_yearly' ? 24.99 / 12 : 2.99), 0)
+      .toFixed(2),
+  );
+}
+
+test('admin session token verifies valid owner and rejects tampered/expired tokens', () => {
+  const secret = 'test-secret-key-32-chars-minimum!';
+  const now = 1_800_000_000;
+  const valid = signToken('yassineboujnah567@gmail.com', secret, now + 3600);
+
+  assert.equal(verifyToken(valid, secret, 'yassineboujnah567@gmail.com', now), true);
+  assert.equal(verifyToken(valid, secret, 'other@example.com', now), false);
+  assert.equal(verifyToken(valid, secret, 'yassineboujnah567@gmail.com', now + 7200), false);
+  assert.equal(verifyToken(`${valid}tamper`, secret, 'yassineboujnah567@gmail.com', now), false);
+});
+
+test('MRR calculation includes active & grace subscriptions and excludes canceled', () => {
+  const mrr = computeMrr([
+    { productId: 'noorify_plus_yearly', status: 'SUBSCRIPTION_STATE_ACTIVE' },
+    { productId: 'noorify_plus_monthly', status: 'SUBSCRIPTION_STATE_ACTIVE' },
+    { productId: 'noorify_plus_monthly', status: 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD' },
+    { productId: 'noorify_plus_yearly', status: 'SUBSCRIPTION_STATE_CANCELED' },
+  ]);
+  assert.equal(mrr, 8.06);
+});

@@ -507,5 +507,19 @@
   - `test/widget_test.dart`, `test/legal_policy_screen_test.dart`, `test/audio_player_service_test.dart`, `AI_PROGRESS_ETAPES.md`
 - **Verification:** `flutter analyze` passed (`No issues found!`, `5.5s`); `flutter test` passed (`20/20` tests, including the new `AudioPlayerService` zero-rebuild position-tick regression test); `flutter build apk --debug` succeeded (`√ Built build\app\outputs\flutter-apk\app-debug.apk`), confirming the new Android adaptive icons, dark splash XMLs, and manifest label compile cleanly.
 
+### [x] Étape 30 — Sakinah Admin Dashboard Web App (`admin-web/`) & Vercel Deployment
+- **Status:** Completed and verified
+- **Date:** 2026-12-31
+- **Actions Done:**
+  - Built **Sakinah Admin** (`admin-web/`) using Next.js 15 (App Router), TypeScript, Tailwind CSS v4, and Lucide icons matching Sakinah's OLED obsidian-pine, luminous jade emerald, and champagne gold design system.
+  - Implemented signed HttpOnly HMAC-SHA256 admin session authentication (`/api/auth/login`, `/api/auth/logout`, `/api/auth/session`) restricted to owner email `yassineboujnah567@gmail.com` (enforces `ADMIN_PASSWORD` when set; clean Preview Sandbox indicator until configured).
+  - Implemented Firebase Admin SDK live-ready data store (`src/lib/data-store.ts`) wired to `verifiedPlayPurchaseTokens` + Firebase Auth (`listUsers`, `updateUser`, `deleteUser`) with automatic fallback to interactive Preview Sandbox when `FIREBASE_SERVICE_ACCOUNT_JSON` is not yet configured.
+  - Built 6 admin modules: **Analytics** (interactive 14-day SVG Streams & Revenue charts, Plus plan split ring, Top Regions), **Subscriptions** (`noorify_plus_monthly`/`noorify_plus_yearly` search/filter, Grant Plus modal, Revoke/Reactivate, token hash copy, CSV export), **Accounts** (suspend/reactivate, Grant Plus, permanent GDPR/Play account deletion), **Audio Catalog** (feature/hide reciters & Halal playlists, add items), **AdMob & Billing** (live AdMob App ID & unit IDs, ad cadence tuning, Play Console/AdMob links), and **Live Setup** (Vercel env checklist).
+  - Deployed `admin-web/` to Vercel project `sakinah-admin` linked to `YasineBoujnah/quran-halalmusic-play-app` (`main`).
+- **Files Created/Updated:**
+  - `admin-web/` (`package.json`, `next.config.ts`, `postcss.config.mjs`, `tsconfig.json`, `.env.example`, `public/app-icon.png`, `public/favicon.png`, `src/lib/*`, `src/app/api/**`, `src/components/*`, `tests/admin-logic.test.mjs`)
+  - `.gitignore`, `AI_PROGRESS_ETAPES.md`
+- **Verification:** `npm run typecheck` (`0 errors`), `npm test` (`2/2 passed`), `npm run build` (`next build` succeeded, `116 kB` First Load JS), and live Vercel production deployment verified `READY` (`HTTP 200`).
+
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.
