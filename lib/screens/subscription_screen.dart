@@ -39,7 +39,77 @@ class SubscriptionScreen extends StatefulWidget {
 }
 
 class _SubscriptionScreenState extends State<SubscriptionScreen> {
+  static const _platformChannel = MethodChannel('com.noorify.app.quran_app/platform');
   bool _yearlySelected = true;
+
+  Future<void> _openManageSubscription(
+    BuildContext context,
+    DownloadAccessService access,
+  ) async {
+    final sku = access.activePlanId ?? MonetizationConfig.monthlyProductId;
+    final playUrl =
+        'https://play.google.com/store/account/subscriptions?sku=$sku&package=${AuthConfig.androidPackageName}';
+
+    if (access.subscriptionSourceLabel == 'Admin Grant') {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: AppTheme.surface,
+          title: const Text(
+            'Manage Sakinah Plus',
+            style: TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w800),
+          ),
+          content: const Text(
+            'This plan is a complimentary Admin Grant (no automatic charge).\n\n'
+            'To change or remove it, contact yassineboujnah567@gmail.com. '
+            'For billed Google Play subscriptions, tap Open Play Store below.',
+            style: TextStyle(color: AppTheme.textSecondary, fontSize: 13.5),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Clipboard.setData(
+                  const ClipboardData(text: 'yassineboujnah567@gmail.com'),
+                );
+                Navigator.pop(ctx);
+                _copy(context, 'Support email', 'yassineboujnah567@gmail.com');
+              },
+              child: const Text('Copy Email'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                Navigator.pop(ctx);
+                await _launchExternalUrl(context, playUrl);
+              },
+              child: const Text('Open Play Store'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+
+    await _launchExternalUrl(context, playUrl);
+  }
+
+  Future<void> _launchExternalUrl(BuildContext context, String url) async {
+    try {
+      final ok = await _platformChannel.invokeMethod<bool>(
+        'openUrl',
+        {'url': url},
+      );
+      if (ok == true) return;
+    } catch (_) {
+      // Fallback on platforms without the Android Intent bridge.
+    }
+    if (!context.mounted) return;
+    Clipboard.setData(ClipboardData(text: url));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Subscription management link copied. Open it in your browser or Play Store.'),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -340,7 +410,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                 ),
                 const SizedBox(height: 16),
 
-                if (active)
+                if (active) ...[
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
@@ -402,7 +472,25 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                         ),
                       ],
                     ),
-                  )
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.textPrimary,
+                      side: const BorderSide(color: AppTheme.divider),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(24),
+                      ),
+                    ),
+                    onPressed: () => _openManageSubscription(context, access),
+                    icon: const Icon(Icons.manage_accounts_outlined, size: 18),
+                    label: const Text(
+                      'Manage / Cancel Subscription',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ]
                 else ...[
                   FilledButton.icon(
                     style: FilledButton.styleFrom(

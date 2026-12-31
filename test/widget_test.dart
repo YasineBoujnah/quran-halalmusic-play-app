@@ -140,6 +140,9 @@ void main() {
           audioPlayerService: player,
         ),
       );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1050));
+      await tester.pump(const Duration(milliseconds: 500));
       await tester.pumpAndSettle();
 
       // Streamlined Home screen: top Subscribe pill, compact login card, Quran & Halal cards

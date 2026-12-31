@@ -78,6 +78,8 @@ class _SakinahAppState extends State<SakinahApp> {
   late final bool _ownsAds;
   late final bool _ownsCatalog;
   late final bool _ownsPlayer;
+  bool _showSplash = true;
+  bool _hideSplashMounted = true;
   String? _lastSyncedEmail;
   String? _lastSyncedToken;
 
@@ -153,7 +155,17 @@ class _SakinahAppState extends State<SakinahApp> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(_warmUpPlatformServices());
+      unawaited(_dismissSplashAfterDelay());
     });
+  }
+
+  Future<void> _dismissSplashAfterDelay() async {
+    await Future<void>.delayed(const Duration(milliseconds: 950));
+    if (!mounted) return;
+    setState(() => _showSplash = false);
+    await Future<void>.delayed(const Duration(milliseconds: 380));
+    if (!mounted) return;
+    setState(() => _hideSplashMounted = false);
   }
 
   Future<void> _warmUpPlatformServices() async {
@@ -212,9 +224,110 @@ class _SakinahAppState extends State<SakinahApp> {
         theme: AppTheme.darkTheme(),
         builder: (context, child) => AdBreakListener(
           navigatorKey: _navigatorKey,
-          child: child ?? const SizedBox.shrink(),
+          child: Stack(
+            children: [
+              child ?? const SizedBox.shrink(),
+              if (_hideSplashMounted)
+                IgnorePointer(
+                  ignoring: !_showSplash,
+                  child: AnimatedOpacity(
+                    opacity: _showSplash ? 1.0 : 0.0,
+                    duration: const Duration(milliseconds: 360),
+                    curve: Curves.easeOutCubic,
+                    child: const _SakinahLaunchOverlay(),
+                  ),
+                ),
+            ],
+          ),
         ),
         home: const MainShell(),
+      ),
+    );
+  }
+}
+
+class _SakinahLaunchOverlay extends StatelessWidget {
+  const _SakinahLaunchOverlay();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: Color(0xFF060D0B),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: Alignment(0, -0.15),
+            radius: 0.95,
+            colors: [
+              Color(0xFF144232),
+              Color(0xFF091B15),
+              Color(0xFF050908),
+            ],
+          ),
+        ),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.all(Radius.circular(28)),
+                  border: Border.fromBorderSide(
+                    BorderSide(color: Color(0x99E2C275), width: 1.8),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Color(0x5522C58B),
+                      blurRadius: 36,
+                      spreadRadius: 2,
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.all(Radius.circular(26)),
+                  child: Image(
+                    image: AssetImage('assets/images/app_icon.png'),
+                    width: 108,
+                    height: 108,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ),
+              SizedBox(height: 22),
+              Text(
+                'Sakinah',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 30,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.6,
+                  decoration: TextDecoration.none,
+                ),
+              ),
+              SizedBox(height: 4),
+              Text(
+                'سَكِينَة',
+                style: TextStyle(
+                  color: Color(0xFFF2DCA0),
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  decoration: TextDecoration.none,
+                ),
+              ),
+              SizedBox(height: 8),
+              Text(
+                'Quran & Halal Audio',
+                style: TextStyle(
+                  color: Color(0xFF98A9A3),
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: 0.4,
+                  decoration: TextDecoration.none,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

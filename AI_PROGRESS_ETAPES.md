@@ -614,5 +614,16 @@
   - `.github/workflows/ci-cd.yml` (replaces `.github/workflows/android-release.yml`)
   - `lib/services/auth_sync_service.dart`, `lib/screens/auth_screen.dart`, `test/auth_sync_service_test.dart`, `pubspec.yaml`, `README.md`, `AI_PROGRESS_ETAPES.md`
 
+### [x] Étape 38 — Branded Emerald Splash Screen & In-App Manage/Cancel Subscription Flow (`v1.0.3`)
+- **Status:** Completed and verified
+- **Date:** 2026-12-31
+- **Actions Done:**
+  - **Branded Launch Splash Screen:** Replaced the plain `#070B0A` Android launch background in `drawable/launch_background.xml` & `drawable-v21/launch_background.xml` with a radial obsidian-emerald gradient + centered rounded gold-bordered `splash_logo.png`, plus a smooth `_SakinahLaunchOverlay` fade reveal in `lib/main.dart` showing the Sakinah icon, `Sakinah`, `سَكِينَة`, and `Quran & Halal Audio`.
+  - **Manage / Cancel Subscription:** Added a zero-dependency `openUrl` MethodChannel in `MainActivity.kt` and a **Manage / Cancel Subscription** button on `SubscriptionScreen` when active — opening the exact Google Play subscription management deep-link (`https://play.google.com/store/account/subscriptions?sku=...&package=com.noorify.app.quran_app`) for Play subscriptions or explaining complimentary Admin Grants with copyable support email.
+  - Bumped `pubspec.yaml` to `1.0.3+4` and staged on branch `dev` (not yet merged to `main`, per user's branch-based release workflow).
+- **Files Created/Updated:**
+  - `android/app/src/main/res/drawable-nodpi/splash_logo.png`, `android/app/src/main/res/drawable/launch_background.xml`, `android/app/src/main/res/drawable-v21/launch_background.xml`, `android/app/src/main/kotlin/com/noorify/app/quran_app/MainActivity.kt`
+  - `lib/main.dart`, `lib/screens/subscription_screen.dart`, `pubspec.yaml`, `AI_PROGRESS_ETAPES.md`
+
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.
