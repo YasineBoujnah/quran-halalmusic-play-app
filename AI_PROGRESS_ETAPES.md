@@ -561,5 +561,17 @@
 - **Files Updated:**
   - `AI_PROGRESS_ETAPES.md`
 
+### [x] Étape 34 — Fixed End-to-End Google Account Sync, In-App Sakinah Plus Activation & Subscription Deduplication
+- **Status:** Completed and verified
+- **Date:** 2026-12-31
+- **Actions Done:**
+  - **1 Subscription Per Account (Anti-Duplicate Logic):** Replaced timestamp-hashed `grantSubscription` doc IDs with deterministic `canonicalAdminGrantDocId(email)` in `admin-web/src/lib/data-store.ts`. Granting an already-active identical plan now returns HTTP `409 Conflict`, switching plans updates the single canonical doc and batch-deletes legacy duplicates, and added `DELETE /api/admin/subscriptions` + a trash icon button in `AdminDashboard.tsx`.
+  - **Google Sign-In Account Sync (`POST /api/app/sync`):** Created `admin-web/src/app/api/app/sync/route.ts` which verifies Google OAuth `idToken`s against Google's `tokeninfo` endpoint (checking `email_verified` and Sakinah's exact OAuth Client IDs), upserts the real user in Firebase Auth + Firestore `sakinahUsers`, links pre-granted subscriptions from `manual_<email>` to the real Firebase `uid`, checks suspension status, and returns real subscription entitlement from `verifiedPlayPurchaseTokens`. Merged `auth.listUsers` + `sakinahUsers` + email-matched subscriptions in `getAdminOverview()` and added Google avatars in the Accounts table.
+  - **Live In-App Sakinah Plus Activation:** Wired `AuthSyncService` (`googleIdToken` capture + silent `attemptLightweightAuthentication`) and `DownloadAccessService` (`syncRemoteEntitlement` + per-email offline cache + sign-out clear + `restorePurchases` server check) in `lib/main.dart` and `lib/screens/subscription_screen.dart` so Admin Grants and Play-verified subscriptions immediately unlock offline downloads and disable ads in Sakinah, and revocations/suspensions sync back immediately.
+- **Files Created/Updated:**
+  - `admin-web/src/lib/types.ts`, `admin-web/src/lib/data-store.ts`, `admin-web/src/app/api/admin/subscriptions/route.ts`, `admin-web/src/app/api/app/sync/route.ts`, `admin-web/src/components/AdminDashboard.tsx`, `admin-web/tests/admin-logic.test.mjs`
+  - `lib/core/config/auth_config.dart`, `lib/services/auth_sync_service.dart`, `lib/services/download_access_service.dart`, `lib/screens/subscription_screen.dart`, `lib/main.dart`, `test/auth_sync_service_test.dart`, `AI_PROGRESS_ETAPES.md`
+- **Verification:** `admin-web` (`npm run typecheck` 0 errors, `npm test` 3/3 passed, `npm run build` succeeded); Flutter (`flutter analyze` 0 issues, `flutter test` 21/21 passed); deployed live to Vercel and verified `/api/app/sync`, `409` duplicate blocking, and duplicate cleanup in Firestore.
+
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.

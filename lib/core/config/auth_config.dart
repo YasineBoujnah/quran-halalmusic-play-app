@@ -29,6 +29,13 @@ class AuthConfig {
         defaultValue: _defaultGoogleServerClientId,
       );
 
+  /// Sakinah backend API base URL (hosts `/api/app/sync` for Firebase Auth
+  /// account sync and real server-verified Sakinah Plus entitlements).
+  static String get backendBaseUrl => const String.fromEnvironment(
+        'SAKINAH_API_BASE_URL',
+        defaultValue: 'https://sakinah-admin-beige.vercel.app',
+      );
+
   static String? get googleIosClientId {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.iOS) return null;
     const id = String.fromEnvironment(

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { cert, getApps, initializeApp, type App } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
+import { getAuth, type UserRecord } from 'firebase-admin/auth';
 import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 
 import { getAdminEmail, isPasswordEnforced } from './auth';
@@ -14,11 +14,33 @@ import type {
   AdminOverviewPayload,
   AdminSubscriptionRecord,
   AdminUserRecord,
+  AppSyncEntitlement,
+  AppSyncResponse,
   DataMode,
   LiveHealthCheck,
   SubscriptionPlan,
   SubscriptionStatus,
 } from './types';
+
+export class ConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConflictError';
+  }
+}
+
+export function isActiveSubscriptionStatus(status: string | undefined): boolean {
+  return (
+    status === 'SUBSCRIPTION_STATE_ACTIVE' ||
+    status === 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD'
+  );
+}
+
+export function canonicalAdminGrantDocId(email: string): string {
+  const normalized = email.trim().toLowerCase();
+  const hash = createHash('sha256').update(`admin-grant:${normalized}`).digest('hex');
+  return `admin_grant_${hash.slice(0, 32)}`;
+}
 
 function getFirebaseAdminApp(): App | null {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON?.trim();
@@ -44,10 +66,7 @@ export function computeMrrUsd(
 ): number {
   let total = 0;
   for (const sub of subscriptions) {
-    if (
-      sub.status === 'SUBSCRIPTION_STATE_ACTIVE' ||
-      sub.status === 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD'
-    ) {
+    if (isActiveSubscriptionStatus(sub.status)) {
       total +=
         sub.productId === 'noorify_plus_yearly'
           ? yearlyPrice / 12
@@ -130,6 +149,28 @@ function buildRealDistributions() {
   return { recitersByCountry, halalByArtist };
 }
 
+function formatFirestoreDate(val: unknown, fallback: string): string {
+  if (val && typeof val === 'object' && 'toDate' in val && typeof (val as { toDate: () => Date }).toDate === 'function') {
+    return (val as { toDate: () => Date }).toDate().toISOString().slice(0, 16).replace('T', ' ');
+  }
+  if (typeof val === 'string' && val.length >= 10) {
+    return val.slice(0, 16).replace('T', ' ');
+  }
+  return fallback;
+}
+
+function pickPreferredSub(
+  current: AdminSubscriptionRecord | undefined,
+  candidate: AdminSubscriptionRecord,
+): AdminSubscriptionRecord {
+  if (!current) return candidate;
+  const curActive = isActiveSubscriptionStatus(current.status);
+  const candActive = isActiveSubscriptionStatus(candidate.status);
+  if (candActive && !curActive) return candidate;
+  if (curActive && !candActive) return current;
+  return candidate.lastValidatedAt > current.lastValidatedAt ? candidate : current;
+}
+
 export async function getAdminOverview(): Promise<AdminOverviewPayload> {
   const firebaseApp = getFirebaseAdminApp();
   let mode: DataMode = 'no-firebase';
@@ -143,34 +184,33 @@ export async function getAdminOverview(): Promise<AdminOverviewPayload> {
     try {
       const auth = getAuth(firebaseApp);
       const db = getFirestore(firebaseApp);
-      const [userList, tokensSnap] = await Promise.all([
-        auth.listUsers(200),
-        db.collection('verifiedPlayPurchaseTokens').limit(250).get(),
+      const [userList, tokensSnap, profilesSnap] = await Promise.all([
+        auth.listUsers(1000),
+        db.collection('verifiedPlayPurchaseTokens').limit(500).get(),
+        db.collection('sakinahUsers').limit(1000).get(),
       ]);
 
+      const nowStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
       const subByUid = new Map<string, AdminSubscriptionRecord>();
+      const subByEmail = new Map<string, AdminSubscriptionRecord>();
       const liveSubs: AdminSubscriptionRecord[] = [];
+
       for (const doc of tokensSnap.docs) {
         const d = doc.data();
         const uid = String(d.uid ?? '');
+        const email = String(d.email ?? '').trim().toLowerCase();
         const productId: SubscriptionPlan =
           d.productId === 'noorify_plus_yearly'
             ? 'noorify_plus_yearly'
             : 'noorify_plus_monthly';
         const status =
           (d.status as SubscriptionStatus) || 'SUBSCRIPTION_STATE_ACTIVE';
-        const validated =
-          d.lastValidatedAt
-            ?.toDate?.()
-            ?.toISOString?.()
-            ?.slice(0, 16)
-            ?.replace('T', ' ') ??
-          new Date().toISOString().slice(0, 16).replace('T', ' ');
+        const validated = formatFirestoreDate(d.lastValidatedAt, nowStr);
         const record: AdminSubscriptionRecord = {
           id: doc.id,
           uid,
-          email: String(d.email ?? uid),
-          displayName: String(d.displayName ?? 'Subscriber'),
+          email: email || uid,
+          displayName: String(d.displayName ?? (email ? email.split('@')[0] : 'Subscriber')),
           productId,
           priceUsd:
             productId === 'noorify_plus_yearly'
@@ -184,35 +224,97 @@ export async function getAdminOverview(): Promise<AdminOverviewPayload> {
           lastValidatedAt: validated,
         };
         liveSubs.push(record);
-        if (uid) subByUid.set(uid, record);
+        if (uid) subByUid.set(uid, pickPreferredSub(subByUid.get(uid), record));
+        if (email) subByEmail.set(email, pickPreferredSub(subByEmail.get(email), record));
       }
 
+      const profileByUid = new Map<string, Record<string, unknown>>();
+      const profileByEmail = new Map<string, Record<string, unknown>>();
+      for (const doc of profilesSnap.docs) {
+        const data = doc.data();
+        const pUid = String(data.uid ?? doc.id);
+        const pEmail = String(data.email ?? '').trim().toLowerCase();
+        profileByUid.set(pUid, { ...data, uid: pUid, email: pEmail });
+        if (pEmail) profileByEmail.set(pEmail, { ...data, uid: pUid, email: pEmail });
+      }
+
+      const seenEmails = new Set<string>();
+      const seenUids = new Set<string>();
+
       const liveUsers: AdminUserRecord[] = userList.users.map((u) => {
-        const sub = subByUid.get(u.uid);
+        const emailLower = (u.email ?? '').trim().toLowerCase();
+        if (emailLower) seenEmails.add(emailLower);
+        seenUids.add(u.uid);
+
+        const profile = profileByUid.get(u.uid) ?? (emailLower ? profileByEmail.get(emailLower) : undefined);
+        const sub = subByUid.get(u.uid) ?? (emailLower ? subByEmail.get(emailLower) : undefined);
         if (sub) {
-          sub.email = u.email ?? sub.email;
-          sub.displayName = u.displayName ?? sub.displayName;
+          if (u.email) sub.email = u.email.toLowerCase();
+          if (u.displayName) sub.displayName = u.displayName;
         }
-        const isGoogle = u.providerData.some(
-          (p) => p.providerId === 'google.com',
-        );
+
+        const isGoogle =
+          u.providerData.some((p) => p.providerId === 'google.com') ||
+          profile?.provider === 'google';
+
+        const joinedAt = u.metadata.creationTime
+          ? new Date(u.metadata.creationTime).toISOString().slice(0, 10)
+          : formatFirestoreDate(profile?.createdAt, nowStr).slice(0, 10);
+
+        const lastActiveAt = profile?.lastActiveAt
+          ? formatFirestoreDate(profile.lastActiveAt, nowStr).slice(0, 10)
+          : u.metadata.lastSignInTime
+            ? new Date(u.metadata.lastSignInTime).toISOString().slice(0, 10)
+            : joinedAt;
+
         return {
           uid: u.uid,
-          displayName: u.displayName || u.email?.split('@')[0] || 'Listener',
-          email: u.email || 'anonymous',
+          displayName:
+            u.displayName ||
+            (typeof profile?.displayName === 'string' ? profile.displayName : '') ||
+            emailLower.split('@')[0] ||
+            'Listener',
+          email: emailLower || 'anonymous',
+          photoUrl:
+            u.photoURL ||
+            (typeof profile?.photoUrl === 'string' ? profile.photoUrl : undefined),
           provider: isGoogle ? 'google' : 'email',
           status: u.disabled ? 'suspended' : 'active',
-          plan:
-            sub && sub.status === 'SUBSCRIPTION_STATE_ACTIVE'
-              ? sub.productId
-              : 'free',
-          joinedAt: u.metadata.creationTime
-            ? new Date(u.metadata.creationTime).toISOString().slice(0, 10)
-            : 'Unknown',
-          lastActiveAt: u.metadata.lastSignInTime
-            ? new Date(u.metadata.lastSignInTime).toISOString().slice(0, 10)
-            : 'Never',
+          plan: sub && isActiveSubscriptionStatus(sub.status) ? sub.productId : 'free',
+          joinedAt,
+          lastActiveAt,
         };
+      });
+
+      // Include any Firestore sakinahUsers profiles not yet present in Firebase Auth
+      for (const [pUid, profile] of profileByUid.entries()) {
+        const emailLower = String(profile.email ?? '').trim().toLowerCase();
+        if (seenUids.has(pUid) || (emailLower && seenEmails.has(emailLower))) {
+          continue;
+        }
+        const sub = subByUid.get(pUid) ?? (emailLower ? subByEmail.get(emailLower) : undefined);
+        liveUsers.push({
+          uid: pUid,
+          displayName:
+            (typeof profile.displayName === 'string' && profile.displayName) ||
+            emailLower.split('@')[0] ||
+            'Listener',
+          email: emailLower || 'anonymous',
+          photoUrl: typeof profile.photoUrl === 'string' ? profile.photoUrl : undefined,
+          provider: profile.provider === 'google' ? 'google' : 'email',
+          status: profile.status === 'suspended' ? 'suspended' : 'active',
+          plan: sub && isActiveSubscriptionStatus(sub.status) ? sub.productId : 'free',
+          joinedAt: formatFirestoreDate(profile.createdAt, nowStr).slice(0, 10),
+          lastActiveAt: formatFirestoreDate(profile.lastActiveAt, nowStr).slice(0, 10),
+        });
+      }
+
+      liveUsers.sort((a, b) => b.joinedAt.localeCompare(a.joinedAt));
+      liveSubs.sort((a, b) => {
+        const aAct = isActiveSubscriptionStatus(a.status) ? 1 : 0;
+        const bAct = isActiveSubscriptionStatus(b.status) ? 1 : 0;
+        if (aAct !== bAct) return bAct - aAct;
+        return b.lastValidatedAt.localeCompare(a.lastValidatedAt);
       });
 
       mode = 'live-firebase';
@@ -224,11 +326,7 @@ export async function getAdminOverview(): Promise<AdminOverviewPayload> {
     }
   }
 
-  const activeSubs = subscriptions.filter(
-    (s) =>
-      s.status === 'SUBSCRIPTION_STATE_ACTIVE' ||
-      s.status === 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD',
-  );
+  const activeSubs = subscriptions.filter((s) => isActiveSubscriptionStatus(s.status));
   const monthlySubs = activeSubs.filter(
     (s) => s.productId === 'noorify_plus_monthly',
   ).length;
@@ -289,18 +387,9 @@ export async function grantSubscription(params: {
   }
 
   const email = params.email.trim().toLowerCase();
-  const tokenHash = createHash('sha256')
-    .update(`admin-grant:${email}:${params.productId}:${Date.now()}`)
-    .digest('hex');
-
-  const now = new Date();
-  const renews = new Date(
-    now.getTime() +
-      (params.productId === 'noorify_plus_yearly' ? 365 : 30) * 86_400_000,
-  );
-
   const auth = getAuth(firebaseApp);
   const db = getFirestore(firebaseApp);
+
   let uid = `manual_${email}`;
   let displayName = email.split('@')[0] || 'Subscriber';
   try {
@@ -311,7 +400,48 @@ export async function grantSubscription(params: {
     // Allow pre-granting by email before first Firebase sign-in
   }
 
-  await db.collection('verifiedPlayPurchaseTokens').doc(tokenHash).set({
+  // Enforce strictly ONE subscription record per account (deduplicate existing docs).
+  const byEmailSnap = await db
+    .collection('verifiedPlayPurchaseTokens')
+    .where('email', '==', email)
+    .get();
+  const existingDocs = new Map(byEmailSnap.docs.map((d) => [d.id, d]));
+
+  if (!uid.startsWith('manual_')) {
+    const byUidSnap = await db
+      .collection('verifiedPlayPurchaseTokens')
+      .where('uid', '==', uid)
+      .get();
+    for (const d of byUidSnap.docs) {
+      existingDocs.set(d.id, d);
+    }
+  }
+
+  for (const doc of existingDocs.values()) {
+    const data = doc.data();
+    const existingStatus = String(data.status ?? 'SUBSCRIPTION_STATE_ACTIVE');
+    const existingPlan =
+      data.productId === 'noorify_plus_yearly'
+        ? 'noorify_plus_yearly'
+        : 'noorify_plus_monthly';
+    if (isActiveSubscriptionStatus(existingStatus) && existingPlan === params.productId) {
+      const planLabel = params.productId === 'noorify_plus_yearly' ? 'Annual' : 'Monthly';
+      throw new ConflictError(
+        `${email} already has an active ${planLabel} subscription. Revoke it or choose the other plan to switch.`,
+      );
+    }
+  }
+
+  const canonicalId = canonicalAdminGrantDocId(email);
+  const now = new Date();
+  const renews = new Date(
+    now.getTime() +
+      (params.productId === 'noorify_plus_yearly' ? 365 : 30) * 86_400_000,
+  );
+
+  // Write single canonical doc and clean up any older/duplicate docs for this account.
+  const batch = db.batch();
+  batch.set(db.collection('verifiedPlayPurchaseTokens').doc(canonicalId), {
     uid,
     email,
     displayName,
@@ -321,9 +451,15 @@ export async function grantSubscription(params: {
     renewsAt: renews.toISOString().slice(0, 10),
     lastValidatedAt: FieldValue.serverTimestamp(),
   });
+  for (const doc of existingDocs.values()) {
+    if (doc.id !== canonicalId) {
+      batch.delete(doc.ref);
+    }
+  }
+  await batch.commit();
 
   return {
-    id: tokenHash,
+    id: canonicalId,
     uid,
     email,
     displayName,
@@ -333,7 +469,7 @@ export async function grantSubscription(params: {
         ? REAL_MONETIZATION.yearlyPriceUsd
         : REAL_MONETIZATION.monthlyPriceUsd,
     status: 'SUBSCRIPTION_STATE_ACTIVE',
-    tokenHash,
+    tokenHash: canonicalId,
     store: 'Admin Grant',
     startedAt: now.toISOString().slice(0, 10),
     renewsAt: renews.toISOString().slice(0, 10),
@@ -362,6 +498,18 @@ export async function updateSubscriptionStatus(
   return true;
 }
 
+export async function deleteSubscription(tokenHash: string): Promise<boolean> {
+  const firebaseApp = getFirebaseAdminApp();
+  if (!firebaseApp) {
+    throw new Error(
+      'Firebase Admin is not configured yet. Add FIREBASE_SERVICE_ACCOUNT_JSON in Vercel first.',
+    );
+  }
+  const db = getFirestore(firebaseApp);
+  await db.collection('verifiedPlayPurchaseTokens').doc(tokenHash).delete();
+  return true;
+}
+
 export async function updateAccountAction(params: {
   uid: string;
   action: 'suspend' | 'activate' | 'delete';
@@ -374,17 +522,292 @@ export async function updateAccountAction(params: {
   }
   const auth = getAuth(firebaseApp);
   const db = getFirestore(firebaseApp);
+
+  let emailLower = '';
+  try {
+    const user = await auth.getUser(params.uid);
+    emailLower = (user.email ?? '').trim().toLowerCase();
+  } catch {
+    const profileDoc = await db.collection('sakinahUsers').doc(params.uid).get();
+    if (profileDoc.exists) {
+      emailLower = String(profileDoc.data()?.email ?? '').trim().toLowerCase();
+    }
+  }
+
   if (params.action === 'delete') {
-    await auth.deleteUser(params.uid);
-    const snap = await db
+    try {
+      await auth.deleteUser(params.uid);
+    } catch {
+      // User may only exist in sakinahUsers
+    }
+    await db.collection('sakinahUsers').doc(params.uid).delete();
+
+    const toDelete = new Map<string, FirebaseFirestore.DocumentReference>();
+    const byUid = await db
       .collection('verifiedPlayPurchaseTokens')
       .where('uid', '==', params.uid)
       .get();
-    await Promise.all(snap.docs.map((d) => d.ref.delete()));
+    for (const d of byUid.docs) toDelete.set(d.id, d.ref);
+    if (emailLower) {
+      const byEmail = await db
+        .collection('verifiedPlayPurchaseTokens')
+        .where('email', '==', emailLower)
+        .get();
+      for (const d of byEmail.docs) toDelete.set(d.id, d.ref);
+    }
+    await Promise.all(Array.from(toDelete.values()).map((ref) => ref.delete()));
     return true;
   }
-  await auth.updateUser(params.uid, {
-    disabled: params.action === 'suspend',
-  });
+
+  const disabled = params.action === 'suspend';
+  try {
+    await auth.updateUser(params.uid, { disabled });
+  } catch {
+    // Allow updating sakinahUsers even if user wasn't in Firebase Auth
+  }
+  await db
+    .collection('sakinahUsers')
+    .doc(params.uid)
+    .set(
+      {
+        status: disabled ? 'suspended' : 'active',
+        lastActiveAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    );
   return true;
+}
+
+const ALLOWED_GOOGLE_AUDIENCES = new Set([
+  REAL_MONETIZATION.webOAuthClientId,
+  REAL_MONETIZATION.androidOAuthClientId,
+]);
+
+interface GoogleTokenInfo {
+  aud?: string;
+  email?: string;
+  email_verified?: string | boolean;
+  name?: string;
+  picture?: string;
+  sub?: string;
+}
+
+async function verifyGoogleIdToken(idToken: string): Promise<{
+  email: string;
+  displayName: string;
+  photoUrl?: string;
+} | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    const res = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
+      { signal: controller.signal, cache: 'no-store' },
+    );
+    clearTimeout(timer);
+    if (!res.ok) return null;
+
+    const info = (await res.json()) as GoogleTokenInfo;
+    const email = info.email?.trim().toLowerCase() ?? '';
+    const verified =
+      info.email_verified === true || info.email_verified === 'true';
+    const audOk = Boolean(info.aud && ALLOWED_GOOGLE_AUDIENCES.has(info.aud));
+
+    if (!email || !verified || !audOk) return null;
+    return {
+      email,
+      displayName: info.name?.trim() || email.split('@')[0] || 'Listener',
+      photoUrl: info.picture?.trim() || undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function lookupActiveEntitlement(
+  db: FirebaseFirestore.Firestore,
+  email: string,
+  uid?: string,
+): Promise<AppSyncEntitlement> {
+  const docs = new Map<string, FirebaseFirestore.DocumentData>();
+  const byEmail = await db
+    .collection('verifiedPlayPurchaseTokens')
+    .where('email', '==', email)
+    .get();
+  for (const d of byEmail.docs) docs.set(d.id, d.data());
+
+  if (uid && !uid.startsWith('manual_')) {
+    const byUid = await db
+      .collection('verifiedPlayPurchaseTokens')
+      .where('uid', '==', uid)
+      .get();
+    for (const d of byUid.docs) docs.set(d.id, d.data());
+  }
+
+  for (const data of docs.values()) {
+    const status = (data.status as SubscriptionStatus) || 'SUBSCRIPTION_STATE_ACTIVE';
+    if (isActiveSubscriptionStatus(status)) {
+      const productId: SubscriptionPlan =
+        data.productId === 'noorify_plus_yearly'
+          ? 'noorify_plus_yearly'
+          : 'noorify_plus_monthly';
+      return {
+        active: true,
+        productId,
+        status,
+        store: data.source === 'admin_grant' ? 'Admin Grant' : 'Google Play',
+        renewsAt: data.renewsAt ? String(data.renewsAt) : undefined,
+      };
+    }
+  }
+
+  return { active: false };
+}
+
+/**
+ * Syncs a real Sakinah mobile user into Firebase Auth + Firestore (`sakinahUsers`)
+ * when a Google ID token is verified, and returns their real subscription status.
+ */
+export async function syncAppUserAndEntitlement(params: {
+  idToken?: string;
+  email?: string;
+}): Promise<AppSyncResponse> {
+  const firebaseApp = getFirebaseAdminApp();
+  if (!firebaseApp) {
+    return { ok: false, synced: false, suspended: false, subscription: { active: false } };
+  }
+
+  const auth = getAuth(firebaseApp);
+  const db = getFirestore(firebaseApp);
+
+  // Path 1: Verified Google ID token -> full account upsert + live entitlement
+  if (params.idToken && params.idToken.trim().length > 20) {
+    const verified = await verifyGoogleIdToken(params.idToken.trim());
+    if (verified) {
+      let userRecord: UserRecord;
+      try {
+        userRecord = await auth.getUserByEmail(verified.email);
+        const updates: { displayName?: string; photoURL?: string } = {};
+        if (!userRecord.displayName && verified.displayName) {
+          updates.displayName = verified.displayName;
+        }
+        if (!userRecord.photoURL && verified.photoUrl) {
+          updates.photoURL = verified.photoUrl;
+        }
+        if (Object.keys(updates).length > 0) {
+          userRecord = await auth.updateUser(userRecord.uid, updates);
+        }
+      } catch {
+        userRecord = await auth.createUser({
+          email: verified.email,
+          emailVerified: true,
+          displayName: verified.displayName,
+          photoURL: verified.photoUrl,
+        });
+      }
+
+      const profileRef = db.collection('sakinahUsers').doc(userRecord.uid);
+      const existingProfile = await profileRef.get();
+      await profileRef.set(
+        {
+          uid: userRecord.uid,
+          email: verified.email,
+          displayName: userRecord.displayName || verified.displayName,
+          photoUrl: userRecord.photoURL || verified.photoUrl || null,
+          provider: 'google',
+          status: userRecord.disabled ? 'suspended' : 'active',
+          lastActiveAt: FieldValue.serverTimestamp(),
+          ...(existingProfile.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
+        },
+        { merge: true },
+      );
+
+      // Link any pre-granted subscriptions from manual_<email> to real Firebase uid
+      const preGranted = await db
+        .collection('verifiedPlayPurchaseTokens')
+        .where('email', '==', verified.email)
+        .get();
+      const linkBatch = db.batch();
+      let linkCount = 0;
+      for (const doc of preGranted.docs) {
+        const d = doc.data();
+        if (d.uid !== userRecord.uid) {
+          linkBatch.set(
+            doc.ref,
+            {
+              uid: userRecord.uid,
+              displayName: userRecord.displayName || verified.displayName,
+            },
+            { merge: true },
+          );
+          linkCount++;
+        }
+      }
+      if (linkCount > 0) {
+        await linkBatch.commit();
+      }
+
+      if (userRecord.disabled) {
+        return {
+          ok: true,
+          synced: true,
+          suspended: true,
+          account: {
+            uid: userRecord.uid,
+            email: verified.email,
+            displayName: userRecord.displayName || verified.displayName,
+            photoUrl: userRecord.photoURL || verified.photoUrl,
+          },
+          subscription: { active: false },
+        };
+      }
+
+      const subscription = await lookupActiveEntitlement(
+        db,
+        verified.email,
+        userRecord.uid,
+      );
+
+      return {
+        ok: true,
+        synced: true,
+        suspended: false,
+        account: {
+          uid: userRecord.uid,
+          email: verified.email,
+          displayName: userRecord.displayName || verified.displayName,
+          photoUrl: userRecord.photoURL || verified.photoUrl,
+        },
+        subscription,
+      };
+    }
+  }
+
+  // Path 2: Read-only entitlement check by email (never creates/modifies accounts)
+  const fallbackEmail = params.email?.trim().toLowerCase() ?? '';
+  if (!fallbackEmail || !fallbackEmail.includes('@')) {
+    return { ok: false, synced: false, suspended: false, subscription: { active: false } };
+  }
+
+  let uid: string | undefined;
+  let suspended = false;
+  try {
+    const u = await auth.getUserByEmail(fallbackEmail);
+    uid = u.uid;
+    suspended = u.disabled;
+  } catch {
+    // Account not registered in Firebase Auth yet
+  }
+
+  if (suspended) {
+    return { ok: true, synced: false, suspended: true, subscription: { active: false } };
+  }
+
+  const subscription = await lookupActiveEntitlement(db, fallbackEmail, uid);
+  return {
+    ok: true,
+    synced: false,
+    suspended: false,
+    subscription,
+  };
 }

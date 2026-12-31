@@ -51,8 +51,10 @@ class AuthSyncService extends ChangeNotifier {
   String? _statusMessage;
   bool _initialized = false;
   String? _pendingVerificationEmail;
+  String? _googleIdToken;
 
   UserAccount? get account => _account;
+  String? get googleIdToken => _googleIdToken;
   bool get isSignedIn => _account != null;
   DateTime? get lastSyncedAt => _lastSyncedAt;
   String get remoteEndpoint => _remoteEndpoint;
@@ -97,8 +99,51 @@ class AuthSyncService extends ChangeNotifier {
       _statusMessage =
           'Local profile mode active. Add Firebase keys for live Google OAuth.';
     }
+    if (skipPrefsInit) {
+      _initialized = true;
+      notifyListeners();
+      return;
+    }
+    if (_account != null && _account!.id.startsWith('google-')) {
+      await refreshGoogleIdTokenSilently();
+    }
     _initialized = true;
     notifyListeners();
+  }
+
+  /// Silently refreshes a Google ID token for an already signed-in Google user
+  /// so `/api/app/sync` can register/refresh the user in Firebase Auth without
+  /// showing a sign-in popup.
+  Future<String?> refreshGoogleIdTokenSilently() async {
+    if (_googleIdToken != null && _googleIdToken!.isNotEmpty) {
+      return _googleIdToken;
+    }
+    if (kIsWeb) return null;
+    try {
+      final googleSignIn = _providedGoogleSignIn ?? GoogleSignIn.instance;
+      if (!_googleInitialized) {
+        final clientId = AuthConfig.googleIosClientId;
+        final serverClientId = effectiveGoogleServerClientId;
+        if (_providedGoogleSignIn == null && serverClientId.isEmpty) {
+          return null;
+        }
+        await googleSignIn.initialize(
+          clientId: (clientId == null || clientId.isEmpty) ? null : clientId,
+          serverClientId: serverClientId.isEmpty ? null : serverClientId,
+        );
+        _googleSignIn = googleSignIn;
+        _googleInitialized = true;
+      }
+      final attempt = googleSignIn.attemptLightweightAuthentication();
+      final googleUser = attempt == null ? null : await attempt;
+      final token = googleUser?.authentication.idToken;
+      if (token != null && token.isNotEmpty) {
+        _googleIdToken = token;
+      }
+      return _googleIdToken;
+    } catch (_) {
+      return null;
+    }
   }
 
   bool get _firebaseConfigurationAvailable =>
@@ -378,6 +423,7 @@ class AuthSyncService extends ChangeNotifier {
     }
 
     final googleUser = await googleSignIn.authenticate();
+    _googleIdToken = googleUser.authentication.idToken;
 
     if (_firebaseConfigurationAvailable) {
       final auth = await _auth();
@@ -439,6 +485,7 @@ class AuthSyncService extends ChangeNotifier {
       await _googleSignIn?.signOut();
     }
     _account = null;
+    _googleIdToken = null;
     _pendingVerificationEmail = null;
     _statusMessage = 'Signed out — continuing in Guest mode';
     notifyListeners();
@@ -481,6 +528,7 @@ class AuthSyncService extends ChangeNotifier {
     }
 
     _account = null;
+    _googleIdToken = null;
     _pendingVerificationEmail = null;
     _lastSyncedAt = null;
     _remoteEndpoint = '';

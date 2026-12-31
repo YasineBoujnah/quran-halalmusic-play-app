@@ -41,6 +41,31 @@ class SubscriptionScreen extends StatefulWidget {
 class _SubscriptionScreenState extends State<SubscriptionScreen> {
   bool _yearlySelected = true;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _refreshAccountEntitlement();
+    });
+  }
+
+  Future<void> _refreshAccountEntitlement() async {
+    final auth = context.read<AuthSyncService>();
+    final access = context.read<DownloadAccessService>();
+    final account = auth.account;
+    if (account == null) return;
+    final token =
+        auth.googleIdToken ?? await auth.refreshGoogleIdTokenSilently();
+    final suspended = await access.syncRemoteEntitlement(
+      email: account.email,
+      idToken: token,
+    );
+    if (suspended && mounted) {
+      await auth.signOut();
+    }
+  }
+
   void _copy(BuildContext context, String label, String value) {
     Clipboard.setData(ClipboardData(text: value));
     ScaffoldMessenger.of(
@@ -323,20 +348,56 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       borderRadius: BorderRadius.circular(16),
                       border: Border.all(color: AppTheme.emerald),
                     ),
-                    child: const Row(
+                    child: Row(
                       children: [
-                        Icon(
+                        const Icon(
                           Icons.check_circle_rounded,
                           color: AppTheme.emerald,
                         ),
-                        SizedBox(width: 10),
+                        const SizedBox(width: 10),
                         Expanded(
-                          child: Text(
-                            'Sakinah Plus is active.',
-                            style: TextStyle(
-                              color: AppTheme.textPrimary,
-                              fontWeight: FontWeight.w700,
-                            ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                access.activePlanId ==
+                                        MonetizationConfig.yearlyProductId
+                                    ? 'Sakinah Plus Annual is active'
+                                    : access.activePlanId ==
+                                            MonetizationConfig.monthlyProductId
+                                        ? 'Sakinah Plus Monthly is active'
+                                        : 'Sakinah Plus is active.',
+                                style: const TextStyle(
+                                  color: AppTheme.textPrimary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (access.subscriptionSourceLabel != null ||
+                                  access.subscriptionRenewsAt != null)
+                                Text(
+                                  [
+                                    if (access.subscriptionSourceLabel != null)
+                                      access.subscriptionSourceLabel!,
+                                    if (access.subscriptionRenewsAt != null)
+                                      'Renews ${access.subscriptionRenewsAt}',
+                                  ].join(' • '),
+                                  style: const TextStyle(
+                                    color: AppTheme.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Refresh status',
+                          onPressed: access.busy
+                              ? null
+                              : () => _refreshAccountEntitlement(),
+                          icon: const Icon(
+                            Icons.refresh_rounded,
+                            color: AppTheme.emerald,
+                            size: 20,
                           ),
                         ),
                       ],
@@ -382,7 +443,16 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       TextButton(
-                        onPressed: access.busy ? null : access.restorePurchases,
+                        onPressed: access.busy
+                            ? null
+                            : () async {
+                                final token = auth.googleIdToken ??
+                                    await auth.refreshGoogleIdTokenSilently();
+                                await access.restorePurchases(
+                                  email: auth.account?.email,
+                                  idToken: token,
+                                );
+                              },
                         child: const Text('Restore Purchases'),
                       ),
                       const Text(
@@ -483,7 +553,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   ),
                 ),
 
-                if (access.statusMessage != null) ...[
+                if (access.statusMessage != null && !active) ...[
                   const SizedBox(height: 10),
                   Text(
                     access.statusMessage!,

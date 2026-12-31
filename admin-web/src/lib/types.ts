@@ -12,11 +12,33 @@ export interface AdminUserRecord {
   uid: string;
   displayName: string;
   email: string;
+  photoUrl?: string;
   provider: 'google' | 'email';
   status: 'active' | 'suspended';
   plan: 'free' | SubscriptionPlan;
   joinedAt: string;
   lastActiveAt: string;
+}
+
+export interface AppSyncEntitlement {
+  active: boolean;
+  productId?: SubscriptionPlan;
+  status?: SubscriptionStatus;
+  store?: 'Google Play' | 'Admin Grant';
+  renewsAt?: string;
+}
+
+export interface AppSyncResponse {
+  ok: boolean;
+  synced: boolean;
+  suspended: boolean;
+  account?: {
+    uid: string;
+    email: string;
+    displayName: string;
+    photoUrl?: string;
+  };
+  subscription: AppSyncEntitlement;
 }
 
 export interface AdminSubscriptionRecord {

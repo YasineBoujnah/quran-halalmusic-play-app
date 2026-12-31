@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:quran_app/models/audio_models.dart';
 import 'package:quran_app/services/auth_sync_service.dart';
+import 'package:quran_app/services/download_access_service.dart';
 import 'package:quran_app/services/storage_service.dart';
 
 class _FakeGoogleAccount implements GoogleSignInAccount {
@@ -178,6 +179,7 @@ void main() {
           '123-abc.apps.googleusercontent.com',
         );
         expect(auth.isSignedIn, isTrue);
+        expect(auth.googleIdToken, 'fake-id-token');
         expect(auth.account?.displayName, 'Yassine Boujnah');
         expect(auth.account?.email, 'yassineboujnah567@gmail.com');
         expect(
@@ -188,6 +190,61 @@ void main() {
         await auth.signOut();
         expect(fakeGoogle.signedOut, isTrue);
         expect(auth.isSignedIn, isFalse);
+        expect(auth.googleIdToken, isNull);
+      },
+    );
+
+    test(
+      'DownloadAccessService activates and revokes Sakinah Plus from remote /api/app/sync',
+      () async {
+        var activeOnServer = true;
+        String? capturedToken;
+
+        final mockClient = MockClient((request) async {
+          expect(request.url.path, '/api/app/sync');
+          final body = request.body;
+          if (body.contains('fake-id-token')) {
+            capturedToken = 'fake-id-token';
+          }
+          if (activeOnServer) {
+            return http.Response(
+              '{"ok":true,"synced":true,"suspended":false,"subscription":{"active":true,"productId":"noorify_plus_yearly","status":"SUBSCRIPTION_STATE_ACTIVE","store":"Admin Grant","renewsAt":"2027-12-31"}}',
+              200,
+            );
+          }
+          return http.Response(
+            '{"ok":true,"synced":true,"suspended":false,"subscription":{"active":false}}',
+            200,
+          );
+        });
+
+        final access = DownloadAccessService(
+          skipInitialization: true,
+          skipPrefsInit: true,
+          httpClient: mockClient,
+        );
+        await access.init();
+        expect(access.hasSubscription, isFalse);
+
+        final suspended = await access.syncRemoteEntitlement(
+          email: 'yassineboujnah567@gmail.com',
+          idToken: 'fake-id-token',
+        );
+        expect(suspended, isFalse);
+        expect(capturedToken, 'fake-id-token');
+        expect(access.hasSubscription, isTrue);
+        expect(access.activePlanId, 'noorify_plus_yearly');
+        expect(access.subscriptionSourceLabel, 'Admin Grant');
+        expect(await access.authorizeDownload(), isTrue);
+
+        // Revoking on server locks downloads again
+        activeOnServer = false;
+        await access.syncRemoteEntitlement(
+          email: 'yassineboujnah567@gmail.com',
+          idToken: 'fake-id-token',
+        );
+        expect(access.hasSubscription, isFalse);
+        expect(await access.authorizeDownload(), isFalse);
       },
     );
 

@@ -78,6 +78,8 @@ class _SakinahAppState extends State<SakinahApp> {
   late final bool _ownsAds;
   late final bool _ownsCatalog;
   late final bool _ownsPlayer;
+  String? _lastSyncedEmail;
+  String? _lastSyncedToken;
 
   @override
   void initState() {
@@ -106,6 +108,38 @@ class _SakinahAppState extends State<SakinahApp> {
           downloadAccess: _downloadAccess,
         );
     _initializeApp();
+    _authSync.addListener(_onAuthChanged);
+  }
+
+  void _onAuthChanged() {
+    final account = _authSync.account;
+    final token = _authSync.googleIdToken;
+    if (account == null) {
+      if (_lastSyncedEmail != null) {
+        _lastSyncedEmail = null;
+        _lastSyncedToken = null;
+        unawaited(_downloadAccess.clearServerEntitlement());
+      }
+      return;
+    }
+    final email = account.email.trim().toLowerCase();
+    if (_lastSyncedEmail == email && _lastSyncedToken == token) return;
+    _lastSyncedEmail = email;
+    _lastSyncedToken = token;
+    unawaited(_syncRemoteAccountAndEntitlement(email: email, idToken: token));
+  }
+
+  Future<void> _syncRemoteAccountAndEntitlement({
+    required String email,
+    String? idToken,
+  }) async {
+    final suspended = await _downloadAccess.syncRemoteEntitlement(
+      email: email,
+      idToken: idToken,
+    );
+    if (suspended && mounted && _authSync.isSignedIn) {
+      await _authSync.signOut();
+    }
   }
 
   Future<void> _initializeApp() async {
@@ -125,6 +159,19 @@ class _SakinahAppState extends State<SakinahApp> {
   Future<void> _warmUpPlatformServices() async {
     await _downloadAccess.init();
     if (!mounted) return;
+    final account = _authSync.account;
+    if (account != null) {
+      final token = _authSync.googleIdToken ??
+          await _authSync.refreshGoogleIdTokenSilently();
+      _lastSyncedEmail = account.email.trim().toLowerCase();
+      _lastSyncedToken = token;
+      unawaited(
+        _syncRemoteAccountAndEntitlement(
+          email: account.email,
+          idToken: token,
+        ),
+      );
+    }
     _ads.preloadInterstitial();
     if (_ownsPlayer) {
       await _player.initBackgroundControls();
@@ -133,6 +180,7 @@ class _SakinahAppState extends State<SakinahApp> {
 
   @override
   void dispose() {
+    _authSync.removeListener(_onAuthChanged);
     if (_ownsPlayer) _player.dispose();
     if (_ownsCatalog) _catalog.dispose();
     if (_ownsAds) _ads.dispose();

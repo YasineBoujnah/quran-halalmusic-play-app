@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'package:http/http.dart' as http;
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/config/auth_config.dart';
 import '../core/config/monetization_config.dart';
 import 'purchase_verifier.dart';
 
@@ -16,10 +19,13 @@ class DownloadAccessService extends ChangeNotifier {
     this.skipPrefsInit = false,
     InAppPurchase? store,
     PurchaseVerifier? purchaseVerifier,
+    http.Client? httpClient,
   }) : _providedStore = store,
-       _purchaseVerifier = purchaseVerifier ?? FirebasePlayPurchaseVerifier();
+       _purchaseVerifier = purchaseVerifier ?? FirebasePlayPurchaseVerifier(),
+       _providedHttpClient = httpClient;
 
   static const _previewSubKey = 'noorify_preview_subscription_v1';
+  static const _serverSubKey = 'sakinah_server_subscription_v1';
   static const subscriptionProductId = MonetizationConfig.monthlyProductId;
   static const yearlySubscriptionProductId = MonetizationConfig.yearlyProductId;
 
@@ -27,6 +33,7 @@ class DownloadAccessService extends ChangeNotifier {
   final bool skipPrefsInit;
   final InAppPurchase? _providedStore;
   final PurchaseVerifier _purchaseVerifier;
+  final http.Client? _providedHttpClient;
   InAppPurchase get _store => _providedStore ?? InAppPurchase.instance;
 
   SharedPreferences? _prefs;
@@ -35,6 +42,11 @@ class DownloadAccessService extends ChangeNotifier {
   ProductDetails? _yearlyProduct;
   bool _storeAvailable = false;
   bool _hasStoreSubscription = false;
+  bool _hasServerSubscription = false;
+  String? _serverSubscriptionEmail;
+  String? _serverProductId;
+  String? _serverStoreLabel;
+  String? _serverRenewsAt;
   bool _hasPreviewSubscription = false;
   bool _initialized = false;
   bool _busy = false;
@@ -43,7 +55,13 @@ class DownloadAccessService extends ChangeNotifier {
   bool get initialized => _initialized;
   bool get storeAvailable => _storeAvailable;
   bool get hasSubscription =>
-      _hasStoreSubscription || (kDebugMode && _hasPreviewSubscription);
+      _hasStoreSubscription ||
+      _hasServerSubscription ||
+      (kDebugMode && _hasPreviewSubscription);
+  bool get hasServerSubscription => _hasServerSubscription;
+  String? get activePlanId => _serverProductId;
+  String? get subscriptionSourceLabel => _serverStoreLabel;
+  String? get subscriptionRenewsAt => _serverRenewsAt;
   bool get hasPreviewSubscription => kDebugMode && _hasPreviewSubscription;
   bool get storeProductReady =>
       _storeAvailable && (_monthlyProduct != null || _yearlyProduct != null);
@@ -65,6 +83,7 @@ class DownloadAccessService extends ChangeNotifier {
         _prefs = await SharedPreferences.getInstance();
         _hasPreviewSubscription =
             kDebugMode && (_prefs?.getBool(_previewSubKey) ?? false);
+        _loadCachedServerSubscription();
       } catch (_) {}
     }
     if (skipInitialization || !_supportsNativeStore) {
@@ -97,7 +116,7 @@ class DownloadAccessService extends ChangeNotifier {
         if (response.error != null) {
           _statusMessage =
               'Could not load store products: ${response.error!.message}';
-        } else if (response.productDetails.isEmpty) {
+        } else if (response.productDetails.isEmpty && !_hasServerSubscription) {
           _statusMessage =
               'Create "$subscriptionProductId" & "$yearlySubscriptionProductId" in Google Play Console to enable live billing.';
         }
@@ -117,6 +136,119 @@ class DownloadAccessService extends ChangeNotifier {
       !kIsWeb &&
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
+
+  void _loadCachedServerSubscription() {
+    final raw = _prefs?.getString(_serverSubKey);
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final map = jsonDecode(raw) as Map<String, dynamic>;
+      if (map['active'] == true) {
+        _hasServerSubscription = true;
+        _serverSubscriptionEmail = map['email'] as String?;
+        _serverProductId = map['productId'] as String?;
+        _serverStoreLabel = map['store'] as String?;
+        _serverRenewsAt = map['renewsAt'] as String?;
+      }
+    } catch (_) {}
+  }
+
+  /// Clears server-synced Sakinah Plus entitlement (e.g. on sign-out).
+  Future<void> clearServerEntitlement() async {
+    final had = _hasServerSubscription;
+    _hasServerSubscription = false;
+    _serverSubscriptionEmail = null;
+    _serverProductId = null;
+    _serverStoreLabel = null;
+    _serverRenewsAt = null;
+    await _prefs?.remove(_serverSubKey);
+    if (had) notifyListeners();
+  }
+
+  /// Syncs the signed-in user (and Google ID token when present) with Sakinah's
+  /// backend so Firebase Auth / Firestore Accounts stay up to date and any
+  /// Admin-Granted or Play-Verified Sakinah Plus subscription activates in-app.
+  ///
+  /// Returns `true` if the backend flagged the account as suspended.
+  Future<bool> syncRemoteEntitlement({
+    required String email,
+    String? idToken,
+  }) async {
+    final cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail.contains('@')) return false;
+
+    // Clear stale cache if switching accounts.
+    if (_serverSubscriptionEmail != null &&
+        _serverSubscriptionEmail != cleanEmail) {
+      await clearServerEntitlement();
+    }
+
+    // Stay offline & deterministic inside isolated unit tests unless a mock client is provided.
+    if (skipPrefsInit && _providedHttpClient == null) return false;
+
+    final httpClient = _providedHttpClient ?? http.Client();
+    try {
+      final uri = Uri.parse('${AuthConfig.backendBaseUrl}/api/app/sync');
+      final res = await httpClient
+          .post(
+            uri,
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'email': cleanEmail,
+              if (idToken != null && idToken.trim().isNotEmpty)
+                'idToken': idToken.trim(),
+            }),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (res.statusCode != 200) return false;
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      if (data['ok'] != true) return false;
+
+      if (data['suspended'] == true) {
+        await clearServerEntitlement();
+        _statusMessage = 'This account has been suspended by the administrator.';
+        notifyListeners();
+        return true;
+      }
+
+      final sub = data['subscription'] as Map<String, dynamic>?;
+      final isActive = sub?['active'] == true;
+      if (isActive) {
+        _hasServerSubscription = true;
+        _serverSubscriptionEmail = cleanEmail;
+        _serverProductId = sub?['productId'] as String?;
+        _serverStoreLabel = (sub?['store'] as String?) ?? 'Sakinah Plus';
+        _serverRenewsAt = sub?['renewsAt'] as String?;
+        _statusMessage = _serverProductId == yearlySubscriptionProductId
+            ? 'Sakinah Plus Annual is active ($_serverStoreLabel).'
+            : 'Sakinah Plus Monthly is active ($_serverStoreLabel).';
+        await _prefs?.setString(
+          _serverSubKey,
+          jsonEncode({
+            'active': true,
+            'email': cleanEmail,
+            'productId': _serverProductId,
+            'store': _serverStoreLabel,
+            'renewsAt': _serverRenewsAt,
+          }),
+        );
+      } else {
+        _hasServerSubscription = false;
+        _serverSubscriptionEmail = null;
+        _serverProductId = null;
+        _serverStoreLabel = null;
+        _serverRenewsAt = null;
+        await _prefs?.remove(_serverSubKey);
+      }
+      notifyListeners();
+      return false;
+    } catch (_) {
+      // Offline — keep any cached entitlement for the same email
+      return false;
+    } finally {
+      if (_providedHttpClient == null) httpClient.close();
+    }
+  }
 
   /// Re-queries Google Play / App Store subscription products without restarting.
   Future<void> refreshStoreProducts() async {
@@ -222,20 +354,24 @@ class DownloadAccessService extends ChangeNotifier {
     }
   }
 
-  Future<void> restorePurchases() async {
-    if (!_purchaseVerifier.isReady) {
-      _statusMessage = _purchaseVerifier.readinessMessage;
-      notifyListeners();
-      return;
-    }
-    if (!_storeAvailable) {
-      _statusMessage = 'The app store is unavailable on this device.';
-      notifyListeners();
-      return;
-    }
+  Future<void> restorePurchases({String? email, String? idToken}) async {
     _busy = true;
     notifyListeners();
     try {
+      if (email != null && email.contains('@')) {
+        await syncRemoteEntitlement(email: email, idToken: idToken);
+        if (_hasServerSubscription) {
+          return;
+        }
+      }
+      if (!_purchaseVerifier.isReady) {
+        _statusMessage = _purchaseVerifier.readinessMessage;
+        return;
+      }
+      if (!_storeAvailable) {
+        _statusMessage = 'The app store is unavailable on this device.';
+        return;
+      }
       await _store.restorePurchases();
       _statusMessage = 'Checking purchases with the app store...';
     } on PlatformException catch (error) {

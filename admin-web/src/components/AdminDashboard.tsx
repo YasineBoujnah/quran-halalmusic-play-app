@@ -96,6 +96,7 @@ export function AdminDashboard({
   const [showGrantModal, setShowGrantModal] = useState(false);
   const [grantEmail, setGrantEmail] = useState('');
   const [grantPlan, setGrantPlan] = useState<SubscriptionPlan>('noorify_plus_yearly');
+  const [grantSubmitting, setGrantSubmitting] = useState(false);
 
   const flash = useCallback((msg: string) => {
     setToast(msg);
@@ -133,19 +134,43 @@ export function AdminDashboard({
 
   async function handleGrantSubscription(e: FormEvent) {
     e.preventDefault();
+    if (grantSubmitting) return;
+    setGrantSubmitting(true);
+    try {
+      const res = await fetch('/api/admin/subscriptions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: grantEmail, productId: grantPlan }),
+      });
+      const body = (await res.json()) as { ok?: boolean; error?: string };
+      if (res.ok && body.ok) {
+        setShowGrantModal(false);
+        setGrantEmail('');
+        flash('Sakinah Plus activated in Firestore.');
+        await loadData();
+      } else {
+        flash(body.error ?? 'Failed to grant subscription.');
+      }
+    } finally {
+      setGrantSubmitting(false);
+    }
+  }
+
+  async function handleDeleteSubscription(id: string) {
+    if (!window.confirm('Remove this subscription record from Firestore?')) {
+      return;
+    }
     const res = await fetch('/api/admin/subscriptions', {
-      method: 'POST',
+      method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: grantEmail, productId: grantPlan }),
+      body: JSON.stringify({ id }),
     });
     const body = (await res.json()) as { ok?: boolean; error?: string };
     if (res.ok && body.ok) {
-      setShowGrantModal(false);
-      setGrantEmail('');
-      flash('Sakinah Plus granted in Firestore.');
+      flash('Subscription record deleted.');
       await loadData();
     } else {
-      flash(body.error ?? 'Failed to grant subscription.');
+      flash(body.error ?? 'Could not delete subscription.');
     }
   }
 
@@ -632,33 +657,43 @@ export function AdminDashboard({
                                     </button>
                                   </td>
                                   <td className="px-4 py-3 text-right">
-                                    {isActive ? (
+                                    <div className="inline-flex items-center gap-1.5">
+                                      {isActive ? (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            void handleSubscriptionStatus(
+                                              s.id,
+                                              'SUBSCRIPTION_STATE_CANCELED',
+                                            )
+                                          }
+                                          className="rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-xs font-semibold text-danger hover:bg-danger/20"
+                                        >
+                                          Revoke
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            void handleSubscriptionStatus(
+                                              s.id,
+                                              'SUBSCRIPTION_STATE_ACTIVE',
+                                            )
+                                          }
+                                          className="rounded-lg border border-jade/30 bg-jade/10 px-2.5 py-1 text-xs font-semibold text-jade hover:bg-jade/20"
+                                        >
+                                          Reactivate
+                                        </button>
+                                      )}
                                       <button
                                         type="button"
-                                        onClick={() =>
-                                          void handleSubscriptionStatus(
-                                            s.id,
-                                            'SUBSCRIPTION_STATE_CANCELED',
-                                          )
-                                        }
-                                        className="rounded-lg border border-danger/30 bg-danger/10 px-2.5 py-1 text-xs font-semibold text-danger hover:bg-danger/20"
+                                        onClick={() => void handleDeleteSubscription(s.id)}
+                                        className="rounded-lg border border-border p-1.5 text-ink-muted hover:border-danger/40 hover:text-danger"
+                                        title="Delete subscription record"
                                       >
-                                        Revoke
+                                        <Trash2 className="h-3.5 w-3.5" />
                                       </button>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          void handleSubscriptionStatus(
-                                            s.id,
-                                            'SUBSCRIPTION_STATE_ACTIVE',
-                                          )
-                                        }
-                                        className="rounded-lg border border-jade/30 bg-jade/10 px-2.5 py-1 text-xs font-semibold text-jade hover:bg-jade/20"
-                                      >
-                                        Reactivate
-                                      </button>
-                                    )}
+                                    </div>
                                   </td>
                                 </tr>
                               );
@@ -742,11 +777,27 @@ export function AdminDashboard({
                                 className="transition hover:bg-elevated/40"
                               >
                                 <td className="px-4 py-3">
-                                  <div className="font-semibold text-ink">
-                                    {u.displayName}
-                                  </div>
-                                  <div className="text-xs text-ink-muted">
-                                    {u.email}
+                                  <div className="flex items-center gap-2.5">
+                                    {u.photoUrl ? (
+                                      <img
+                                        src={u.photoUrl}
+                                        alt={u.displayName}
+                                        className="h-8 w-8 shrink-0 rounded-full border border-border object-cover"
+                                        referrerPolicy="no-referrer"
+                                      />
+                                    ) : (
+                                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border bg-elevated text-xs font-bold text-jade">
+                                        {(u.displayName || u.email).slice(0, 1).toUpperCase()}
+                                      </div>
+                                    )}
+                                    <div>
+                                      <div className="font-semibold text-ink">
+                                        {u.displayName}
+                                      </div>
+                                      <div className="text-xs text-ink-muted">
+                                        {u.email}
+                                      </div>
+                                    </div>
                                   </div>
                                 </td>
                                 <td className="px-4 py-3 text-xs capitalize text-ink-muted">
@@ -1236,11 +1287,50 @@ FIREBASE_SERVICE_ACCOUNT_JSON=<single-line-json>`}
                   Monthly — noorify_plus_monthly ($2.99/mo)
                 </option>
               </select>
+              {(() => {
+                const normalized = grantEmail.trim().toLowerCase();
+                const existing = normalized
+                  ? data?.subscriptions.find(
+                      (s) =>
+                        s.email.toLowerCase() === normalized &&
+                        (s.status === 'SUBSCRIPTION_STATE_ACTIVE' ||
+                          s.status === 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD'),
+                    )
+                  : undefined;
+                if (!existing) return null;
+                const samePlan = existing.productId === grantPlan;
+                return (
+                  <div
+                    className={`rounded-xl border px-3 py-2 text-xs ${
+                      samePlan
+                        ? 'border-danger/40 bg-danger/10 text-danger'
+                        : 'border-gold/40 bg-gold/10 text-gold-soft'
+                    }`}
+                  >
+                    {samePlan
+                      ? 'This account already has this exact active plan (duplicates are blocked).'
+                      : 'This account already has an active plan — submitting will switch it to the selected plan without creating a duplicate.'}
+                  </div>
+                );
+              })()}
               <button
                 type="submit"
-                className="w-full rounded-xl bg-gold py-2.5 text-sm font-extrabold text-obsidian hover:bg-gold-soft"
+                disabled={
+                  grantSubmitting ||
+                  Boolean(
+                    grantEmail.trim() &&
+                      data?.subscriptions.some(
+                        (s) =>
+                          s.email.toLowerCase() === grantEmail.trim().toLowerCase() &&
+                          s.productId === grantPlan &&
+                          (s.status === 'SUBSCRIPTION_STATE_ACTIVE' ||
+                            s.status === 'SUBSCRIPTION_STATE_IN_GRACE_PERIOD'),
+                      ),
+                  )
+                }
+                className="w-full rounded-xl bg-gold py-2.5 text-sm font-extrabold text-obsidian hover:bg-gold-soft disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Activate Sakinah Plus
+                {grantSubmitting ? 'Activating...' : 'Activate Sakinah Plus'}
               </button>
             </form>
           </div>

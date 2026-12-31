@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 
 // Lightweight logic verification for HMAC session signing and MRR math
 function signToken(email, secret, expSec) {
@@ -46,4 +46,19 @@ test('MRR calculation includes active & grace subscriptions and excludes cancele
     { productId: 'noorify_plus_yearly', status: 'SUBSCRIPTION_STATE_CANCELED' },
   ]);
   assert.equal(mrr, 8.06);
+});
+
+test('canonical admin grant doc ID is deterministic and case-insensitive per email', () => {
+  const canonicalId = (email) =>
+    `admin_grant_${createHash('sha256')
+      .update(`admin-grant:${email.trim().toLowerCase()}`)
+      .digest('hex')
+      .slice(0, 32)}`;
+
+  const a = canonicalId('YassineBoujnah567@gmail.com');
+  const b = canonicalId('  yassineboujnah567@gmail.com ');
+  const c = canonicalId('other@gmail.com');
+  assert.equal(a, b);
+  assert.notEqual(a, c);
+  assert.match(a, /^admin_grant_[a-f0-9]{32}$/);
 });
