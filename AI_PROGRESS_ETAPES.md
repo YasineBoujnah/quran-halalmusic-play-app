@@ -680,5 +680,13 @@
     - Add `test/salat_service_test.dart` (offline calculation sanity, reminder offset scheduling payload, persistence, city selection) and extend `test/auth_sync_service_test.dart` (persistent session restore across instances).
     - Run `flutter analyze` (0 issues) and `flutter test` (all green), mark Étape 40 `[x]`, commit & push ONLY to `origin/dev`.
 
+### [x] Étape 41 — Download Website Redesign (`v1.0.4`), Main Release & CI/CD Trigger
+- **Status:** Completed and pushed to `dev` & `main`
+- **Date:** 2027-01-01
+- **Actions Done:**
+  - Bumped `pubspec.yaml` to `1.0.4+5` and updated `SettingsScreen` About label to `v1.0.4 • Quran, Halal Audio & Salat`.
+  - Upgraded `docs/index.html` (both GitHub Pages and `sakinah-download.vercel.app`) with frosted glassmorphism cards, Dark/Light theme toggle, and **What's New in v1.0.4** highlights (Salat & Adhan, Glass UI & Light/Dark Mode, Smart Search & persistent Google session), preserving the Google Search Console verification meta tag.
+  - Fast-forward merged `dev` → `main` and pushed to trigger the unified GitHub Actions CI/CD workflow (`flutter-test`, `web-test`, `vercel-deploy`, `android-apk` `v1.0.4` release).
+
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.

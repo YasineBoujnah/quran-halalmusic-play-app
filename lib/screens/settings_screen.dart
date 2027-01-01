@@ -536,7 +536,7 @@ class SettingsScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'v1.0.3 • Quran & Halal Audio',
+                                  'v1.0.4 • Quran, Halal Audio & Salat',
                                   style: TextStyle(
                                     color: p.textSecondary,
                                     fontSize: 12.5,
