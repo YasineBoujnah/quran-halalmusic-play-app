@@ -224,17 +224,30 @@ void main() {
 
       await _pumpAppReady(tester, deps);
 
-      // Redesigned Home screen: top 4 small quick buttons + 4 big vertical showcase cards
+      // Redesigned 2x2 Home grid (Adhan & Quran Read first) + 2x2 Halal Mood Mixes
       expect(find.text('Subscribe'), findsOneWidget);
       expect(find.text('Sign in to Sakinah'), findsOneWidget);
-      expect(find.byKey(const Key('home-quick-quran')), findsOneWidget);
-      expect(find.byKey(const Key('home-quick-halal')), findsOneWidget);
       expect(find.byKey(const Key('home-quick-adhan')), findsOneWidget);
       expect(find.byKey(const Key('home-quick-read')), findsOneWidget);
-      expect(find.byKey(const Key('home-big-quran')), findsOneWidget);
-      expect(find.byKey(const Key('home-big-halal')), findsOneWidget);
+      expect(find.byKey(const Key('home-quick-quran')), findsOneWidget);
+      expect(find.byKey(const Key('home-quick-halal')), findsOneWidget);
       expect(find.byKey(const Key('home-big-adhan')), findsOneWidget);
       expect(find.byKey(const Key('home-big-quran-read')), findsOneWidget);
+      expect(find.byKey(const Key('home-big-quran')), findsOneWidget);
+      expect(find.byKey(const Key('home-big-halal')), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.byKey(const Key('home-big-adhan'))).dy,
+        lessThan(tester.getTopLeft(find.byKey(const Key('home-big-quran'))).dy),
+      );
+      expect(
+        tester.getTopLeft(find.byKey(const Key('home-big-quran-read'))).dy,
+        lessThan(tester.getTopLeft(find.byKey(const Key('home-big-halal'))).dy),
+      );
+      expect(find.byKey(const Key('home-mix-gym')), findsOneWidget);
+      expect(find.byKey(const Key('home-mix-sleep')), findsOneWidget);
+      expect(find.byKey(const Key('home-mix-motivation')), findsOneWidget);
+      expect(find.byKey(const Key('home-mix-megamix')), findsOneWidget);
+      expect(catalog.halalMoodMixes.length, 4);
       expect(find.text('Quran'), findsWidgets);
       expect(find.text('Halal Music'), findsWidgets);
       expect(find.text('Quran Read'), findsOneWidget);

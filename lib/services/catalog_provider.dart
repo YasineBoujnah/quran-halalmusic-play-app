@@ -94,12 +94,15 @@ class CatalogProvider extends ChangeNotifier {
       ],
       surahNumbers: [67, 55, 56, 73, 97, 112, 113, 114, 19],
       playlistIds: [
+        'pl-halal-sleep-mix',
         'pl-night-sakina',
         'pl-halal-dhikr-focus',
         'pl-halal-arabic-classics',
       ],
       halalTrackIds: [
+        'halal:al-jabiri-slow-sleep',
         'halal:agheebo',
+        'halal:rabbi-ya-rahman-sleep',
         'halal:mawlaya-ar',
         'halal:asma-ul-husna',
         'halal:hal-laka-serrun',
@@ -234,6 +237,44 @@ class CatalogProvider extends ChangeNotifier {
       tags: ['wedding', 'happy', 'joy', 'celebration'],
     ),
     _SearchIntent(
+      label: 'Halal Gym & Motivation Mix',
+      triggers: [
+        'gym',
+        'workout',
+        'training',
+        'fitness',
+        'sport',
+        'run',
+        'running',
+        'motivation',
+        'motivational',
+        'hustle',
+        'ambition',
+        'megamix',
+        'جيم',
+        'تمارين',
+        'رياضه',
+        'تحفيز',
+        'همه',
+        'ميكس',
+      ],
+      playlistIds: [
+        'pl-halal-gym-mix',
+        'pl-halal-gym-megamix',
+        'pl-halal-motivation-mix',
+      ],
+      halalTrackIds: [
+        'halal:darbuna-darbun-tawil',
+        'halal:hibi-ansar-al-huda',
+        'halal:my-dream-gym-cut',
+        'halal:tomoh-arabic-anthem',
+        'halal:ya-rajaee-muqit',
+        'halal:ana-muslimun-epic',
+        'halal:bismillah-rise-vocal',
+      ],
+      tags: ['gym', 'workout', 'motivation', 'mix', 'epic'],
+    ),
+    _SearchIntent(
       label: 'Epic & Trending Halal Hits',
       triggers: [
         'epic',
@@ -242,10 +283,6 @@ class CatalogProvider extends ChangeNotifier {
         'duff',
         'viral',
         'hits',
-        'workout',
-        'gym',
-        'motivation',
-        'motivational',
         'anthem',
         'nasheed',
         'nasheeds',
@@ -257,9 +294,14 @@ class CatalogProvider extends ChangeNotifier {
         'نشيد',
         'دف',
       ],
-      playlistIds: ['pl-halal-epic-spotify', 'pl-halal-vocal-top'],
+      playlistIds: [
+        'pl-halal-epic-spotify',
+        'pl-halal-gym-mix',
+        'pl-halal-vocal-top',
+      ],
       halalTrackIds: [
         'halal:darbuna-darbun-tawil',
+        'halal:hibi-ansar-al-huda',
         'halal:rahmatun-lil-alameen-vocal',
         'halal:salamun-salamun-mashup',
         'halal:qamarun-sidnan-nabi',
@@ -313,6 +355,26 @@ class CatalogProvider extends ChangeNotifier {
   List<Reciter> get reciters => _reciters;
   List<AudioPlaylist> get quranPlaylists => _quranPlaylists;
   List<AudioPlaylist> get halalPlaylists => _halalPlaylists;
+
+  /// Flagship curated Halal mood mixes (Gym, Sleep, Motivation, Mega-Mix).
+  List<AudioPlaylist> get halalMoodMixes {
+    const ids = [
+      'pl-halal-gym-mix',
+      'pl-halal-sleep-mix',
+      'pl-halal-motivation-mix',
+      'pl-halal-gym-megamix',
+    ];
+    return ids
+        .map(
+          (id) => _halalPlaylists
+              .where((p) => p.id == id)
+              .cast<AudioPlaylist?>()
+              .firstWhere((_) => true, orElse: () => null),
+        )
+        .whereType<AudioPlaylist>()
+        .toList(growable: false);
+  }
+
   List<AudioTrack> get allHalalTracks => HalalMusicCatalog.tracks;
   bool get loaded => _loaded;
   bool get loadingMoreReciters => _loadingMoreReciters;

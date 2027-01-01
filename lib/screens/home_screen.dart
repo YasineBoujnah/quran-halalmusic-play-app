@@ -407,7 +407,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
 
-            // Pinned frosted-glass 4-button quick bar cleanly beneath status bar
+            // Pinned frosted-glass 4-button quick bar cleanly beneath status bar (Adhan & Read first)
             SliverPersistentHeader(
               pinned: true,
               delegate: _QuickNavHeaderDelegate(
@@ -425,6 +425,28 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.all(5),
                     child: Row(
                       children: [
+                        Expanded(
+                          child: _TopQuickChip(
+                            key: const Key('home-quick-adhan'),
+                            icon: Icons.mosque_rounded,
+                            label: s.pick('Adhan', 'الأذان'),
+                            accent: const Color(0xFF14B8A6),
+                            selected: false,
+                            onTap: () => _openSalat(context),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        Expanded(
+                          child: _TopQuickChip(
+                            key: const Key('home-quick-read'),
+                            icon: Icons.auto_stories_rounded,
+                            label: s.pick('Read', 'قراءة'),
+                            accent: p.isDark ? p.goldSoft : const Color(0xFFB48625),
+                            selected: false,
+                            onTap: () => _openQuranReader(context),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
                         Expanded(
                           child: _TopQuickChip(
                             key: const Key('home-quick-quran'),
@@ -455,28 +477,6 @@ class _HomeScreenState extends State<HomeScreen> {
                             },
                           ),
                         ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: _TopQuickChip(
-                            key: const Key('home-quick-adhan'),
-                            icon: Icons.mosque_rounded,
-                            label: s.pick('Adhan', 'الأذان'),
-                            accent: const Color(0xFF14B8A6),
-                            selected: false,
-                            onTap: () => _openSalat(context),
-                          ),
-                        ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: _TopQuickChip(
-                            key: const Key('home-quick-read'),
-                            icon: Icons.auto_stories_rounded,
-                            label: s.pick('Read', 'قراءة'),
-                            accent: p.isDark ? p.goldSoft : const Color(0xFFB48625),
-                            selected: false,
-                            onTap: () => _openQuranReader(context),
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -484,192 +484,343 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
 
-            // 4 Big Liquid-Glass Vertical Showcase Cards + filter bar + resume pill
+            // 2x2 Liquid-Glass Grid (Adhan & Quran Read FIRST, Quran & Halal Music SECOND) + Halal Mood Mixes
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(18, 4, 18, 6),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _BigFeatureCard(
-                      key: const Key('home-big-quran'),
-                      badge: s.pick('القرآن الكريم', 'تلاوات مختارة'),
-                      title: s.pick('Quran', 'القرآن الكريم'),
-                      subtitle: s.pick(
-                        '${catalog.reciters.length} Reciters • 114 Surahs',
-                        '${catalog.reciters.length} قارئ • ١١٤ سورة',
-                      ),
-                      buttonLabel: s.pick('Listen to Quran', 'استمع للقرآن'),
-                      buttonIcon: Icons.play_arrow_rounded,
-                      accentColor: const Color(0xFF10B981),
-                      darkGradient: const [
-                        Color(0xFF11543E),
-                        Color(0xFF07251B),
-                      ],
-                      lightGradient: const [
-                        Color(0xFFE5F6EE),
-                        Color(0xFFF6FCF9),
-                      ],
-                      buttonGradient: const [
-                        Color(0xFF22C58B),
-                        Color(0xFF0D9468),
-                      ],
-                      imageAsset: 'assets/images/quran_cover.jpg',
-                      icon: Icons.graphic_eq_rounded,
-                      selected: _filter == HomeFilter.quran,
-                      onCardTap: () {
-                        _setFilter(HomeFilter.quran, toggleOff: true);
-                        _scrollToSections();
-                      },
-                      onButtonTap: catalog.quranPlaylists.isEmpty
-                          ? () {
-                              _setFilter(HomeFilter.quran);
-                              _scrollToSections();
-                            }
-                          : () {
-                              HapticFeedback.lightImpact();
-                              player.playPlaylist(catalog.quranPlaylists.first);
-                            },
-                    ),
-                    const SizedBox(height: 14),
-
-                    _BigFeatureCard(
-                      key: const Key('home-big-halal'),
-                      badge: s.pick('أناشيد حلال', 'بدون موسيقى'),
-                      title: s.pick('Halal Music', 'أناشيد حلال'),
-                      subtitle: s.pick(
-                        'Vocal-Only • Calm & Epic Nasheeds',
-                        'أناشيد صوتية هادئة ومميزة',
-                      ),
-                      buttonLabel: s.pick('Play Halal Music', 'تشغيل الأناشيد'),
-                      buttonIcon: Icons.play_arrow_rounded,
-                      accentColor: const Color(0xFFD9A640),
-                      darkGradient: const [
-                        Color(0xFF5D4314),
-                        Color(0xFF211706),
-                      ],
-                      lightGradient: const [
-                        Color(0xFFFAF1DC),
-                        Color(0xFFFFFBF2),
-                      ],
-                      buttonGradient: const [
-                        Color(0xFFE5BF6A),
-                        Color(0xFFB8861E),
-                      ],
-                      imageAsset: 'assets/images/halal_music_cover.jpg',
-                      icon: Icons.music_note_rounded,
-                      selected: _filter == HomeFilter.halalMusic,
-                      onCardTap: () {
-                        _setFilter(HomeFilter.halalMusic, toggleOff: true);
-                        _scrollToSections();
-                      },
-                      onButtonTap: catalog.halalPlaylists.isEmpty
-                          ? () {
-                              _setFilter(HomeFilter.halalMusic);
-                              _scrollToSections();
-                            }
-                          : () {
-                              HapticFeedback.lightImpact();
-                              player.playPlaylist(catalog.halalPlaylists.first);
-                            },
-                    ),
-                    const SizedBox(height: 14),
-
-                    _BigFeatureCard(
-                      key: const Key('home-big-adhan'),
-                      badge: salat != null
-                          ? salat.city.name
-                          : s.pick('أذان الصلاة', 'مواقيت الصلاة'),
-                      title: s.pick('Adhan', 'الأذان والصلاة'),
-                      subtitle: adhanSubtitle,
-                      buttonLabel: s.pick(
-                        'Open Prayer Times',
-                        'فتح مواقيت الصلاة',
-                      ),
-                      buttonIcon: Icons.mosque_rounded,
-                      accentColor: const Color(0xFF14B8A6),
-                      darkGradient: const [
-                        Color(0xFF0E4D4A),
-                        Color(0xFF061E1E),
-                      ],
-                      lightGradient: const [
-                        Color(0xFFE1F5F3),
-                        Color(0xFFF3FBFA),
-                      ],
-                      buttonGradient: const [
-                        Color(0xFF14B8A6),
-                        Color(0xFF0D7A72),
-                      ],
-                      imageAsset: 'assets/images/quran_bg_haramain.jpg',
-                      icon: Icons.notifications_active_rounded,
-                      selected: false,
-                      onCardTap: () => _openSalat(context),
-                      onButtonTap: () => _openSalat(context),
-                    ),
-                    const SizedBox(height: 14),
-
-                    ValueListenableBuilder<ReaderBookmark?>(
-                      valueListenable: QuranReaderService.bookmarkNotifier,
-                      builder: (context, bookmark, _) {
-                        var readSubtitle = s.pick(
-                          'Read & Listen • Word-by-Word Highlight',
-                          'اقرأ واستمع معاً • تظليل كلمة بكلمة',
-                        );
-                        if (bookmark != null &&
-                            (bookmark.surahNumber > 1 ||
-                                bookmark.verseNumber > 1 ||
-                                bookmark.positionMs > 0)) {
-                          SurahInfo? matched;
-                          for (final item in catalog.surahs) {
-                            if (item.number == bookmark.surahNumber) {
-                              matched = item;
-                              break;
-                            }
-                          }
-                          final surahLabel = matched != null
-                              ? (s.isArabic
-                                    ? matched.arabicName
-                                    : matched.englishName)
-                              : s.pick(
-                                  'Surah ${bookmark.surahNumber}',
-                                  'سورة ${bookmark.surahNumber}',
-                                );
-                          readSubtitle = s.pick(
-                            'Continue $surahLabel • Ayah ${bookmark.verseNumber}',
-                            'متابعة $surahLabel • آية ${toArabicIndicNumber(bookmark.verseNumber)}',
-                          );
-                        }
-                        return _BigFeatureCard(
-                          key: const Key('home-big-quran-read'),
-                          badge: s.pick('المصحف المرتل', 'قراءة واستماع'),
-                          title: s.pick('Quran Read', 'قراءة القرآن'),
-                          subtitle: readSubtitle,
-                          buttonLabel: s.pick(
-                            'Read & Listen Now',
-                            'اقرأ واستمع الآن',
+                    // Row 1 (FIRST): Adhan + Quran Read
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _BigFeatureCard(
+                            key: const Key('home-big-adhan'),
+                            badge: salat != null
+                                ? salat.city.name
+                                : s.pick('أذان الصلاة', 'مواقيت الصلاة'),
+                            title: s.pick('Adhan', 'الأذان'),
+                            subtitle: adhanSubtitle,
+                            buttonLabel: s.pick('Prayer Times', 'المواقيت'),
+                            buttonIcon: Icons.mosque_rounded,
+                            accentColor: const Color(0xFF14B8A6),
+                            darkGradient: const [
+                              Color(0xFF0E4D4A),
+                              Color(0xFF061E1E),
+                            ],
+                            lightGradient: const [
+                              Color(0xFFE1F5F3),
+                              Color(0xFFF3FBFA),
+                            ],
+                            buttonGradient: const [
+                              Color(0xFF14B8A6),
+                              Color(0xFF0D7A72),
+                            ],
+                            imageAsset: 'assets/images/quran_bg_haramain.jpg',
+                            icon: Icons.notifications_active_rounded,
+                            selected: false,
+                            onCardTap: () => _openSalat(context),
+                            onButtonTap: () => _openSalat(context),
                           ),
-                          buttonIcon: Icons.auto_stories_rounded,
-                          accentColor: const Color(0xFF22C58B),
-                          darkGradient: const [
-                            Color(0xFF14473B),
-                            Color(0xFF0A1D19),
-                          ],
-                          lightGradient: const [
-                            Color(0xFFE9F4EC),
-                            Color(0xFFFDFBF3),
-                          ],
-                          buttonGradient: const [
-                            Color(0xFFE7C778),
-                            Color(0xFFC2922E),
-                          ],
-                          imageAsset: 'assets/images/quran_bg_nature.jpg',
-                          icon: Icons.auto_stories_rounded,
-                          selected: false,
-                          onCardTap: () => _openQuranReader(context),
-                          onButtonTap: () => _openQuranReader(context),
-                        );
-                      },
+                        ),
+                        const SizedBox(width: 11),
+                        Expanded(
+                          child: ValueListenableBuilder<ReaderBookmark?>(
+                            valueListenable: QuranReaderService.bookmarkNotifier,
+                            builder: (context, bookmark, _) {
+                              var readSubtitle = s.pick(
+                                'Word-by-Word Sync',
+                                'تظليل كلمة بكلمة',
+                              );
+                              if (bookmark != null &&
+                                  (bookmark.surahNumber > 1 ||
+                                      bookmark.verseNumber > 1 ||
+                                      bookmark.positionMs > 0)) {
+                                SurahInfo? matched;
+                                for (final item in catalog.surahs) {
+                                  if (item.number == bookmark.surahNumber) {
+                                    matched = item;
+                                    break;
+                                  }
+                                }
+                                final surahLabel = matched != null
+                                    ? (s.isArabic
+                                          ? matched.arabicName
+                                          : matched.englishName)
+                                    : s.pick(
+                                        'Surah ${bookmark.surahNumber}',
+                                        'سورة ${bookmark.surahNumber}',
+                                      );
+                                readSubtitle = s.pick(
+                                  '$surahLabel • Ayah ${bookmark.verseNumber}',
+                                  '$surahLabel • آية ${toArabicIndicNumber(bookmark.verseNumber)}',
+                                );
+                              }
+                              return _BigFeatureCard(
+                                key: const Key('home-big-quran-read'),
+                                badge: s.pick('المصحف المرتل', 'قراءة واستماع'),
+                                title: s.pick('Quran Read', 'قراءة القرآن'),
+                                subtitle: readSubtitle,
+                                buttonLabel: s.pick('Read & Listen', 'اقرأ واستمع'),
+                                buttonIcon: Icons.auto_stories_rounded,
+                                accentColor: const Color(0xFF22C58B),
+                                darkGradient: const [
+                                  Color(0xFF14473B),
+                                  Color(0xFF0A1D19),
+                                ],
+                                lightGradient: const [
+                                  Color(0xFFE9F4EC),
+                                  Color(0xFFFDFBF3),
+                                ],
+                                buttonGradient: const [
+                                  Color(0xFFE7C778),
+                                  Color(0xFFC2922E),
+                                ],
+                                imageAsset: 'assets/images/quran_bg_nature.jpg',
+                                icon: Icons.auto_stories_rounded,
+                                selected: false,
+                                onCardTap: () => _openQuranReader(context),
+                                onButtonTap: () => _openQuranReader(context),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: 11),
+
+                    // Row 2 (SECOND): Quran + Halal Music
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _BigFeatureCard(
+                            key: const Key('home-big-quran'),
+                            badge: s.pick('القرآن الكريم', 'تلاوات'),
+                            title: s.pick('Quran', 'القرآن'),
+                            subtitle: s.pick(
+                              '${catalog.reciters.length} Reciters • 114',
+                              '${catalog.reciters.length} قارئ • ١١٤ سورة',
+                            ),
+                            buttonLabel: s.pick('Listen Now', 'استمع الآن'),
+                            buttonIcon: Icons.play_arrow_rounded,
+                            accentColor: const Color(0xFF10B981),
+                            darkGradient: const [
+                              Color(0xFF11543E),
+                              Color(0xFF07251B),
+                            ],
+                            lightGradient: const [
+                              Color(0xFFE5F6EE),
+                              Color(0xFFF6FCF9),
+                            ],
+                            buttonGradient: const [
+                              Color(0xFF22C58B),
+                              Color(0xFF0D9468),
+                            ],
+                            imageAsset: 'assets/images/quran_cover.jpg',
+                            icon: Icons.graphic_eq_rounded,
+                            selected: _filter == HomeFilter.quran,
+                            onCardTap: () {
+                              _setFilter(HomeFilter.quran, toggleOff: true);
+                              _scrollToSections();
+                            },
+                            onButtonTap: catalog.quranPlaylists.isEmpty
+                                ? () {
+                                    _setFilter(HomeFilter.quran);
+                                    _scrollToSections();
+                                  }
+                                : () {
+                                    HapticFeedback.lightImpact();
+                                    player.playPlaylist(
+                                      catalog.quranPlaylists.first,
+                                    );
+                                  },
+                          ),
+                        ),
+                        const SizedBox(width: 11),
+                        Expanded(
+                          child: _BigFeatureCard(
+                            key: const Key('home-big-halal'),
+                            badge: s.pick('أناشيد حلال', 'بدون موسيقى'),
+                            title: s.pick('Halal Music', 'أناشيد حلال'),
+                            subtitle: s.pick(
+                              '${catalog.allHalalTracks.length} Vocals • Mixes',
+                              '${catalog.allHalalTracks.length} نشيد • ميكس',
+                            ),
+                            buttonLabel: s.pick('Play Halal', 'تشغيل'),
+                            buttonIcon: Icons.play_arrow_rounded,
+                            accentColor: const Color(0xFFD9A640),
+                            darkGradient: const [
+                              Color(0xFF5D4314),
+                              Color(0xFF211706),
+                            ],
+                            lightGradient: const [
+                              Color(0xFFFAF1DC),
+                              Color(0xFFFFFBF2),
+                            ],
+                            buttonGradient: const [
+                              Color(0xFFE5BF6A),
+                              Color(0xFFB8861E),
+                            ],
+                            imageAsset: 'assets/images/halal_music_cover.jpg',
+                            icon: Icons.music_note_rounded,
+                            selected: _filter == HomeFilter.halalMusic,
+                            onCardTap: () {
+                              _setFilter(HomeFilter.halalMusic, toggleOff: true);
+                              _scrollToSections();
+                            },
+                            onButtonTap: catalog.halalPlaylists.isEmpty
+                                ? () {
+                                    _setFilter(HomeFilter.halalMusic);
+                                    _scrollToSections();
+                                  }
+                                : () {
+                                    HapticFeedback.lightImpact();
+                                    player.playPlaylist(
+                                      catalog.halalPlaylists.first,
+                                    );
+                                  },
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    // Curated 2x2 Halal Mood Mixes (Gym, Sleep, Motivation, Mega-Mix)
+                    if (catalog.halalMoodMixes.length >= 4) ...[
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          Text(
+                            s.pick('Halal Mood Mixes', 'ميكس أناشيد حلال'),
+                            style: Theme.of(context).textTheme.titleLarge
+                                ?.copyWith(
+                                  fontSize: 18,
+                                  color: p.textPrimary,
+                                ),
+                          ),
+                          const Spacer(),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 3.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: p.gold.withValues(
+                                alpha: p.isDark ? 0.16 : 0.12,
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: p.gold.withValues(alpha: 0.35),
+                              ),
+                            ),
+                            child: Text(
+                              s.pick('Vocal Only', 'بدون إيقاع'),
+                              style: TextStyle(
+                                color: p.isDark ? p.goldSoft : p.gold,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _HalalMoodMixCard(
+                              key: const Key('home-mix-gym'),
+                              title: s.pick('Halal Gym', 'تمارين حلال'),
+                              subtitle: s.pick(
+                                '${catalog.halalMoodMixes[0].tracks.length} Epic Vocals',
+                                '${catalog.halalMoodMixes[0].tracks.length} نشيد حماسي',
+                              ),
+                              icon: Icons.fitness_center_rounded,
+                              accent: const Color(0xFFF59E0B),
+                              onTap: () => _openPlaylist(
+                                context,
+                                catalog.halalMoodMixes[0],
+                              ),
+                              onPlay: () {
+                                HapticFeedback.lightImpact();
+                                player.playPlaylist(catalog.halalMoodMixes[0]);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _HalalMoodMixCard(
+                              key: const Key('home-mix-sleep'),
+                              title: s.pick('Halal Sleep', 'نوم وسكينة'),
+                              subtitle: s.pick(
+                                '${catalog.halalMoodMixes[1].tracks.length} Calm Tracks',
+                                '${catalog.halalMoodMixes[1].tracks.length} مقاطع هادئة',
+                              ),
+                              icon: Icons.bedtime_rounded,
+                              accent: const Color(0xFF14B8A6),
+                              onTap: () => _openPlaylist(
+                                context,
+                                catalog.halalMoodMixes[1],
+                              ),
+                              onPlay: () {
+                                HapticFeedback.lightImpact();
+                                player.playPlaylist(catalog.halalMoodMixes[1]);
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _HalalMoodMixCard(
+                              key: const Key('home-mix-motivation'),
+                              title: s.pick('Motivation', 'تحفيز وهمة'),
+                              subtitle: s.pick(
+                                '${catalog.halalMoodMixes[2].tracks.length} Focus & Rise',
+                                '${catalog.halalMoodMixes[2].tracks.length} همة وطموح',
+                              ),
+                              icon: Icons.bolt_rounded,
+                              accent: const Color(0xFFE2C275),
+                              onTap: () => _openPlaylist(
+                                context,
+                                catalog.halalMoodMixes[2],
+                              ),
+                              onPlay: () {
+                                HapticFeedback.lightImpact();
+                                player.playPlaylist(catalog.halalMoodMixes[2]);
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _HalalMoodMixCard(
+                              key: const Key('home-mix-megamix'),
+                              title: s.pick('Gym Mega-Mix', 'ميكس الجيم'),
+                              subtitle: s.pick(
+                                '${catalog.halalMoodMixes[3].tracks.length} Shuffled Mix',
+                                'ميكس متواصل عشوائي',
+                              ),
+                              icon: Icons.shuffle_rounded,
+                              accent: const Color(0xFF22C58B),
+                              isShuffleMix: true,
+                              onTap: () => _openPlaylist(
+                                context,
+                                catalog.halalMoodMixes[3],
+                              ),
+                              onPlay: () {
+                                HapticFeedback.lightImpact();
+                                player.playPlaylist(
+                                  catalog.halalMoodMixes[3],
+                                  shuffled: true,
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
 
                     const SizedBox(height: 16),
 
@@ -1323,20 +1474,20 @@ class _BigFeatureCard extends StatelessWidget {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+          padding: const EdgeInsets.fromLTRB(13, 13, 13, 13),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
                   Container(
-                    width: 44,
-                    height: 44,
+                    width: 36,
+                    height: 36,
                     decoration: BoxDecoration(
                       color: isDark
                           ? Colors.white.withValues(alpha: 0.12)
-                          : accentColor.withValues(alpha: 0.13),
-                      borderRadius: BorderRadius.circular(14),
+                          : accentColor.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: isDark
                             ? Colors.white.withValues(alpha: 0.22)
@@ -1346,69 +1497,64 @@ class _BigFeatureCard extends StatelessWidget {
                     child: Icon(
                       icon,
                       color: isDark ? AppTheme.goldSoft : accentColor,
-                      size: 22,
+                      size: 19,
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 8),
                   Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2.5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? Colors.white.withValues(alpha: 0.10)
-                                : accentColor.withValues(alpha: 0.11),
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Text(
-                            badge,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: badgeColor,
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.10)
+                            : accentColor.withValues(alpha: 0.11),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        badge,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: badgeColor,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: titleColor,
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.4,
-                            height: 1.1,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 9),
+              const SizedBox(height: 10),
+              Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: titleColor,
+                  fontSize: 18.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.35,
+                  height: 1.1,
+                ),
+              ),
+              const SizedBox(height: 4),
               Text(
                 subtitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   color: subtitleColor,
-                  fontSize: 13,
+                  fontSize: 11.5,
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 14),
-              // Big luminous glass-gradient CTA button inside each card
+              const Spacer(),
+              // Luminous glass-gradient CTA pill inside each 2x2 card
               AnimatedPressButton(
-                scaleDown: 0.96,
+                scaleDown: 0.95,
                 haptic: true,
                 onTap: onButtonTap,
                 child: Semantics(
@@ -1416,15 +1562,15 @@ class _BigFeatureCard extends StatelessWidget {
                   label: buttonLabel,
                   child: Container(
                     width: double.infinity,
-                    height: 48,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    height: 38,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                         colors: buttonGradient,
                       ),
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: BorderRadius.circular(13),
                       border: Border.all(
                         color: Colors.white.withValues(alpha: 0.28),
                         width: 1,
@@ -1432,50 +1578,36 @@ class _BigFeatureCard extends StatelessWidget {
                       boxShadow: [
                         BoxShadow(
                           color: buttonGradient.last.withValues(
-                            alpha: isDark ? 0.36 : 0.26,
+                            alpha: isDark ? 0.34 : 0.24,
                           ),
-                          blurRadius: 14,
-                          offset: const Offset(0, 5),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
                         ),
                       ],
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          buttonIcon,
-                          color: const Color(0xFF071510),
-                          size: 21,
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            buttonIcon,
+                            color: const Color(0xFF071510),
+                            size: 17,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
                             buttonLabel,
                             maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: Color(0xFF071510),
                               fontWeight: FontWeight.w800,
-                              fontSize: 15,
+                              fontSize: 13,
                               letterSpacing: -0.1,
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Container(
-                          width: 22,
-                          height: 22,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF071510).withValues(alpha: 0.14),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.arrow_forward_rounded,
-                            color: Color(0xFF071510),
-                            size: 13.5,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1494,14 +1626,15 @@ class _BigFeatureCard extends StatelessWidget {
     }
 
     return AnimatedPressButton(
-      scaleDown: 0.985,
+      scaleDown: 0.97,
       haptic: true,
       onTap: onCardTap,
       child: AnimatedContainer(
         duration: AppTheme.fastMotion,
         curve: AppTheme.smoothCurve,
+        height: 178,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(26),
+          borderRadius: BorderRadius.circular(24),
           border: Border.all(
             color: borderColor,
             width: selected ? 2.0 : 1.15,
@@ -1511,15 +1644,129 @@ class _BigFeatureCard extends StatelessWidget {
               color: (isDark ? Colors.black : accentColor).withValues(
                 alpha: isDark ? 0.36 : 0.12,
               ),
-              blurRadius: isDark ? 20 : 18,
-              offset: const Offset(0, 8),
+              blurRadius: isDark ? 18 : 16,
+              offset: const Offset(0, 7),
             ),
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(25),
+          borderRadius: BorderRadius.circular(23),
           child: content,
         ),
+      ),
+    );
+  }
+}
+
+/// Compact frosted-glass Halal Mood Mix tile (Gym, Sleep, Motivation, Mega-Mix)
+/// with 1-tap instant playback and full Dark/Light readability.
+class _HalalMoodMixCard extends StatelessWidget {
+  const _HalalMoodMixCard({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.accent,
+    required this.onTap,
+    required this.onPlay,
+    this.isShuffleMix = false,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color accent;
+  final VoidCallback onTap;
+  final VoidCallback onPlay;
+  final bool isShuffleMix;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
+    final isDark = p.isDark;
+
+    return GlassCard(
+      borderRadius: 20,
+      blur: 14,
+      fillColor: isDark
+          ? Color.lerp(p.glassFill, accent, 0.12)
+          : Color.lerp(const Color(0xD9FFFFFF), accent, 0.08),
+      borderColor: accent.withValues(alpha: isDark ? 0.34 : 0.28),
+      padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: isDark ? 0.22 : 0.16),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: accent.withValues(alpha: 0.36),
+              ),
+            ),
+            child: Icon(icon, color: accent, size: 20),
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: p.textPrimary,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: p.textSecondary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          AnimatedPressButton(
+            scaleDown: 0.88,
+            haptic: true,
+            onTap: onPlay,
+            child: Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: accent,
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: accent.withValues(alpha: 0.32),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Icon(
+                isShuffleMix
+                    ? Icons.shuffle_rounded
+                    : Icons.play_arrow_rounded,
+                color: const Color(0xFF071510),
+                size: isShuffleMix ? 16 : 19,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

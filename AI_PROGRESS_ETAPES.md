@@ -767,5 +767,19 @@
   - **Dev-Only Preview APK CI/CD (`.github/workflows/dev-preview-apk.yml`):**
     - Added a dedicated `dev`-branch workflow that runs `flutter analyze` + `flutter test`, builds a signed release APK, uploads it as a GitHub Actions artifact, and updates the rolling `dev-preview` pre-release (`prerelease: true`, `make_latest: false`) so the user can test new `dev` builds directly on their phone from anywhere without pushing to `main` or publishing a public version.
 
+### [x] Étape 46 — Halal Mood Mixes (Gym, Sleep, Motivation & Mega-Mix) + 2×2 Liquid-Glass Home Grid (Adhan & Quran Read First) (Branch: `dev`)
+- **Status:** Completed and verified
+- **Date:** 2027-01-02
+- **Branch Policy:** Committed & pushed ONLY to `origin/dev` (triggers `Sakinah Dev Preview APK` automatically; NEVER pushes to `main`).
+- **Actions Done:**
+  - **7 New Verified Vocal-Only Tracks + 4 Flagship Mood Mixes (`lib/data/halal_music_catalog.dart`, `lib/services/catalog_provider.dart`):**
+    - Verified live HTTP 206 `audio/mpeg` vocal-only streams (Muhammad Al-Muqit's *Hibi Ansar Al-Huda*, *Ya Rajaee*, *My Dream Gym Cut*, *Al-Jabiri Slow Sleep*; Maher Zain's *Ya Nabi Salam Alayka Vocals Only*; plus *Bismillah* and *Rabbi Ya Rahman*), bringing the catalog to 31 verified vocal tracks.
+    - Added 4 curated mood playlists (`pl-halal-gym-mix`, `pl-halal-sleep-mix`, `pl-halal-motivation-mix`, `pl-halal-gym-megamix`), exposed `CatalogProvider.halalMoodMixes`, and wired gym/workout/motivation/sleep EN & AR search intents.
+  - **2×2 Liquid-Glass Home Layout (`lib/screens/home_screen.dart`):**
+    - Reordered pinned quick pills (`Adhan`, `Read`, `Quran`, `Halal`) and converted the 4 flagship showcase cards into a symmetrical **2×2 Liquid-Glass grid** with **Adhan & Quran Read FIRST (Row 1)** and **Quran & Halal Music SECOND (Row 2)**.
+    - Added a dedicated **2×2 Halal Mood Mixes** (`ميكس أناشيد حلال`) frosted-glass section right underneath with 1-tap Play/Shuffle buttons for **Halal Gym**, **Halal Sleep**, **Motivation**, and **Gym Mega-Mix**.
+  - **Tests (`test/widget_test.dart`):**
+    - Verified 2×2 grid ordering (`Adhan` & `Quran Read` above `Quran` & `Halal Music`) and all 4 Halal Mood Mix cards + `catalog.halalMoodMixes`.
+
 ## Deferred by User
 - Optional Quran tafsir integration remains deferred; synchronized word-by-word Uthmani reading with live reciter audio is now implemented in Étape 44.
