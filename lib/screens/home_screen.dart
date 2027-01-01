@@ -15,6 +15,7 @@ import '../widgets/user_avatar.dart';
 import 'account_sync_screen.dart';
 import 'auth_screen.dart';
 import 'playlist_detail_screen.dart';
+import 'salat_screen.dart';
 import 'subscription_screen.dart';
 
 enum HomeFilter { all, quran, halalMusic }
@@ -157,6 +158,35 @@ class _HomeScreenState extends State<HomeScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.headlineMedium
                                 ?.copyWith(fontSize: 21, color: p.textPrimary),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        AnimatedPressButton(
+                          scaleDown: 0.94,
+                          haptic: true,
+                          onTap: () {
+                            Navigator.of(context).push(
+                              AppTheme.smoothRoute<void>(const SalatScreen()),
+                            );
+                          },
+                          child: Tooltip(
+                            message: 'Salat & Adhan',
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: p.glassFill,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: p.emerald.withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.mosque_rounded,
+                                size: 18,
+                                color: p.emerald,
+                              ),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 8),

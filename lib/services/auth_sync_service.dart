@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -104,11 +105,52 @@ class AuthSyncService extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    if (_account != null && _account!.id.startsWith('google-')) {
-      await refreshGoogleIdTokenSilently();
-    }
     _initialized = true;
     notifyListeners();
+    if (!kIsWeb && _account == null && googleOAuthConfigured) {
+      // Silently restore an existing Google Credential Manager session for returning users.
+      unawaited(tryRestoreGoogleSessionSilently());
+    } else if (_account != null && _account!.id.startsWith('google-')) {
+      unawaited(refreshGoogleIdTokenSilently());
+    }
+  }
+
+  /// Attempts a non-interactive Google Sign-In restore when no local profile is loaded.
+  /// Never throws or clears an existing cached account on offline/transient failures.
+  Future<bool> tryRestoreGoogleSessionSilently() async {
+    if (kIsWeb || _account != null) return _account != null;
+    try {
+      final googleSignIn = _providedGoogleSignIn ?? GoogleSignIn.instance;
+      if (!_googleInitialized) {
+        final clientId = AuthConfig.googleIosClientId;
+        final serverClientId = effectiveGoogleServerClientId;
+        if (_providedGoogleSignIn == null && serverClientId.isEmpty) {
+          return false;
+        }
+        await googleSignIn.initialize(
+          clientId: (clientId == null || clientId.isEmpty) ? null : clientId,
+          serverClientId: serverClientId.isEmpty ? null : serverClientId,
+        );
+        _googleSignIn = googleSignIn;
+        _googleInitialized = true;
+      }
+      final attempt = googleSignIn.attemptLightweightAuthentication();
+      final googleUser = attempt == null ? null : await attempt;
+      if (googleUser == null) return false;
+      _googleIdToken = googleUser.authentication.idToken;
+      final displayName = googleUser.displayName?.trim().isNotEmpty == true
+          ? googleUser.displayName!.trim()
+          : googleUser.email.split('@').first;
+      await _activateLocalAccount(
+        id: 'google-${googleUser.id}',
+        displayName: displayName,
+        email: googleUser.email,
+        photoUrl: googleUser.photoUrl,
+      );
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Silently refreshes a Google ID token for an already signed-in Google user
@@ -486,15 +528,13 @@ class AuthSyncService extends ChangeNotifier {
     final prefs = _prefs;
     if (prefs == null) return;
 
-    if (!_firebaseConfigurationAvailable) {
-      final rawAccount = prefs.getString(_accountKey);
-      if (rawAccount != null && rawAccount.isNotEmpty) {
-        try {
-          _account = UserAccount.fromJson(
-            jsonDecode(rawAccount) as Map<String, dynamic>,
-          );
-        } catch (_) {}
-      }
+    final rawAccount = prefs.getString(_accountKey);
+    if (rawAccount != null && rawAccount.isNotEmpty) {
+      try {
+        _account = UserAccount.fromJson(
+          jsonDecode(rawAccount) as Map<String, dynamic>,
+        );
+      } catch (_) {}
     }
 
     final syncIso = prefs.getString(_lastSyncKey);

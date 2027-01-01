@@ -89,10 +89,11 @@ class _AuthScreenState extends State<AuthScreen> {
       text: auth.effectiveGoogleServerClientId,
     );
 
+    final sheetPalette = AppTheme.palette(context);
     final shouldConnect = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppTheme.surface,
+      backgroundColor: sheetPalette.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -107,15 +108,15 @@ class _AuthScreenState extends State<AuthScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Row(
+            Row(
               children: [
-                _GoogleBadge(),
-                SizedBox(width: 12),
+                const _GoogleBadge(),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     'Connect Google Sign-In',
                     style: TextStyle(
-                      color: AppTheme.textPrimary,
+                      color: sheetPalette.textPrimary,
                       fontSize: 17,
                       fontWeight: FontWeight.w800,
                     ),
@@ -148,14 +149,17 @@ class _AuthScreenState extends State<AuthScreen> {
             const SizedBox(height: 12),
             TextField(
               controller: clientIdCtrl,
+              style: TextStyle(color: sheetPalette.textPrimary),
               decoration: InputDecoration(
                 labelText: 'Google Web OAuth Client ID',
                 hintText: '123456789-abc....apps.googleusercontent.com',
+                labelStyle: TextStyle(color: sheetPalette.textSecondary),
+                hintStyle: TextStyle(color: sheetPalette.textMuted),
                 filled: true,
-                fillColor: AppTheme.surfaceElevated,
+                fillColor: sheetPalette.surfaceElevated,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
+                  borderSide: BorderSide(color: sheetPalette.divider),
                 ),
               ),
             ),
@@ -215,23 +219,23 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
     final auth = context.watch<AuthSyncService>();
     final iconCache = (80 * MediaQuery.devicePixelRatioOf(context))
         .round()
         .clamp(120, 260);
 
     return Scaffold(
+      backgroundColor: p.background,
       body: DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [
-              Color(0xFF103025),
-              AppTheme.background,
-              AppTheme.background,
-            ],
-            stops: [0.0, 0.38, 1.0],
+            colors: p.isDark
+                ? [const Color(0xFF103025), p.background, p.background]
+                : [const Color(0xFFD6ECE2), p.background, p.background],
+            stops: const [0.0, 0.38, 1.0],
           ),
         ),
         child: SafeArea(
@@ -243,7 +247,11 @@ class _AuthScreenState extends State<AuthScreen> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 26),
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 26,
+                      color: p.textPrimary,
+                    ),
                     onPressed: () => Navigator.of(context).pop(false),
                   ),
                 ),
@@ -255,7 +263,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(22),
                       border: Border.all(
-                        color: AppTheme.gold.withValues(alpha: 0.6),
+                        color: p.gold.withValues(alpha: 0.6),
                         width: 1.5,
                       ),
                     ),
@@ -265,9 +273,9 @@ class _AuthScreenState extends State<AuthScreen> {
                         'assets/images/app_icon.png',
                         fit: BoxFit.cover,
                         cacheWidth: iconCache,
-                        errorBuilder: (_, _, _) => const Icon(
+                        errorBuilder: (_, _, _) => Icon(
                           Icons.mosque_rounded,
-                          color: AppTheme.emerald,
+                          color: p.emerald,
                           size: 38,
                         ),
                       ),
@@ -275,22 +283,22 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                const Text(
+                Text(
                   'Welcome to Sakinah',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: AppTheme.textPrimary,
+                    color: p.textPrimary,
                     fontSize: 25,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.5,
                   ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'Quran & Halal Audio',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: AppTheme.textSecondary,
+                    color: p.textSecondary,
                     fontSize: 13.5,
                   ),
                 ),
@@ -301,6 +309,9 @@ class _AuthScreenState extends State<AuthScreen> {
                   style: FilledButton.styleFrom(
                     backgroundColor: Colors.white,
                     foregroundColor: Colors.black,
+                    side: p.isDark
+                        ? null
+                        : BorderSide(color: p.divider, width: 1),
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(28),
@@ -323,21 +334,21 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                 ),
                 const SizedBox(height: 18),
-                const Row(
+                Row(
                   children: [
-                    Expanded(child: Divider(color: AppTheme.divider)),
+                    Expanded(child: Divider(color: p.divider)),
                     Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: Text(
                         'OR',
                         style: TextStyle(
-                          color: AppTheme.textMuted,
+                          color: p.textMuted,
                           fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
-                    Expanded(child: Divider(color: AppTheme.divider)),
+                    Expanded(child: Divider(color: p.divider)),
                   ],
                 ),
                 const SizedBox(height: 18),
@@ -345,9 +356,9 @@ class _AuthScreenState extends State<AuthScreen> {
                 Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: AppTheme.surface,
+                    color: p.surface,
                     borderRadius: BorderRadius.circular(24),
-                    border: Border.all(color: AppTheme.divider),
+                    border: Border.all(color: p.divider),
                   ),
                   child: Row(
                     children: [
@@ -375,10 +386,10 @@ class _AuthScreenState extends State<AuthScreen> {
                     padding: const EdgeInsets.all(14),
                     margin: const EdgeInsets.only(bottom: 12),
                     decoration: BoxDecoration(
-                      color: AppTheme.surfaceElevated,
+                      color: p.surfaceElevated,
                       borderRadius: BorderRadius.circular(14),
                       border: Border.all(
-                        color: AppTheme.gold.withValues(alpha: 0.45),
+                        color: p.gold.withValues(alpha: 0.45),
                       ),
                     ),
                     child: Column(
@@ -386,8 +397,8 @@ class _AuthScreenState extends State<AuthScreen> {
                       children: [
                         Text(
                           'Verify ${auth.pendingVerificationEmail}',
-                          style: const TextStyle(
-                            color: AppTheme.textPrimary,
+                          style: TextStyle(
+                            color: p.textPrimary,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -404,8 +415,10 @@ class _AuthScreenState extends State<AuthScreen> {
                 if (_creatingAccount) ...[
                   TextField(
                     controller: _nameController,
+                    style: TextStyle(color: p.textPrimary),
                     textCapitalization: TextCapitalization.words,
                     decoration: _inputStyle(
+                      p,
                       label: 'Name',
                       hint: 'Your name',
                       icon: Icons.person_outline_rounded,
@@ -415,8 +428,10 @@ class _AuthScreenState extends State<AuthScreen> {
                 ],
                 TextField(
                   controller: _emailController,
+                  style: TextStyle(color: p.textPrimary),
                   keyboardType: TextInputType.emailAddress,
                   decoration: _inputStyle(
+                    p,
                     label: 'Email',
                     hint: 'you@example.com',
                     icon: Icons.email_outlined,
@@ -425,8 +440,10 @@ class _AuthScreenState extends State<AuthScreen> {
                 const SizedBox(height: 10),
                 TextField(
                   controller: _passwordController,
+                  style: TextStyle(color: p.textPrimary),
                   obscureText: _obscurePassword,
                   decoration: _inputStyle(
+                    p,
                     label: 'Password',
                     hint: _creatingAccount ? 'Min 6 characters' : '••••••••',
                     icon: Icons.lock_outline_rounded,
@@ -435,7 +452,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         _obscurePassword
                             ? Icons.visibility_off_outlined
                             : Icons.visibility_outlined,
-                        color: AppTheme.textSecondary,
+                        color: p.textSecondary,
                       ),
                       onPressed: () =>
                           setState(() => _obscurePassword = !_obscurePassword),
@@ -445,8 +462,8 @@ class _AuthScreenState extends State<AuthScreen> {
                 const SizedBox(height: 16),
                 FilledButton(
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppTheme.emerald,
-                    foregroundColor: const Color(0xFF04130D),
+                    backgroundColor: p.emerald,
+                    foregroundColor: p.onAccent,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(28),
@@ -468,9 +485,9 @@ class _AuthScreenState extends State<AuthScreen> {
                 const SizedBox(height: 12),
                 TextButton(
                   onPressed: () => Navigator.of(context).pop(false),
-                  child: const Text(
+                  child: Text(
                     'Continue as Guest',
-                    style: TextStyle(color: AppTheme.textSecondary),
+                    style: TextStyle(color: p.textSecondary),
                   ),
                 ),
                 Wrap(
@@ -485,17 +502,17 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         ),
                       ),
-                      child: const Text(
+                      child: Text(
                         'Privacy Policy',
                         style: TextStyle(
-                          color: AppTheme.textMuted,
+                          color: p.textMuted,
                           fontSize: 12,
                         ),
                       ),
                     ),
-                    const Text(
+                    Text(
                       '•',
-                      style: TextStyle(color: AppTheme.textMuted),
+                      style: TextStyle(color: p.textMuted),
                     ),
                     TextButton(
                       onPressed: () => Navigator.of(context).push(
@@ -505,10 +522,10 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         ),
                       ),
-                      child: const Text(
+                      child: Text(
                         'Terms & Billing',
                         style: TextStyle(
-                          color: AppTheme.textMuted,
+                          color: p.textMuted,
                           fontSize: 12,
                         ),
                       ),
@@ -523,7 +540,8 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
-  InputDecoration _inputStyle({
+  InputDecoration _inputStyle(
+    SakinahColors p, {
     required String label,
     required String hint,
     required IconData icon,
@@ -532,21 +550,23 @@ class _AuthScreenState extends State<AuthScreen> {
     return InputDecoration(
       labelText: label,
       hintText: hint,
-      prefixIcon: Icon(icon, color: AppTheme.textSecondary),
+      labelStyle: TextStyle(color: p.textSecondary),
+      hintStyle: TextStyle(color: p.textMuted),
+      prefixIcon: Icon(icon, color: p.textSecondary),
       suffixIcon: suffix,
       filled: true,
-      fillColor: AppTheme.surfaceElevated,
+      fillColor: p.surfaceElevated,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
         borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppTheme.divider),
+        borderSide: BorderSide(color: p.divider),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppTheme.emerald, width: 1.4),
+        borderSide: BorderSide(color: p.emerald, width: 1.4),
       ),
     );
   }
@@ -565,6 +585,7 @@ class _AuthTabButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -572,14 +593,14 @@ class _AuthTabButton extends StatelessWidget {
         curve: AppTheme.smoothCurve,
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: selected ? AppTheme.emerald : Colors.transparent,
+          color: selected ? p.emerald : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text(
           label,
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: selected ? const Color(0xFF04130D) : AppTheme.textSecondary,
+            color: selected ? p.onAccent : p.textSecondary,
             fontWeight: FontWeight.w700,
             fontSize: 13.5,
           ),
@@ -628,12 +649,13 @@ class _CopyInfoRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: AppTheme.surfaceElevated,
+        color: p.surfaceElevated,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.divider),
+        border: Border.all(color: p.divider),
       ),
       child: Row(
         children: [
@@ -643,8 +665,8 @@ class _CopyInfoRow extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
-                    color: AppTheme.textMuted,
+                  style: TextStyle(
+                    color: p.textMuted,
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -653,8 +675,8 @@ class _CopyInfoRow extends StatelessWidget {
                   value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppTheme.textPrimary,
+                  style: TextStyle(
+                    color: p.textPrimary,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -665,10 +687,10 @@ class _CopyInfoRow extends StatelessWidget {
           IconButton(
             tooltip: 'Copy $label',
             onPressed: onCopy,
-            icon: const Icon(
+            icon: Icon(
               Icons.copy_rounded,
               size: 17,
-              color: AppTheme.emerald,
+              color: p.emerald,
             ),
           ),
         ],

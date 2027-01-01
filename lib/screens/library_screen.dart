@@ -15,6 +15,7 @@ import 'account_sync_screen.dart';
 import 'auth_screen.dart';
 import 'legal_policy_screen.dart';
 import 'playlist_detail_screen.dart';
+import 'salat_screen.dart';
 import 'settings_screen.dart';
 import 'subscription_screen.dart';
 
@@ -464,6 +465,38 @@ class LibraryScreen extends StatelessWidget {
                   },
                 ),
             const SizedBox(height: 16),
+            GlassCard(
+              borderRadius: 16,
+              blur: 12,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              onTap: () {
+                Navigator.of(context).push(
+                  AppTheme.smoothRoute<void>(const SalatScreen()),
+                );
+              },
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.mosque_rounded,
+                    color: p.emerald,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      'Salat & Adhan (أذان الصلاة)',
+                      style: TextStyle(
+                        color: p.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: p.textMuted),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
             GlassCard(
               borderRadius: 16,
               blur: 12,

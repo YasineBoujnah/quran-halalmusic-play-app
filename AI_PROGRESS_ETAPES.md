@@ -654,5 +654,31 @@
     - Run `flutter analyze` (expect 0 issues) and `flutter test` (expect all tests green).
     - Once green, mark Étape 39 `[x]` and commit/push to `origin/dev` only (NEVER `main`).
 
+### [x] Étape 40 — Theme-Safe Auth/Account Screens, Persistent Google Session & Salat/Adhan Alarms (Branch: `dev`)
+- **Status:** Completed and verified
+- **Date:** 2027-01-01
+- **Verification:** `flutter analyze` → `0 issues`; `flutter test` → **`37/37 passed in 9s`** (includes new `salat_service_test.dart` 3/3 + persistent Google session restore test in `auth_sync_service_test.dart`).
+- **Branch Policy:** All changes committed & pushed ONLY to `dev` (do NOT push to `main` until user asks to merge).
+- **Checklist:**
+  - [x] **Step 40.1 — Fix Light/Dark theme visibility on Auth, Account, Subscription & Legal screens:**
+    - Convert `lib/screens/account_sync_screen.dart` (was black-on-black in Light mode screenshot!), `lib/screens/auth_screen.dart`, `lib/screens/subscription_screen.dart`, `lib/screens/legal_policy_screen.dart` from static dark `AppTheme.*` tokens to `AppTheme.palette(context)` + `GlassBackdrop`/`GlassCard` so Dark & Light themes are both crisp and legible.
+  - [x] **Step 40.2 — Persistent Google Sign-In session (no re-login on restart):**
+    - `lib/services/auth_sync_service.dart`: Persist `_account` snapshot across restarts even when Firebase is enabled (until explicit `signOut()`, `deleteAccount()`, or confirmed server `suspended == true`), add silent `attemptLightweightAuthentication()` restore when returning with `_account == null`, never clear `_account` on offline/network errors, keep token refresh non-blocking.
+    - `lib/main.dart`: Run Google ID token refresh safely after first frame without delaying UI or clearing session offline.
+  - [x] **Step 40.3 — Salat (`أذان للصلاة`) Service & Prayer Time Engine:**
+    - `lib/models/salat_models.dart`: `SalatPrayer`, `SalatCity`, `SalatCalculationMethod`, `SalatScheduleEntry`, `SalatSettings`.
+    - `lib/data/salat_cities.dart`: Curated worldwide Islamic cities (Tunis, Sfax, Sousse, Makkah, Madinah, Cairo, Casablanca, Algiers, Istanbul, Paris, London, Dubai, Doha, Riyadh, Amman, Jerusalem, Kuala Lumpur, Jakarta, New York, Toronto, etc.) + country-to-method defaults.
+    - `lib/services/salat_service.dart`: Persisted city, per-prayer Adhan toggles (`Fajr/Dhuhr/Asr/Maghrib/Isha`), pre-alert offset (`0/5/10/15/30` min before prayer), calculation method, live Aladhan API fetch (`api.aladhan.com/v1/timings`) with offline pure-Dart solar calculation fallback, live Open-Meteo city search, next-prayer countdown timer, cached Adhan audio trigger + native Android alarm scheduling via `com.noorify.app.quran_app/platform`.
+  - [x] **Step 40.4 — Native Android Adhan Alarms & Audio:**
+    - `android/app/src/main/kotlin/com/noorify/app/quran_app/AdhanAlarmReceiver.kt`: High-priority notification with Arabic/English prayer name + **Stop Adhan** action + `MediaPlayer` Adhan playback (cached MP3 or default notification/alarm ringtone fallback offline).
+    - `android/app/src/main/kotlin/com/noorify/app/quran_app/MainActivity.kt`: Add `scheduleAdhanAlarms`, `cancelAdhanAlarms`, `requestNotificationPermission`, `areNotificationsEnabled`, `stopAdhan`, `playAdhanPreview`.
+    - `android/app/src/main/AndroidManifest.xml`: `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `SCHEDULE_EXACT_ALARM`, receiver registration for `AdhanAlarmReceiver` & `AdhanBootReceiver` (re-schedule persisted alarms on reboot).
+  - [x] **Step 40.5 — Salat UI (`lib/screens/salat_screen.dart`) & Navigation Entry Points:**
+    - Glassmorphism Dark/Light `SalatScreen` with next-prayer countdown card, searchable City Picker modal, 5 prayer rows (Arabic + English, time, switch, reminder offset chip `At time / 5m / 10m / 15m / 30m`), calculation method picker, Adhan preview/stop button, notification permission banner.
+    - Provide `SalatService` in `lib/main.dart`; add quick entry points in `HomeScreen`, `LibraryScreen`, and `SettingsScreen`.
+  - [x] **Step 40.6 — Tests, Verification & Push to `origin/dev`:**
+    - Add `test/salat_service_test.dart` (offline calculation sanity, reminder offset scheduling payload, persistence, city selection) and extend `test/auth_sync_service_test.dart` (persistent session restore across instances).
+    - Run `flutter analyze` (0 issues) and `flutter test` (all green), mark Étape 40 `[x]`, commit & push ONLY to `origin/dev`.
+
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.

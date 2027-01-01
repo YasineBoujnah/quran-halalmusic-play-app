@@ -38,12 +38,18 @@ class _LegalPolicyScreenState extends State<LegalPolicyScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
     final isPrivacy = _section == LegalSection.privacy;
 
     return Scaffold(
-      backgroundColor: AppTheme.background,
+      backgroundColor: p.background,
       appBar: AppBar(
-        title: Text(isPrivacy ? 'Privacy Policy' : 'Terms & Subscriptions'),
+        backgroundColor: Colors.transparent,
+        foregroundColor: p.textPrimary,
+        title: Text(
+          isPrivacy ? 'Privacy Policy' : 'Terms & Subscriptions',
+          style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w800),
+        ),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 40),
@@ -52,9 +58,9 @@ class _LegalPolicyScreenState extends State<LegalPolicyScreen> {
           Container(
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-              color: AppTheme.surface,
+              color: p.surface,
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: AppTheme.divider),
+              border: Border.all(color: p.divider),
             ),
             child: Row(
               children: [
@@ -80,7 +86,7 @@ class _LegalPolicyScreenState extends State<LegalPolicyScreen> {
 
           Text(
             'Last updated: ${LegalConfig.lastUpdated} • ${LegalConfig.appName} (${LegalConfig.packageName})',
-            style: const TextStyle(color: AppTheme.textMuted, fontSize: 12),
+            style: TextStyle(color: p.textMuted, fontSize: 12),
           ),
           const SizedBox(height: 14),
 
@@ -187,20 +193,21 @@ class _TabPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(vertical: 10),
         decoration: BoxDecoration(
-          color: selected ? AppTheme.emerald : Colors.transparent,
+          color: selected ? p.emerald : Colors.transparent,
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text(
           label,
           textAlign: TextAlign.center,
           style: TextStyle(
-            color: selected ? Colors.black : AppTheme.textSecondary,
+            color: selected ? p.onAccent : p.textSecondary,
             fontWeight: FontWeight.w700,
             fontSize: 13.5,
           ),
@@ -223,26 +230,27 @@ class _PolicyCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppTheme.surface,
+        color: p.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppTheme.divider),
+        border: Border.all(color: p.divider),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, color: AppTheme.goldSoft, size: 20),
+              Icon(icon, color: p.goldSoft, size: 20),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   title,
-                  style: const TextStyle(
-                    color: AppTheme.textPrimary,
+                  style: TextStyle(
+                    color: p.textPrimary,
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                   ),
@@ -253,8 +261,8 @@ class _PolicyCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             body,
-            style: const TextStyle(
-              color: AppTheme.textSecondary,
+            style: TextStyle(
+              color: p.textSecondary,
               fontSize: 13,
               height: 1.45,
             ),
@@ -278,12 +286,13 @@ class _UrlCopyTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
-        color: AppTheme.surfaceElevated,
+        color: p.surfaceElevated,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.divider),
+        border: Border.all(color: p.divider),
       ),
       child: Row(
         children: [
@@ -293,8 +302,8 @@ class _UrlCopyTile extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
-                    color: AppTheme.textMuted,
+                  style: TextStyle(
+                    color: p.textMuted,
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -304,8 +313,8 @@ class _UrlCopyTile extends StatelessWidget {
                   url,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppTheme.emerald,
+                  style: TextStyle(
+                    color: p.emerald,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -315,9 +324,9 @@ class _UrlCopyTile extends StatelessWidget {
           ),
           IconButton(
             tooltip: 'Copy',
-            icon: const Icon(
+            icon: Icon(
               Icons.copy_rounded,
-              color: AppTheme.emerald,
+              color: p.emerald,
               size: 18,
             ),
             onPressed: onCopy,

@@ -9,6 +9,7 @@ import 'package:quran_app/services/auth_sync_service.dart';
 import 'package:quran_app/services/catalog_provider.dart';
 import 'package:quran_app/services/download_access_service.dart';
 import 'package:quran_app/services/download_service.dart';
+import 'package:quran_app/services/salat_service.dart';
 import 'package:quran_app/services/settings_service.dart';
 import 'package:quran_app/services/storage_service.dart';
 import 'package:quran_app/widgets/mini_player.dart';
@@ -78,6 +79,7 @@ class _TestAppDeps {
   _TestAppDeps({
     required this.storage,
     required this.settings,
+    required this.salat,
     required this.downloads,
     required this.downloadAccess,
     required this.fakeGoogleSignIn,
@@ -89,6 +91,7 @@ class _TestAppDeps {
 
   final StorageService storage;
   final SettingsService settings;
+  final SalatService salat;
   final DownloadService downloads;
   final DownloadAccessService downloadAccess;
   final _WidgetFakeGoogleSignIn fakeGoogleSignIn;
@@ -103,6 +106,7 @@ class _TestAppDeps {
     downloadAccess.dispose();
     authSync.dispose();
     ads.dispose();
+    salat.dispose();
     settings.dispose();
   }
 }
@@ -113,6 +117,9 @@ Future<_TestAppDeps> _createTestDeps() async {
 
   final settings = SettingsService(skipPrefsInit: true);
   await settings.init();
+
+  final salat = SalatService(skipPrefsInit: true, skipPlatformChannel: true);
+  await salat.init();
 
   final downloads = DownloadService(skipPrefsInit: true);
   await downloads.init();
@@ -156,6 +163,7 @@ Future<_TestAppDeps> _createTestDeps() async {
   return _TestAppDeps(
     storage: storage,
     settings: settings,
+    salat: salat,
     downloads: downloads,
     downloadAccess: downloadAccess,
     fakeGoogleSignIn: fakeGoogleSignIn,
@@ -171,6 +179,7 @@ Future<void> _pumpAppReady(WidgetTester tester, _TestAppDeps deps) async {
     SakinahApp(
       storageService: deps.storage,
       settingsService: deps.settings,
+      salatService: deps.salat,
       downloadService: deps.downloads,
       downloadAccessService: deps.downloadAccess,
       authSyncService: deps.authSync,
@@ -305,6 +314,17 @@ void main() {
       await tester.tap(find.descendant(of: dock, matching: find.text('Library')));
       await tester.pumpAndSettle();
       expect(find.text('Your Library'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Salat & Adhan (أذان الصلاة)'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
+      expect(find.text('Salat & Adhan (أذان الصلاة)'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Privacy Policy & Terms'),
+        150,
+        scrollable: find.byType(Scrollable).last,
+      );
       expect(find.text('Privacy Policy & Terms'), findsOneWidget);
 
       deps.dispose();

@@ -6,6 +6,7 @@ import 'package:quran_app/models/audio_models.dart';
 import 'package:quran_app/services/auth_sync_service.dart';
 import 'package:quran_app/services/download_access_service.dart';
 import 'package:quran_app/services/storage_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeGoogleAccount implements GoogleSignInAccount {
   _FakeGoogleAccount({
@@ -299,6 +300,42 @@ void main() {
         expect(retryingGoogle.signedOut, isTrue);
         expect(auth.isSignedIn, isTrue);
         expect(auth.account?.email, 'yassineboujnah567@gmail.com');
+      },
+    );
+
+    test(
+      'restores persisted Google account session across app restarts without re-login',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final storage1 = StorageService(skipPrefsInit: true);
+        await storage1.init();
+        final fakeGoogle = _FakeGoogleSignIn(
+          _FakeGoogleAccount(
+            id: 'google-persist-1',
+            email: 'yassineboujnah567@gmail.com',
+            displayName: 'Yassine Boujnah',
+            photoUrl: null,
+          ),
+        );
+        final first = AuthSyncService(
+          storage: storage1,
+          googleSignIn: fakeGoogle,
+        );
+        await first.init();
+        await first.signInWithGoogle();
+        expect(first.isSignedIn, isTrue);
+
+        // Fresh AuthSyncService instance simulates cold app restart
+        final storage2 = StorageService(skipPrefsInit: true);
+        await storage2.init();
+        final second = AuthSyncService(
+          storage: storage2,
+          googleSignIn: fakeGoogle,
+        );
+        await second.init();
+        expect(second.isSignedIn, isTrue);
+        expect(second.account?.email, 'yassineboujnah567@gmail.com');
+        expect(second.account?.id, 'google-google-persist-1');
       },
     );
   });

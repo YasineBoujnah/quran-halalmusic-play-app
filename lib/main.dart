@@ -15,6 +15,7 @@ import 'services/auth_sync_service.dart';
 import 'services/catalog_provider.dart';
 import 'services/download_access_service.dart';
 import 'services/download_service.dart';
+import 'services/salat_service.dart';
 import 'services/settings_service.dart';
 import 'services/storage_service.dart';
 import 'widgets/ad_break_overlay.dart';
@@ -49,6 +50,7 @@ class SakinahApp extends StatefulWidget {
     this.authSyncService,
     this.adService,
     this.settingsService,
+    this.salatService,
   });
 
   final CatalogProvider? catalogProvider;
@@ -59,6 +61,7 @@ class SakinahApp extends StatefulWidget {
   final AuthSyncService? authSyncService;
   final AdService? adService;
   final SettingsService? settingsService;
+  final SalatService? salatService;
 
   @override
   State<SakinahApp> createState() => _SakinahAppState();
@@ -69,6 +72,7 @@ class _SakinahAppState extends State<SakinahApp> {
 
   late final StorageService _storage;
   late final SettingsService _settings;
+  late final SalatService _salat;
   late final DownloadService _downloads;
   late final DownloadAccessService _downloadAccess;
   late final AuthSyncService _authSync;
@@ -78,6 +82,7 @@ class _SakinahAppState extends State<SakinahApp> {
 
   late final bool _ownsStorage;
   late final bool _ownsSettings;
+  late final bool _ownsSalat;
   late final bool _ownsDownloads;
   late final bool _ownsDownloadAccess;
   late final bool _ownsAuthSync;
@@ -94,6 +99,7 @@ class _SakinahAppState extends State<SakinahApp> {
     super.initState();
     _ownsStorage = widget.storageService == null;
     _ownsSettings = widget.settingsService == null;
+    _ownsSalat = widget.salatService == null;
     _ownsDownloads = widget.downloadService == null;
     _ownsDownloadAccess = widget.downloadAccessService == null;
     _ownsAuthSync = widget.authSyncService == null;
@@ -103,6 +109,7 @@ class _SakinahAppState extends State<SakinahApp> {
 
     _storage = widget.storageService ?? StorageService();
     _settings = widget.settingsService ?? SettingsService();
+    _salat = widget.salatService ?? SalatService();
     _downloadAccess = widget.downloadAccessService ?? DownloadAccessService();
     _downloads =
         widget.downloadService ?? DownloadService(access: _downloadAccess);
@@ -186,6 +193,7 @@ class _SakinahAppState extends State<SakinahApp> {
 
   Future<void> _warmUpPlatformServices() async {
     await _downloadAccess.init();
+    unawaited(_salat.init());
     if (!mounted) return;
     final account = _authSync.account;
     if (account != null) {
@@ -218,6 +226,7 @@ class _SakinahAppState extends State<SakinahApp> {
     if (_ownsAuthSync) _authSync.dispose();
     if (_ownsDownloads) _downloads.dispose();
     if (_ownsDownloadAccess) _downloadAccess.dispose();
+    if (_ownsSalat) _salat.dispose();
     if (_ownsSettings) _settings.dispose();
     if (_ownsStorage) _storage.dispose();
     super.dispose();
@@ -229,6 +238,7 @@ class _SakinahAppState extends State<SakinahApp> {
       providers: [
         ChangeNotifierProvider<StorageService>.value(value: _storage),
         ChangeNotifierProvider<SettingsService>.value(value: _settings),
+        ChangeNotifierProvider<SalatService>.value(value: _salat),
         ChangeNotifierProvider<DownloadService>.value(value: _downloads),
         ChangeNotifierProvider<DownloadAccessService>.value(
           value: _downloadAccess,

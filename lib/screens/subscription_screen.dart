@@ -51,19 +51,20 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         'https://play.google.com/store/account/subscriptions?sku=$sku&package=${AuthConfig.androidPackageName}';
 
     if (access.subscriptionSourceLabel == 'Admin Grant') {
+      final p = AppTheme.palette(context);
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          backgroundColor: AppTheme.surface,
-          title: const Text(
+          backgroundColor: p.surface,
+          title: Text(
             'Manage Sakinah Plus',
-            style: TextStyle(color: AppTheme.textPrimary, fontWeight: FontWeight.w800),
+            style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w800),
           ),
-          content: const Text(
+          content: Text(
             'This plan is a complimentary Admin Grant (no automatic charge).\n\n'
             'To change or remove it, contact yassineboujnah567@gmail.com. '
             'For billed Google Play subscriptions, tap Open Play Store below.',
-            style: TextStyle(color: AppTheme.textSecondary, fontSize: 13.5),
+            style: TextStyle(color: p.textSecondary, fontSize: 13.5),
           ),
           actions: [
             TextButton(
@@ -148,10 +149,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     AuthSyncService auth,
     DownloadAccessService access,
   ) async {
+    final p = AppTheme.palette(context);
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: AppTheme.surface,
+      backgroundColor: p.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -163,10 +165,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
+                Text(
                   'Play Billing & AdMob Status',
                   style: TextStyle(
-                    color: AppTheme.textPrimary,
+                    color: p.textPrimary,
                     fontSize: 17,
                     fontWeight: FontWeight.w800,
                   ),
@@ -261,6 +263,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
     final access = context.watch<DownloadAccessService>();
     final auth = context.watch<AuthSyncService>();
     final monthlyProduct = access.monthlyProduct;
@@ -272,7 +275,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         : 'Subscribe with ${access.storeName}';
 
     return Scaffold(
-      backgroundColor: AppTheme.background,
+      backgroundColor: p.background,
       body: CustomScrollView(
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
@@ -281,18 +284,17 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
           SliverAppBar(
             pinned: true,
             expandedHeight: 185,
-            backgroundColor: AppTheme.surface,
+            backgroundColor: p.isDark ? p.surface : const Color(0xFF0E4A36),
+            foregroundColor: Colors.white,
             flexibleSpace: FlexibleSpaceBar(
               background: DecoratedBox(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [
-                      Color(0xFF143C2E),
-                      Color(0xFF0A1D16),
-                      AppTheme.background,
-                    ],
+                    colors: p.isDark
+                        ? [const Color(0xFF143C2E), const Color(0xFF0A1D16), p.background]
+                        : [const Color(0xFF0E6B4C), const Color(0xFF0B4935), const Color(0xFF072D21)],
                   ),
                 ),
                 child: SafeArea(
@@ -370,8 +372,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                                   widget.trackTitle!,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: AppTheme.textPrimary,
+                                  style: TextStyle(
+                                    color: p.textPrimary,
                                     fontSize: 12,
                                   ),
                                 ),
@@ -437,8 +439,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                                             MonetizationConfig.monthlyProductId
                                         ? 'Sakinah Plus Monthly is active'
                                         : 'Sakinah Plus is active.',
-                                style: const TextStyle(
-                                  color: AppTheme.textPrimary,
+                                style: TextStyle(
+                                  color: p.textPrimary,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -451,8 +453,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                                     if (access.subscriptionRenewsAt != null)
                                       'Renews ${access.subscriptionRenewsAt}',
                                   ].join(' • '),
-                                  style: const TextStyle(
-                                    color: AppTheme.textSecondary,
+                                  style: TextStyle(
+                                    color: p.textSecondary,
                                     fontSize: 12,
                                   ),
                                 ),
@@ -464,9 +466,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           onPressed: access.busy
                               ? null
                               : () => _refreshAccountEntitlement(),
-                          icon: const Icon(
+                          icon: Icon(
                             Icons.refresh_rounded,
-                            color: AppTheme.emerald,
+                            color: p.emerald,
                             size: 20,
                           ),
                         ),
@@ -476,8 +478,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   const SizedBox(height: 10),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: AppTheme.textPrimary,
-                      side: const BorderSide(color: AppTheme.divider),
+                      foregroundColor: p.textPrimary,
+                      side: BorderSide(color: p.divider),
                       padding: const EdgeInsets.symmetric(vertical: 13),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(24),
@@ -562,33 +564,33 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: AppTheme.surface,
+                    color: p.surface,
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppTheme.divider),
+                    border: Border.all(color: p.divider),
                   ),
-                  child: const Column(
+                  child: Column(
                     children: [
                       _PerkRow(
                         icon: Icons.block_rounded,
-                        color: AppTheme.emerald,
+                        color: p.emerald,
                         title: 'No Ads Between Tracks',
                       ),
-                      Divider(height: 22),
+                      Divider(height: 22, color: p.divider),
                       _PerkRow(
                         icon: Icons.download_for_offline_rounded,
-                        color: AppTheme.goldSoft,
+                        color: p.goldSoft,
                         title: 'Unlimited Offline Downloads',
                       ),
-                      Divider(height: 22),
-                      _PerkRow(
+                      Divider(height: 22, color: p.divider),
+                      const _PerkRow(
                         icon: Icons.auto_awesome_motion_rounded,
                         color: Color(0xFF14B8A6),
                         title: 'HD Haramain, Galaxy, Nature & Earth',
                       ),
-                      Divider(height: 22),
+                      Divider(height: 22, color: p.divider),
                       _PerkRow(
                         icon: Icons.cloud_sync_rounded,
-                        color: AppTheme.emeraldSoft,
+                        color: p.emeraldSoft,
                         title: 'Cross-Device Google Sync',
                       ),
                     ],
@@ -603,9 +605,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     vertical: 12,
                   ),
                   decoration: BoxDecoration(
-                    color: AppTheme.surface,
+                    color: p.surface,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppTheme.divider),
+                    border: Border.all(color: p.divider),
                   ),
                   child: Row(
                     children: [
@@ -618,8 +620,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                               : 'Sign in to link your Google account',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: AppTheme.textSecondary,
+                          style: TextStyle(
+                            color: p.textSecondary,
                             fontSize: 13,
                           ),
                         ),
@@ -632,9 +634,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           child: const Text('Sign In'),
                         )
                       else
-                        const Icon(
+                        Icon(
                           Icons.verified_user_rounded,
-                          color: AppTheme.emerald,
+                          color: p.emerald,
                           size: 18,
                         ),
                     ],
@@ -646,8 +648,8 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   Text(
                     access.statusMessage!,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: AppTheme.textSecondary,
+                    style: TextStyle(
+                      color: p.textSecondary,
                       fontSize: 12,
                     ),
                   ),
@@ -655,11 +657,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                 const SizedBox(height: 16),
 
                 // Required Google Play auto-renewal disclosure
-                const Text(
+                Text(
                   'Auto-renews via Google Play unless canceled at least 24h before renewal in Play Store → Subscriptions.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: AppTheme.textMuted,
+                    color: p.textMuted,
                     fontSize: 11.5,
                     height: 1.4,
                   ),
@@ -723,6 +725,7 @@ class _PerkRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
     return Row(
       children: [
         Icon(icon, color: color, size: 20),
@@ -730,8 +733,8 @@ class _PerkRow extends StatelessWidget {
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(
-              color: AppTheme.textPrimary,
+            style: TextStyle(
+              color: p.textPrimary,
               fontWeight: FontWeight.w600,
               fontSize: 14,
             ),
@@ -759,6 +762,7 @@ class _PlanTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
     return GestureDetector(
       onTap: onTap,
       child: AnimatedContainer(
@@ -766,10 +770,10 @@ class _PlanTile extends StatelessWidget {
         curve: AppTheme.smoothCurve,
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: selected ? AppTheme.surfaceElevated : AppTheme.surface,
+          color: selected ? p.surfaceElevated : p.surface,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: selected ? AppTheme.gold : AppTheme.divider,
+            color: selected ? p.gold : p.divider,
             width: selected ? 1.8 : 1,
           ),
         ),
@@ -779,7 +783,7 @@ class _PlanTile extends StatelessWidget {
             Text(
               badge,
               style: TextStyle(
-                color: selected ? AppTheme.goldSoft : AppTheme.textMuted,
+                color: selected ? p.goldSoft : p.textMuted,
                 fontSize: 10,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 0.7,
@@ -788,8 +792,8 @@ class _PlanTile extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               title,
-              style: const TextStyle(
-                color: AppTheme.textPrimary,
+              style: TextStyle(
+                color: p.textPrimary,
                 fontWeight: FontWeight.w700,
                 fontSize: 15.5,
               ),
@@ -797,8 +801,8 @@ class _PlanTile extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               price,
-              style: const TextStyle(
-                color: AppTheme.emerald,
+              style: TextStyle(
+                color: p.emerald,
                 fontWeight: FontWeight.w800,
                 fontSize: 16,
               ),
@@ -823,12 +827,13 @@ class _SetupRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Icon(
           done ? Icons.check_circle_rounded : Icons.schedule_rounded,
-          color: done ? AppTheme.emerald : AppTheme.goldSoft,
+          color: done ? p.emerald : p.goldSoft,
           size: 18,
         ),
         const SizedBox(width: 10),
@@ -838,16 +843,16 @@ class _SetupRow extends StatelessWidget {
             children: [
               Text(
                 title,
-                style: const TextStyle(
-                  color: AppTheme.textPrimary,
+                style: TextStyle(
+                  color: p.textPrimary,
                   fontWeight: FontWeight.w700,
                   fontSize: 13.5,
                 ),
               ),
               Text(
                 subtitle,
-                style: const TextStyle(
-                  color: AppTheme.textSecondary,
+                style: TextStyle(
+                  color: p.textSecondary,
                   fontSize: 12,
                 ),
               ),
@@ -872,12 +877,13 @@ class _CopyIdChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: AppTheme.background,
+        color: p.background,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.divider),
+        border: Border.all(color: p.divider),
       ),
       child: Row(
         children: [
@@ -887,8 +893,8 @@ class _CopyIdChip extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: const TextStyle(
-                    color: AppTheme.textMuted,
+                  style: TextStyle(
+                    color: p.textMuted,
                     fontSize: 10.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -897,8 +903,8 @@ class _CopyIdChip extends StatelessWidget {
                   value,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: AppTheme.textPrimary,
+                  style: TextStyle(
+                    color: p.textPrimary,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -908,10 +914,10 @@ class _CopyIdChip extends StatelessWidget {
           ),
           IconButton(
             visualDensity: VisualDensity.compact,
-            icon: const Icon(
+            icon: Icon(
               Icons.copy_rounded,
               size: 17,
-              color: AppTheme.emerald,
+              color: p.emerald,
             ),
             onPressed: onCopy,
           ),

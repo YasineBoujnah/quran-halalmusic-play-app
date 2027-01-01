@@ -1,0 +1,645 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../data/salat_cities.dart';
+import '../models/salat_models.dart';
+
+/// Manages prayer times (live Aladhan API + pure-Dart offline fallback), city
+/// selection, per-prayer reminders (0/5/10/15/30 min), and native Android Adhan alarms.
+class SalatService extends ChangeNotifier {
+  SalatService({
+    this.client,
+    this.skipPrefsInit = false,
+    this.skipPlatformChannel = false,
+  });
+
+  static const _platform = MethodChannel('com.noorify.app.quran_app/platform');
+
+  static const _cityKey = 'sakinah_salat_city_v1';
+  static const _methodKey = 'sakinah_salat_method_v1';
+  static const _enabledMapKey = 'sakinah_salat_enabled_v1';
+  static const _offsetMapKey = 'sakinah_salat_offsets_v1';
+  static const _playAdhanKey = 'sakinah_salat_play_adhan_v1';
+  static const _cachedTimesKey = 'sakinah_salat_cached_times_v1';
+  static const _cachedDateKey = 'sakinah_salat_cached_date_v1';
+
+  static const List<int> offsetOptions = [0, 5, 10, 15, 30];
+
+  final http.Client? client;
+  final bool skipPrefsInit;
+  final bool skipPlatformChannel;
+
+  SharedPreferences? _prefs;
+  bool _initialized = false;
+  bool _loadingTimes = false;
+  bool _notificationsEnabled = true;
+  bool _usingLiveApi = false;
+  bool _playAdhanSound = true;
+
+  SalatCity _city = SalatCities.defaultCity;
+  SalatCalculationMethod _method = SalatCalculationMethod.tunisia;
+  final Map<SalatPrayer, bool> _enabled = {
+    for (final p in SalatPrayer.values) p: true,
+  };
+  final Map<SalatPrayer, int> _minutesBefore = {
+    for (final p in SalatPrayer.values) p: 0,
+  };
+  Map<SalatPrayer, DateTime> _todayTimes = {};
+  Map<SalatPrayer, DateTime> _tomorrowTimes = {};
+  String? _statusNote;
+
+  Timer? _clockTimer;
+  DateTime _now = DateTime.now();
+
+  bool get initialized => _initialized;
+  bool get loadingTimes => _loadingTimes;
+  bool get notificationsEnabled => _notificationsEnabled;
+  bool get usingLiveApi => _usingLiveApi;
+  bool get playAdhanSound => _playAdhanSound;
+  SalatCity get city => _city;
+  SalatCalculationMethod get method => _method;
+  String? get statusNote => _statusNote;
+  DateTime get now => _now;
+
+  bool isEnabled(SalatPrayer prayer) => _enabled[prayer] ?? true;
+  int minutesBefore(SalatPrayer prayer) => _minutesBefore[prayer] ?? 0;
+
+  List<SalatScheduleEntry> get todayEntries => [
+    for (final p in SalatPrayer.values)
+      SalatScheduleEntry(
+        prayer: p,
+        prayerTime: _todayTimes[p] ?? _fallbackTimeFor(p, _now),
+        enabled: isEnabled(p),
+        minutesBefore: minutesBefore(p),
+      ),
+  ];
+
+  /// Returns the next upcoming prayer entry (rolls over to tomorrow's Fajr after Isha).
+  SalatScheduleEntry get nextPrayer {
+    final current = _now;
+    for (final p in SalatPrayer.values) {
+      final t = _todayTimes[p];
+      if (t != null && t.isAfter(current)) {
+        return SalatScheduleEntry(
+          prayer: p,
+          prayerTime: t,
+          enabled: isEnabled(p),
+          minutesBefore: minutesBefore(p),
+        );
+      }
+    }
+    final tomorrowFajr =
+        _tomorrowTimes[SalatPrayer.fajr] ??
+        _fallbackTimeFor(
+          SalatPrayer.fajr,
+          current.add(const Duration(days: 1)),
+        );
+    return SalatScheduleEntry(
+      prayer: SalatPrayer.fajr,
+      prayerTime: tomorrowFajr,
+      enabled: isEnabled(SalatPrayer.fajr),
+      minutesBefore: minutesBefore(SalatPrayer.fajr),
+    );
+  }
+
+  Duration get timeUntilNextPrayer {
+    final diff = nextPrayer.prayerTime.difference(_now);
+    return diff.isNegative ? Duration.zero : diff;
+  }
+
+  Future<void> init() async {
+    if (_initialized) return;
+    if (!skipPrefsInit) {
+      try {
+        _prefs = await SharedPreferences.getInstance();
+        _loadPrefs();
+      } catch (_) {}
+    }
+    _recomputeOfflineTimes();
+    _initialized = true;
+    notifyListeners();
+
+    if (!skipPrefsInit) {
+      _startClock();
+      unawaited(_checkNotificationPermission());
+      unawaited(refreshPrayerTimes());
+    }
+  }
+
+  void _startClock() {
+    _clockTimer?.cancel();
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final current = DateTime.now();
+      final dayChanged = current.day != _now.day || current.month != _now.month;
+      _now = current;
+      if (dayChanged) {
+        _recomputeOfflineTimes();
+        unawaited(refreshPrayerTimes());
+      }
+      notifyListeners();
+    });
+  }
+
+  void _loadPrefs() {
+    final prefs = _prefs;
+    if (prefs == null) return;
+
+    final cityRaw = prefs.getString(_cityKey);
+    if (cityRaw != null && cityRaw.isNotEmpty) {
+      try {
+        _city = SalatCity.fromJson(jsonDecode(cityRaw) as Map<String, dynamic>);
+      } catch (_) {}
+    }
+
+    final methodId = prefs.getInt(_methodKey);
+    if (methodId != null) {
+      _method = SalatCalculationMethod.fromId(methodId);
+    } else {
+      _method = _city.defaultMethod;
+    }
+
+    _playAdhanSound = prefs.getBool(_playAdhanKey) ?? true;
+
+    final enabledRaw = prefs.getString(_enabledMapKey);
+    if (enabledRaw != null && enabledRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(enabledRaw) as Map<String, dynamic>;
+        for (final p in SalatPrayer.values) {
+          if (decoded.containsKey(p.id)) {
+            _enabled[p] = decoded[p.id] == true;
+          }
+        }
+      } catch (_) {}
+    }
+
+    final offsetRaw = prefs.getString(_offsetMapKey);
+    if (offsetRaw != null && offsetRaw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(offsetRaw) as Map<String, dynamic>;
+        for (final p in SalatPrayer.values) {
+          final v = decoded[p.id];
+          if (v is int && v >= 0 && v <= 60) {
+            _minutesBefore[p] = v;
+          }
+        }
+      } catch (_) {}
+    }
+
+    // Load cached API times for today if matching date & city
+    final cachedDate = prefs.getString(_cachedDateKey);
+    final cachedTimes = prefs.getString(_cachedTimesKey);
+    if (cachedDate == _cacheStamp(_now, _city) &&
+        cachedTimes != null &&
+        cachedTimes.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(cachedTimes) as Map<String, dynamic>;
+        final parsed = _parseCachedTimings(decoded, _now);
+        if (parsed.length == SalatPrayer.values.length) {
+          _todayTimes = parsed;
+          _usingLiveApi = true;
+        }
+      } catch (_) {}
+    }
+  }
+
+  String _cacheStamp(DateTime d, SalatCity c) =>
+      '${c.id}:${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Map<SalatPrayer, DateTime> _parseCachedTimings(
+    Map<String, dynamic> raw,
+    DateTime baseDate,
+  ) {
+    final map = <SalatPrayer, DateTime>{};
+    for (final p in SalatPrayer.values) {
+      final value = raw[p.id] as String?;
+      final dt = _parseHHMM(value, baseDate);
+      if (dt != null) map[p] = dt;
+    }
+    return map;
+  }
+
+  void _recomputeOfflineTimes() {
+    if (!_usingLiveApi || _todayTimes.isEmpty) {
+      _todayTimes = calculatePrayerTimes(
+        date: _now,
+        latitude: _city.latitude,
+        longitude: _city.longitude,
+        method: _method,
+      );
+    }
+    _tomorrowTimes = calculatePrayerTimes(
+      date: _now.add(const Duration(days: 1)),
+      latitude: _city.latitude,
+      longitude: _city.longitude,
+      method: _method,
+    );
+  }
+
+  DateTime _fallbackTimeFor(SalatPrayer p, DateTime date) =>
+      calculatePrayerTimes(
+        date: date,
+        latitude: _city.latitude,
+        longitude: _city.longitude,
+        method: _method,
+      )[p]!;
+
+  Future<void> setCity(SalatCity newCity, {bool syncMethod = true}) async {
+    _city = newCity;
+    if (syncMethod) {
+      _method = newCity.defaultMethod;
+      await _prefs?.setInt(_methodKey, _method.id);
+    }
+    _usingLiveApi = false;
+    _todayTimes = {};
+    _recomputeOfflineTimes();
+    notifyListeners();
+    await _prefs?.setString(_cityKey, jsonEncode(newCity.toJson()));
+    await refreshPrayerTimes();
+  }
+
+  Future<void> setMethod(SalatCalculationMethod newMethod) async {
+    if (_method == newMethod) return;
+    _method = newMethod;
+    _usingLiveApi = false;
+    _todayTimes = {};
+    _recomputeOfflineTimes();
+    notifyListeners();
+    await _prefs?.setInt(_methodKey, newMethod.id);
+    await refreshPrayerTimes();
+  }
+
+  Future<void> setPrayerEnabled(SalatPrayer prayer, bool enabled) async {
+    _enabled[prayer] = enabled;
+    notifyListeners();
+    await _saveEnabledMap();
+    await syncNativeAlarms();
+  }
+
+  Future<void> setMinutesBefore(SalatPrayer prayer, int minutes) async {
+    final safe = minutes.clamp(0, 60);
+    _minutesBefore[prayer] = safe;
+    notifyListeners();
+    await _saveOffsetMap();
+    await syncNativeAlarms();
+  }
+
+  Future<void> setPlayAdhanSound(bool play) async {
+    if (_playAdhanSound == play) return;
+    _playAdhanSound = play;
+    notifyListeners();
+    await _prefs?.setBool(_playAdhanKey, play);
+    await syncNativeAlarms();
+  }
+
+  Future<void> _saveEnabledMap() async {
+    await _prefs?.setString(
+      _enabledMapKey,
+      jsonEncode({for (final p in SalatPrayer.values) p.id: isEnabled(p)}),
+    );
+  }
+
+  Future<void> _saveOffsetMap() async {
+    await _prefs?.setString(
+      _offsetMapKey,
+      jsonEncode({for (final p in SalatPrayer.values) p.id: minutesBefore(p)}),
+    );
+  }
+
+  /// Fetches live prayer times from Aladhan API for today & falls back cleanly offline.
+  Future<void> refreshPrayerTimes() async {
+    if (_loadingTimes) return;
+    _loadingTimes = true;
+    _statusNote = null;
+    notifyListeners();
+
+    final httpClient = client ?? http.Client();
+    try {
+      final d = _now;
+      final datePath =
+          '${d.day.toString().padLeft(2, '0')}-${d.month.toString().padLeft(2, '0')}-${d.year}';
+      final uri = Uri.parse(
+        'https://api.aladhan.com/v1/timings/$datePath'
+        '?latitude=${_city.latitude}&longitude=${_city.longitude}&method=${_method.id}',
+      );
+      final resp = await httpClient.get(uri).timeout(const Duration(seconds: 10));
+      if (resp.statusCode == 200) {
+        final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+        final data = decoded['data'] as Map<String, dynamic>?;
+        final timings = data?['timings'] as Map<String, dynamic>?;
+        if (timings != null) {
+          final parsed = <SalatPrayer, DateTime>{};
+          final serializable = <String, String>{};
+          final apiKeys = <SalatPrayer, String>{
+            SalatPrayer.fajr: 'Fajr',
+            SalatPrayer.dhuhr: 'Dhuhr',
+            SalatPrayer.asr: 'Asr',
+            SalatPrayer.maghrib: 'Maghrib',
+            SalatPrayer.isha: 'Isha',
+          };
+          for (final entry in apiKeys.entries) {
+            final rawVal = (timings[entry.value] as String?)?.split(' ').first;
+            final dt = _parseHHMM(rawVal, d);
+            if (dt != null) {
+              parsed[entry.key] = dt;
+              serializable[entry.key.id] = rawVal!;
+            }
+          }
+          if (parsed.length == SalatPrayer.values.length) {
+            _todayTimes = parsed;
+            _usingLiveApi = true;
+            _statusNote = 'Synced live for ${_city.name}';
+            await _prefs?.setString(_cachedDateKey, _cacheStamp(d, _city));
+            await _prefs?.setString(_cachedTimesKey, jsonEncode(serializable));
+          }
+        }
+      }
+    } catch (_) {
+      _usingLiveApi = false;
+      _statusNote = 'Offline calculation active for ${_city.name}';
+      _recomputeOfflineTimes();
+    } finally {
+      if (client == null) httpClient.close();
+      _loadingTimes = false;
+      notifyListeners();
+      await syncNativeAlarms();
+    }
+  }
+
+  /// Searches any city worldwide via Open-Meteo geocoding (no API key required).
+  Future<List<SalatCity>> searchCities(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return SalatCities.popular;
+
+    final lower = trimmed.toLowerCase();
+    final localMatches = SalatCities.popular
+        .where(
+          (c) =>
+              c.name.toLowerCase().contains(lower) ||
+              c.country.toLowerCase().contains(lower) ||
+              c.arabicName.contains(trimmed),
+        )
+        .toList();
+
+    if (trimmed.length < 2) return localMatches;
+
+    final httpClient = client ?? http.Client();
+    try {
+      final uri = Uri.parse(
+        'https://geocoding-api.open-meteo.com/v1/search'
+        '?name=${Uri.encodeQueryComponent(trimmed)}&count=12&language=en&format=json',
+      );
+      final resp = await httpClient.get(uri).timeout(const Duration(seconds: 7));
+      if (resp.statusCode != 200) return localMatches;
+      final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+      final results = (decoded['results'] as List<dynamic>?) ?? const [];
+      final merged = <String, SalatCity>{
+        for (final c in localMatches) '${c.name.toLowerCase()}-${c.country.toLowerCase()}': c,
+      };
+      for (final item in results) {
+        final m = item as Map<String, dynamic>;
+        final name = (m['name'] as String?)?.trim() ?? '';
+        final country = (m['country'] as String?)?.trim() ?? '';
+        final lat = (m['latitude'] as num?)?.toDouble();
+        final lon = (m['longitude'] as num?)?.toDouble();
+        if (name.isEmpty || lat == null || lon == null) continue;
+        final key = '${name.toLowerCase()}-${country.toLowerCase()}';
+        merged.putIfAbsent(
+          key,
+          () => SalatCity(
+            id: 'geo-${m['id'] ?? key}',
+            name: name,
+            country: country,
+            latitude: lat,
+            longitude: lon,
+            defaultMethod: SalatCities.inferMethodForCountry(country),
+          ),
+        );
+      }
+      return merged.values.toList();
+    } catch (_) {
+      return localMatches;
+    } finally {
+      if (client == null) httpClient.close();
+    }
+  }
+
+  /// Builds the exact alarm payload for the next occurrence of each enabled prayer.
+  List<Map<String, dynamic>> buildUpcomingAlarmPayload({DateTime? fromTime}) {
+    final reference = fromTime ?? DateTime.now();
+    final alarms = <Map<String, dynamic>>[];
+
+    for (final p in SalatPrayer.values) {
+      if (!isEnabled(p)) continue;
+      final offset = minutesBefore(p);
+      DateTime prayerDt = _todayTimes[p] ?? _fallbackTimeFor(p, reference);
+      var trigger = prayerDt.subtract(Duration(minutes: offset));
+
+      // If today's trigger already passed, schedule tomorrow's occurrence.
+      if (!trigger.isAfter(reference)) {
+        prayerDt =
+            _tomorrowTimes[p] ??
+            _fallbackTimeFor(p, reference.add(const Duration(days: 1)));
+        trigger = prayerDt.subtract(Duration(minutes: offset));
+      }
+
+      alarms.add(
+        SalatScheduleEntry(
+          prayer: p,
+          prayerTime: prayerDt,
+          enabled: true,
+          minutesBefore: offset,
+        ).toAlarmJson(cityName: _city.name, playAdhan: _playAdhanSound),
+      );
+    }
+    return alarms;
+  }
+
+  /// Synchronizes enabled Salat reminders to native Android AlarmManager.
+  Future<void> syncNativeAlarms() async {
+    if (kIsWeb || skipPlatformChannel) return;
+    try {
+      final alarms = buildUpcomingAlarmPayload();
+      await _platform.invokeMethod<bool>('scheduleAdhanAlarms', {
+        'alarms': alarms,
+      });
+    } catch (_) {
+      // Safe fallback on non-Android platforms or widget tests.
+    }
+  }
+
+  Future<bool> requestNotificationPermission() async {
+    if (kIsWeb || skipPlatformChannel) return true;
+    try {
+      final granted = await _platform.invokeMethod<bool>(
+        'requestNotificationPermission',
+      );
+      _notificationsEnabled = granted ?? true;
+      notifyListeners();
+      return _notificationsEnabled;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<void> _checkNotificationPermission() async {
+    if (kIsWeb || skipPlatformChannel) return;
+    try {
+      final enabled = await _platform.invokeMethod<bool>(
+        'areNotificationsEnabled',
+      );
+      if (enabled != null && enabled != _notificationsEnabled) {
+        _notificationsEnabled = enabled;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> previewAdhan() async {
+    if (kIsWeb || skipPlatformChannel) return;
+    try {
+      await _platform.invokeMethod<bool>('playAdhanPreview', {
+        'title': 'Adhan Preview • أذان الصلاة',
+        'body': 'Sakinah will alert you like this when prayer time arrives.',
+      });
+    } catch (_) {}
+  }
+
+  Future<void> stopAdhan() async {
+    if (kIsWeb || skipPlatformChannel) return;
+    try {
+      await _platform.invokeMethod<bool>('stopAdhan');
+    } catch (_) {}
+  }
+
+  static DateTime? _parseHHMM(String? raw, DateTime date) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final parts = raw.trim().split(':');
+    if (parts.length < 2) return null;
+    final h = int.tryParse(parts[0].trim());
+    final m = int.tryParse(parts[1].trim());
+    if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) {
+      return null;
+    }
+    return DateTime(date.year, date.month, date.day, h, m);
+  }
+
+  /// Pure-Dart offline astronomical prayer time calculator (NOAA solar declination).
+  static Map<SalatPrayer, DateTime> calculatePrayerTimes({
+    required DateTime date,
+    required double latitude,
+    required double longitude,
+    required SalatCalculationMethod method,
+    double? timezoneOffsetHours,
+  }) {
+    final tz = timezoneOffsetHours ?? date.timeZoneOffset.inMinutes / 60.0;
+
+    double degToRad(double d) => d * math.pi / 180.0;
+    double radToDeg(double r) => r * 180.0 / math.pi;
+    double fixAngle(double a) {
+      var res = a % 360.0;
+      if (res < 0) res += 360.0;
+      return res;
+    }
+
+    double fixHour(double h) {
+      var res = h % 24.0;
+      if (res < 0) res += 24.0;
+      return res;
+    }
+
+    var y = date.year;
+    var m = date.month;
+    final day = date.day;
+    if (m <= 2) {
+      y -= 1;
+      m += 12;
+    }
+    final a = (y / 100).floor();
+    final b = 2 - a + (a / 4).floor();
+    final jd =
+        (365.25 * (y + 4716)).floor() +
+        (30.6001 * (m + 1)).floor() +
+        day +
+        b -
+        1524.5;
+    final d = jd - 2451545.0;
+
+    final g = fixAngle(357.529 + 0.98560028 * d);
+    final q = fixAngle(280.459 + 0.98564736 * d);
+    final l = fixAngle(
+      q + 1.915 * math.sin(degToRad(g)) + 0.020 * math.sin(degToRad(2 * g)),
+    );
+    final e = 23.439 - 0.00000036 * d;
+
+    final ra =
+        radToDeg(
+          math.atan2(
+            math.cos(degToRad(e)) * math.sin(degToRad(l)),
+            math.cos(degToRad(l)),
+          ),
+        ) /
+        15.0;
+    var eqt = q / 15.0 - fixHour(ra);
+    if (eqt > 12) eqt -= 24;
+    if (eqt < -12) eqt += 24;
+
+    final decl = radToDeg(
+      math.asin(math.sin(degToRad(e)) * math.sin(degToRad(l))),
+    );
+
+    final noon = fixHour(12.0 + tz - longitude / 15.0 - eqt);
+
+    double hourAngleForAltitude(double altDeg) {
+      final num =
+          math.sin(degToRad(altDeg)) -
+          math.sin(degToRad(latitude)) * math.sin(degToRad(decl));
+      final den =
+          math.cos(degToRad(latitude)) * math.cos(degToRad(decl));
+      final ratio = (num / den).clamp(-1.0, 1.0);
+      return radToDeg(math.acos(ratio)) / 15.0;
+    }
+
+    final fajr = noon - hourAngleForAltitude(-method.fajrAngle);
+    final sunset = noon + hourAngleForAltitude(-0.833);
+    final asrAlt = radToDeg(
+      math.atan(1.0 / (1.0 + math.tan(degToRad((latitude - decl).abs())))),
+    );
+    final asr = noon + hourAngleForAltitude(asrAlt);
+    final isha = method.ishaOffsetMinutes != null
+        ? sunset + method.ishaOffsetMinutes! / 60.0
+        : noon + hourAngleForAltitude(-(method.ishaAngle ?? 17.0));
+
+    DateTime toDateTime(double hours) {
+      final fixed = fixHour(hours);
+      final totalMinutes = (fixed * 60).round().clamp(0, 23 * 60 + 59);
+      return DateTime(
+        date.year,
+        date.month,
+        date.day,
+        totalMinutes ~/ 60,
+        totalMinutes % 60,
+      );
+    }
+
+    return {
+      SalatPrayer.fajr: toDateTime(fajr),
+      SalatPrayer.dhuhr: toDateTime(noon + 1.0 / 60.0),
+      SalatPrayer.asr: toDateTime(asr),
+      SalatPrayer.maghrib: toDateTime(sunset + 1.0 / 60.0),
+      SalatPrayer.isha: toDateTime(isha),
+    };
+  }
+
+  @override
+  void dispose() {
+    _clockTimer?.cancel();
+    _clockTimer = null;
+    super.dispose();
+  }
+}
