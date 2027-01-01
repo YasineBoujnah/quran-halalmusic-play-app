@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:quran_app/core/l10n/app_strings.dart';
 import 'package:quran_app/services/settings_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -23,6 +24,7 @@ void main() {
     expect(settings.autoPlayNext, isTrue);
     expect(settings.hapticsEnabled, isTrue);
     expect(settings.audioQuality, AudioQualityPref.high);
+    expect(settings.language, AppLanguage.en);
     expect(settings.recentSearches, isEmpty);
     expect(settings.sleepTimerMinutes, isNull);
     expect(settings.sleepTimerRemaining, isNull);
@@ -43,10 +45,11 @@ void main() {
     await first.setAutoPlayNext(false);
     await first.setHapticsEnabled(false);
     await first.setAudioQuality(AudioQualityPref.standard);
+    await first.setLanguage(AppLanguage.ar);
     await first.addRecentSearch('Fatiha');
     await first.addRecentSearch('Yasin');
 
-    expect(notifyCount, 8);
+    expect(notifyCount, 9);
 
     // Reload from persisted SharedPreferences
     final second = SettingsService();
@@ -58,6 +61,7 @@ void main() {
     expect(second.autoPlayNext, isFalse);
     expect(second.hapticsEnabled, isFalse);
     expect(second.audioQuality, AudioQualityPref.standard);
+    expect(second.language, AppLanguage.ar);
     expect(second.recentSearches, ['Yasin', 'Fatiha']);
 
     first.dispose();
@@ -91,6 +95,42 @@ void main() {
     expect(settings.recentSearches, isEmpty);
 
     settings.dispose();
+  });
+
+  test('language defaults to English, switches to Arabic, and persists', () async {
+    final first = SettingsService();
+    await first.init();
+    expect(first.language, AppLanguage.en);
+    expect(first.language.isArabic, isFalse);
+    expect(first.language.code, 'en');
+
+    await first.setLanguage(AppLanguage.ar);
+    expect(first.language, AppLanguage.ar);
+    expect(first.language.isArabic, isTrue);
+    expect(first.language.code, 'ar');
+
+    // No-op when unchanged
+    var notified = false;
+    first.addListener(() => notified = true);
+    await first.setLanguage(AppLanguage.ar);
+    expect(notified, isFalse);
+
+    final second = SettingsService();
+    await second.init();
+    expect(second.language, AppLanguage.ar);
+    expect(AppStrings(second.language).textDirection, TextDirection.rtl);
+    expect(AppStrings(second.language).pick('Settings', 'الإعدادات'), 'الإعدادات');
+
+    await second.setLanguage(AppLanguage.en);
+    final third = SettingsService();
+    await third.init();
+    expect(third.language, AppLanguage.en);
+    expect(AppStrings(third.language).textDirection, TextDirection.ltr);
+    expect(AppStrings(third.language).pick('Settings', 'الإعدادات'), 'Settings');
+
+    first.dispose();
+    second.dispose();
+    third.dispose();
   });
 
   testWidgets('sleep timer starts, ticks, expires, and cancels cleanly', (

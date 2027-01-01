@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../core/l10n/app_strings.dart';
 import '../core/theme/app_theme.dart';
 import '../services/auth_sync_service.dart';
 import '../services/storage_service.dart';
@@ -51,6 +52,7 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final p = AppTheme.palette(context);
     final sync = context.watch<AuthSyncService>();
     final storage = context.watch<StorageService>();
@@ -62,7 +64,7 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
         backgroundColor: Colors.transparent,
         foregroundColor: p.textPrimary,
         title: Text(
-          'Account & Cloud Sync',
+          s.pick('Account & Cloud Sync', 'الحساب والمزامنة السحابية'),
           style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w800),
         ),
       ),
@@ -106,7 +108,8 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          account?.displayName ?? 'Guest Listener',
+                          account?.displayName ??
+                              s.pick('Guest Listener', 'مستمع ضيف'),
                           style: TextStyle(
                             color: p.textPrimary,
                             fontWeight: FontWeight.w800,
@@ -117,7 +120,10 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                         Text(
                           account != null
                               ? account.email
-                              : 'Optional account • Listening locally',
+                              : s.pick(
+                                  'Optional account • Listening locally',
+                                  'حساب اختياري • استماع محلي',
+                                ),
                           style: TextStyle(
                             color: p.textSecondary,
                             fontSize: 12.5,
@@ -125,7 +131,10 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${storage.likedIds.length} likes • ${storage.customPlaylists.length} custom playlists',
+                          s.pick(
+                            '${storage.likedIds.length} likes • ${storage.customPlaylists.length} custom playlists',
+                            '${storage.likedIds.length} إعجاب • ${storage.customPlaylists.length} قوائم مخصصة',
+                          ),
                           style: TextStyle(
                             color: p.goldSoft,
                             fontSize: 11.5,
@@ -139,7 +148,7 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                     TextButton(
                       onPressed: sync.signOut,
                       child: Text(
-                        'Sign Out',
+                        s.pick('Sign Out', 'تسجيل الخروج'),
                         style: TextStyle(
                           color: p.emerald,
                           fontWeight: FontWeight.w700,
@@ -153,7 +162,9 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
 
             if (account == null) ...[
               Text(
-                _creatingAccount ? 'Create your account' : 'Sign in',
+                _creatingAccount
+                    ? s.pick('Create your account', 'أنشئ حسابك')
+                    : s.pick('Sign in', 'تسجيل الدخول'),
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   color: p.textPrimary,
                 ),
@@ -173,13 +184,19 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Verification link sent to ${sync.pendingVerificationEmail}',
+                        s.pick(
+                          'Verification link sent to ${sync.pendingVerificationEmail}',
+                          'تم إرسال رابط التحقق إلى ${sync.pendingVerificationEmail}',
+                        ),
                         style: TextStyle(color: p.textPrimary),
                       ),
                       const SizedBox(height: 8),
                       Text(
                         sync.statusMessage ??
-                            'Open the link, then verify here.',
+                            s.pick(
+                              'Open the link, then verify here.',
+                              'افتح الرابط ثم أكّد التحقق هنا.',
+                            ),
                         style: TextStyle(
                           color: p.textSecondary,
                           fontSize: 12,
@@ -190,7 +207,12 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                         onPressed: _authBusy
                             ? null
                             : () => _runAuthAction(sync.checkEmailVerification),
-                        child: const Text("I've verified my email"),
+                        child: Text(
+                          s.pick(
+                            "I've verified my email",
+                            'لقد تحقّقت من بريدي الإلكتروني',
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -203,8 +225,8 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                   style: TextStyle(color: p.textPrimary),
                   textCapitalization: TextCapitalization.words,
                   decoration: InputDecoration(
-                    labelText: 'Display Name',
-                    hintText: 'e.g. Yassine',
+                    labelText: s.pick('Display Name', 'الاسم المعروض'),
+                    hintText: s.pick('e.g. Yassine', 'مثال: ياسين'),
                     labelStyle: TextStyle(color: p.textSecondary),
                     hintStyle: TextStyle(color: p.textMuted),
                     filled: true,
@@ -222,7 +244,7 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                 style: TextStyle(color: p.textPrimary),
                 keyboardType: TextInputType.emailAddress,
                 decoration: InputDecoration(
-                  labelText: 'Email',
+                  labelText: s.pick('Email', 'البريد الإلكتروني'),
                   hintText: 'you@example.com',
                   labelStyle: TextStyle(color: p.textSecondary),
                   hintStyle: TextStyle(color: p.textMuted),
@@ -240,9 +262,11 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                 style: TextStyle(color: p.textPrimary),
                 obscureText: true,
                 decoration: InputDecoration(
-                  labelText: 'Password',
+                  labelText: s.pick('Password', 'كلمة المرور'),
                   labelStyle: TextStyle(color: p.textSecondary),
-                  helperText: _creatingAccount ? 'At least 6 characters' : null,
+                  helperText: _creatingAccount
+                      ? s.pick('At least 6 characters', '6 أحرف على الأقل')
+                      : null,
                   helperStyle: TextStyle(color: p.textMuted),
                   filled: true,
                   fillColor: p.surface,
@@ -266,10 +290,13 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                 icon: const Icon(Icons.login_rounded),
                 label: Text(
                   _authBusy
-                      ? 'Please wait...'
+                      ? s.pick('Please wait...', 'يرجى الانتظار...')
                       : _creatingAccount
-                      ? 'Create account & verify email'
-                      : 'Sign in with email',
+                      ? s.pick(
+                          'Create account & verify email',
+                          'إنشاء حساب وتأكيد البريد',
+                        )
+                      : s.pick('Sign in with email', 'تسجيل الدخول بالبريد'),
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),
@@ -279,8 +306,14 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                     : () => setState(() => _creatingAccount = !_creatingAccount),
                 child: Text(
                   _creatingAccount
-                      ? 'Already have an account? Sign in'
-                      : 'New here? Create an account',
+                      ? s.pick(
+                          'Already have an account? Sign in',
+                          'لديك حساب بالفعل؟ سجّل الدخول',
+                        )
+                      : s.pick(
+                          'New here? Create an account',
+                          'مستخدم جديد؟ أنشئ حساباً',
+                        ),
                 ),
               ),
               OutlinedButton.icon(
@@ -296,14 +329,16 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                         }
                       },
                 icon: const Icon(Icons.g_mobiledata_rounded, size: 27),
-                label: const Text('Continue with Google'),
+                label: Text(
+                  s.pick('Continue with Google', 'المتابعة باستخدام Google'),
+                ),
               ),
               const SizedBox(height: 22),
             ],
 
             // Sync Controls
             Text(
-              'Library Sync',
+              s.pick('Library Sync', 'مزامنة المكتبة'),
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 color: p.textPrimary,
               ),
@@ -330,8 +365,14 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                           children: [
                             Text(
                               sync.lastSyncedAt != null
-                                  ? 'Last synced: ${sync.lastSyncedAt!.toLocal().toString().substring(0, 16)}'
-                                  : 'Not synced yet',
+                                  ? s.pick(
+                                      'Last synced: ${sync.lastSyncedAt!.toLocal().toString().substring(0, 16)}',
+                                      'آخر مزامنة: ${sync.lastSyncedAt!.toLocal().toString().substring(0, 16)}',
+                                    )
+                                  : s.pick(
+                                      'Not synced yet',
+                                      'لم تتم المزامنة بعد',
+                                    ),
                               style: TextStyle(
                                 color: p.textPrimary,
                                 fontWeight: FontWeight.w600,
@@ -354,7 +395,11 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                           foregroundColor: p.onAccent,
                         ),
                         onPressed: sync.isSyncing ? null : sync.syncNow,
-                        child: Text(sync.isSyncing ? 'Syncing...' : 'Sync Now'),
+                        child: Text(
+                          sync.isSyncing
+                              ? s.pick('Syncing...', 'جارٍ المزامنة...')
+                              : s.pick('Sync Now', 'مزامنة الآن'),
+                        ),
                       ),
                     ],
                   ),
@@ -362,7 +407,7 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                   Divider(color: p.divider),
                   const SizedBox(height: 8),
                   Text(
-                    'Cross-Device Sync Code',
+                    s.pick('Cross-Device Sync Code', 'رمز المزامنة بين الأجهزة'),
                     style: TextStyle(
                       color: p.textPrimary,
                       fontWeight: FontWeight.w700,
@@ -370,7 +415,10 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Copy your encrypted snapshot key to restore liked Surahs & playlists on another phone or browser.',
+                    s.pick(
+                      'Copy your encrypted snapshot key to restore liked Surahs & playlists on another phone or browser.',
+                      'انسخ رمز النسخة المشفّرة لاستعادة السور المفضّلة والقوائم على هاتف أو متصفح آخر.',
+                    ),
                     style: TextStyle(color: p.textSecondary, fontSize: 12),
                   ),
                   const SizedBox(height: 10),
@@ -387,14 +435,21 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                             await Clipboard.setData(ClipboardData(text: code));
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Sync Code copied to clipboard!'),
+                                SnackBar(
+                                  content: Text(
+                                    s.pick(
+                                      'Sync Code copied to clipboard!',
+                                      'تم نسخ رمز المزامنة!',
+                                    ),
+                                  ),
                                 ),
                               );
                             }
                           },
                           icon: const Icon(Icons.copy_rounded, size: 17),
-                          label: const Text('Copy Sync Code'),
+                          label: Text(
+                            s.pick('Copy Sync Code', 'نسخ رمز المزامنة'),
+                          ),
                         ),
                       ),
                     ],
@@ -407,7 +462,10 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                           controller: _syncCodeController,
                           style: TextStyle(color: p.textPrimary, fontSize: 13),
                           decoration: InputDecoration(
-                            hintText: 'Paste NOORIFY-SYNC:... code',
+                            hintText: s.pick(
+                              'Paste NOORIFY-SYNC:... code',
+                              'الصق رمز NOORIFY-SYNC:...',
+                            ),
                             hintStyle: TextStyle(color: p.textMuted, fontSize: 13),
                             filled: true,
                             fillColor: p.surfaceElevated,
@@ -438,7 +496,7 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                           );
                           if (ok) _syncCodeController.clear();
                         },
-                        child: const Text('Restore'),
+                        child: Text(s.pick('Restore', 'استعادة')),
                       ),
                     ],
                   ),
@@ -462,7 +520,10 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                   iconColor: p.textSecondary,
                   collapsedIconColor: p.textSecondary,
                   title: Text(
-                    'Custom Cloud Endpoint (Firebase / Supabase REST)',
+                    s.pick(
+                      'Custom Cloud Endpoint (Firebase / Supabase REST)',
+                      'خادم سحابي مخصص (Firebase / Supabase REST)',
+                    ),
                     style: TextStyle(
                       color: p.textPrimary,
                       fontWeight: FontWeight.w600,
@@ -471,7 +532,10 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                   ),
                   subtitle: Text(
                     sync.remoteEndpoint.isEmpty
-                        ? 'Optional remote URL for automatic cloud sync'
+                        ? s.pick(
+                            'Optional remote URL for automatic cloud sync',
+                            'رابط اختياري للمزامنة السحابية التلقائية',
+                          )
                         : sync.remoteEndpoint,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -486,7 +550,10 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                             controller: _endpointController,
                             style: TextStyle(color: p.textPrimary),
                             decoration: InputDecoration(
-                              labelText: 'JSON PUT/GET Endpoint URL',
+                              labelText: s.pick(
+                                'JSON PUT/GET Endpoint URL',
+                                'رابط JSON PUT/GET',
+                              ),
                               hintText:
                                   'https://your-project.firebaseio.com/users/1.json',
                               labelStyle: TextStyle(color: p.textSecondary),
@@ -499,21 +566,27 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                             style: TextStyle(color: p.textPrimary),
                             obscureText: true,
                             decoration: InputDecoration(
-                              labelText: 'Optional Bearer Token / API Key',
+                              labelText: s.pick(
+                                'Optional Bearer Token / API Key',
+                                'رمز Bearer / مفتاح API اختياري',
+                              ),
                               labelStyle: TextStyle(color: p.textSecondary),
                             ),
                           ),
                           SwitchListTile(
                             contentPadding: EdgeInsets.zero,
                             title: Text(
-                              'Auto-sync when signing in',
+                              s.pick(
+                                'Auto-sync when signing in',
+                                'مزامنة تلقائية عند تسجيل الدخول',
+                              ),
                               style: TextStyle(color: p.textPrimary),
                             ),
                             value: _autoSync,
                             onChanged: (v) => setState(() => _autoSync = v),
                           ),
                           Align(
-                            alignment: Alignment.centerRight,
+                            alignment: AlignmentDirectional.centerEnd,
                             child: FilledButton(
                               style: FilledButton.styleFrom(
                                 backgroundColor: p.emerald,
@@ -527,13 +600,20 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                                 );
                                 if (context.mounted) {
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Cloud sync settings saved'),
+                                    SnackBar(
+                                      content: Text(
+                                        s.pick(
+                                          'Cloud sync settings saved',
+                                          'تم حفظ إعدادات المزامنة السحابية',
+                                        ),
+                                      ),
                                     ),
                                   );
                                 }
                               },
-                              child: const Text('Save Endpoint'),
+                              child: Text(
+                                s.pick('Save Endpoint', 'حفظ الرابط'),
+                              ),
                             ),
                           ),
                         ],
@@ -547,7 +627,7 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
 
             // Privacy Policy, Terms & Required Account Deletion (Google Play Compliance)
             Text(
-              'Privacy & Legal',
+              s.pick('Privacy & Legal', 'الخصوصية والشؤون القانونية'),
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 color: p.textPrimary,
               ),
@@ -564,14 +644,17 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                       color: p.emerald,
                     ),
                     title: Text(
-                      'Privacy Policy',
+                      s.pick('Privacy Policy', 'سياسة الخصوصية'),
                       style: TextStyle(
                         color: p.textPrimary,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     subtitle: Text(
-                      'Google Sign-In, AdMob & data handling disclosures',
+                      s.pick(
+                        'Google Sign-In, AdMob & data handling disclosures',
+                        'توضيحات تسجيل الدخول بـ Google والإعلانات وحماية البيانات',
+                      ),
                       style: TextStyle(color: p.textSecondary, fontSize: 12),
                     ),
                     trailing: Icon(
@@ -595,14 +678,17 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                       color: p.goldSoft,
                     ),
                     title: Text(
-                      'Terms & Subscriptions',
+                      s.pick('Terms & Subscriptions', 'الشروط والاشتراكات'),
                       style: TextStyle(
                         color: p.textPrimary,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
                     subtitle: Text(
-                      'Auto-renewal, cancellation & content policy',
+                      s.pick(
+                        'Auto-renewal, cancellation & content policy',
+                        'التجديد التلقائي والإلغاء وسياسة المحتوى',
+                      ),
                       style: TextStyle(color: p.textSecondary, fontSize: 12),
                     ),
                     trailing: Icon(
@@ -627,14 +713,17 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                         color: p.error,
                       ),
                       title: Text(
-                        'Delete Account',
+                        s.pick('Delete Account', 'حذف الحساب'),
                         style: TextStyle(
                           color: p.error,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                       subtitle: Text(
-                        'Permanently delete your account & saved data',
+                        s.pick(
+                          'Permanently delete your account & saved data',
+                          'حذف حسابك وبياناتك المحفوظة نهائياً',
+                        ),
                         style: TextStyle(color: p.textSecondary, fontSize: 12),
                       ),
                       onTap:
@@ -651,6 +740,7 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
   }
 
   Future<void> _confirmDeleteAccount(AuthSyncService sync) async {
+    final s = AppStrings.read(context);
     final p = AppTheme.palette(context);
     var clearLocalData = true;
     final confirmed = await showDialog<bool>(
@@ -659,7 +749,7 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
         builder: (ctx, setDialogState) => AlertDialog(
           backgroundColor: p.surfaceElevated,
           title: Text(
-            'Delete Sakinah Account?',
+            s.pick('Delete Sakinah Account?', 'حذف حساب سكينة؟'),
             style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w800),
           ),
           content: Column(
@@ -667,7 +757,10 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'This permanently deletes your Sakinah account profile and signs you out. Note: deleting your account does not cancel an active Google Play subscription — manage billing in Google Play Store.',
+                s.pick(
+                  'This permanently deletes your Sakinah account profile and signs you out. Note: deleting your account does not cancel an active Google Play subscription — manage billing in Google Play Store.',
+                  'سيؤدي هذا إلى حذف ملف حسابك في سكينة نهائياً وتسجيل خروجك. ملاحظة: حذف الحساب لا يلغي اشتراك Google Play النشط — يرجى إدارة الفوترة من متجر Google Play.',
+                ),
                 style: TextStyle(
                   color: p.textSecondary,
                   fontSize: 13,
@@ -681,7 +774,10 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                 onChanged: (v) =>
                     setDialogState(() => clearLocalData = v ?? true),
                 title: Text(
-                  'Also clear likes, playlists & history on this device',
+                  s.pick(
+                    'Also clear likes, playlists & history on this device',
+                    'امسح أيضاً الإعجابات والقوائم وسجل الاستماع على هذا الجهاز',
+                  ),
                   style: TextStyle(color: p.textPrimary, fontSize: 12.5),
                 ),
               ),
@@ -690,7 +786,10 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: Text('Cancel', style: TextStyle(color: p.textSecondary)),
+              child: Text(
+                s.pick('Cancel', 'إلغاء'),
+                style: TextStyle(color: p.textSecondary),
+              ),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
@@ -698,7 +797,7 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
                 foregroundColor: Colors.white,
               ),
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Delete Account'),
+              child: Text(s.pick('Delete Account', 'حذف الحساب')),
             ),
           ],
         ),
@@ -709,15 +808,23 @@ class _AccountSyncScreenState extends State<AccountSyncScreen> {
       () => sync.deleteAccount(clearLocalLibrary: clearLocalData),
     );
     if (mounted) {
-      _showMessage(sync.statusMessage ?? 'Account deleted.');
+      _showMessage(
+        sync.statusMessage ?? s.pick('Account deleted.', 'تم حذف الحساب.'),
+      );
     }
   }
 
   Future<void> _submitEmailAuth(AuthSyncService sync) async {
+    final s = AppStrings.read(context);
     final email = _emailController.text.trim();
     final password = _passwordController.text;
     if (email.isEmpty || password.isEmpty) {
-      _showMessage('Enter your email and password.');
+      _showMessage(
+        s.pick(
+          'Enter your email and password.',
+          'أدخل بريدك الإلكتروني وكلمة المرور.',
+        ),
+      );
       return;
     }
     await _runAuthAction(() async {

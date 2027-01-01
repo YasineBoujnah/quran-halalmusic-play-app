@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import 'core/l10n/app_strings.dart';
 import 'core/theme/app_theme.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
@@ -93,6 +94,7 @@ class _SakinahAppState extends State<SakinahApp> {
   bool _hideSplashMounted = true;
   String? _lastSyncedEmail;
   String? _lastSyncedToken;
+  String? _lastSyncedLanguage;
 
   @override
   void initState() {
@@ -125,8 +127,17 @@ class _SakinahAppState extends State<SakinahApp> {
           downloadAccess: _downloadAccess,
         );
     _settings.onSleepTimerExpired = _handleSleepTimerExpired;
+    _lastSyncedLanguage = _settings.language.code;
+    _settings.addListener(_onSettingsChanged);
     _initializeApp();
     _authSync.addListener(_onAuthChanged);
+  }
+
+  void _onSettingsChanged() {
+    final code = _settings.language.code;
+    if (_lastSyncedLanguage == code) return;
+    _lastSyncedLanguage = code;
+    _salat.setLanguageCode(code);
   }
 
   void _handleSleepTimerExpired() {
@@ -170,6 +181,8 @@ class _SakinahAppState extends State<SakinahApp> {
   Future<void> _initializeApp() async {
     // Critical path for instant first interactive paint (includes saved theme)
     await Future.wait([_storage.init(), _catalog.init(), _settings.init()]);
+    _lastSyncedLanguage = _settings.language.code;
+    _salat.setLanguageCode(_settings.language.code);
     await Future.wait([_downloads.init(), _authSync.init()]);
     await _player.restoreLastSession();
 
@@ -217,6 +230,7 @@ class _SakinahAppState extends State<SakinahApp> {
   @override
   void dispose() {
     _authSync.removeListener(_onAuthChanged);
+    _settings.removeListener(_onSettingsChanged);
     if (_settings.onSleepTimerExpired == _handleSleepTimerExpired) {
       _settings.onSleepTimerExpired = null;
     }
@@ -270,24 +284,30 @@ class _SakinahAppState extends State<SakinahApp> {
               systemNavigationBarIconBrightness:
                   isDark ? Brightness.light : Brightness.dark,
             );
+            final textDirection = settings.language.isArabic
+                ? TextDirection.rtl
+                : TextDirection.ltr;
             return AnnotatedRegion<SystemUiOverlayStyle>(
               value: overlayStyle,
-              child: AdBreakListener(
-                navigatorKey: _navigatorKey,
-                child: Stack(
-                  children: [
-                    child ?? const SizedBox.shrink(),
-                    if (_hideSplashMounted)
-                      IgnorePointer(
-                        ignoring: !_showSplash,
-                        child: AnimatedOpacity(
-                          opacity: _showSplash ? 1.0 : 0.0,
-                          duration: const Duration(milliseconds: 360),
-                          curve: Curves.easeOutCubic,
-                          child: const _SakinahLaunchOverlay(),
+              child: Directionality(
+                textDirection: textDirection,
+                child: AdBreakListener(
+                  navigatorKey: _navigatorKey,
+                  child: Stack(
+                    children: [
+                      child ?? const SizedBox.shrink(),
+                      if (_hideSplashMounted)
+                        IgnorePointer(
+                          ignoring: !_showSplash,
+                          child: AnimatedOpacity(
+                            opacity: _showSplash ? 1.0 : 0.0,
+                            duration: const Duration(milliseconds: 360),
+                            curve: Curves.easeOutCubic,
+                            child: const _SakinahLaunchOverlay(),
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             );
@@ -527,13 +547,18 @@ class _GlassBottomDock extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final palette = AppTheme.palette(context);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final clampedIndex = currentIndex.clamp(0, _tabs.length - 1);
-    final pillAlignment = Alignment(
-      -1.0 + (2.0 * clampedIndex / (_tabs.length - 1)),
-      0,
-    );
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final visualX = -1.0 + (2.0 * clampedIndex / (_tabs.length - 1));
+    final pillAlignment = Alignment(isRtl ? -visualX : visualX, 0);
+    final labels = [
+      s.pick('Home', 'الرئيسية'),
+      s.pick('Search', 'بحث'),
+      s.pick('Library', 'مكتبتي'),
+    ];
 
     final dockSurface = Container(
       padding: EdgeInsets.fromLTRB(
@@ -596,7 +621,7 @@ class _GlassBottomDock extends StatelessWidget {
                 for (var i = 0; i < _tabs.length; i++)
                   Expanded(
                     child: _DockItem(
-                      label: _tabs[i].label,
+                      label: labels[i],
                       icon: _tabs[i].icon,
                       activeIcon: _tabs[i].activeIcon,
                       selected: clampedIndex == i,

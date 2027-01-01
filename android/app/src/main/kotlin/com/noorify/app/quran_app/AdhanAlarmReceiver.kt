@@ -1,6 +1,7 @@
 package com.noorify.app.quran_app
 
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -9,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.media.Ringtone
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
@@ -24,13 +26,21 @@ object AdhanPlayer {
     const val CHANNEL_ID = "sakinah_adhan_channel"
     const val ACTION_STOP = "com.noorify.app.quran_app.STOP_ADHAN"
     const val ACTION_FIRE = "com.noorify.app.quran_app.FIRE_ADHAN"
+    const val ACTION_DISMISS_UI = "com.noorify.app.quran_app.DISMISS_ADHAN_UI"
     const val PREFS_NAME = "sakinah_adhan_prefs"
     const val KEY_ALARMS = "scheduled_alarms_json"
     private const val ADHAN_URL = "https://www.islamcan.com/audio/adhan/azan1.mp3"
     private const val ADHAN_FILE = "adhan_makkah.mp3"
+    private const val DAY_MS = 24L * 60L * 60L * 1000L
 
     @Volatile
     private var mediaPlayer: MediaPlayer? = null
+
+    @Volatile
+    private var activeRingtone: Ringtone? = null
+
+    @Volatile
+    private var activeNotificationId: Int = -1
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -44,6 +54,7 @@ object AdhanPlayer {
                 ).apply {
                     description = "Prayer time reminders and Adhan notifications"
                     enableVibration(true)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
                     setSound(null, null)
                 }
                 manager.createNotificationChannel(channel)
@@ -57,18 +68,35 @@ object AdhanPlayer {
         title: String,
         body: String,
         playAdhan: Boolean,
-        isPreAlert: Boolean
+        isPreAlert: Boolean,
+        prayerNameEn: String = "",
+        prayerNameAr: String = "",
+        formattedTime: String = "",
+        cityName: String = "",
+        language: String = "en"
     ) {
         ensureChannel(context)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
-        val openIntent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        val ringIntent = Intent(context, AdhanRingActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra("notificationId", notificationId)
+            putExtra("title", title)
+            putExtra("body", body)
+            putExtra("playAdhan", playAdhan)
+            putExtra("isPreAlert", isPreAlert)
+            putExtra("prayerNameEn", prayerNameEn)
+            putExtra("prayerNameAr", prayerNameAr)
+            putExtra("formattedTime", formattedTime)
+            putExtra("cityName", cityName)
+            putExtra("language", language)
         }
-        val openPending = PendingIntent.getActivity(
+        val ringPending = PendingIntent.getActivity(
             context,
-            notificationId,
-            openIntent,
+            notificationId + 100,
+            ringIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -83,18 +111,31 @@ object AdhanPlayer {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val stopLabel = if (language == "ar") "إيقاف الأذان" else "Stop Adhan"
+
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
-            .setAutoCancel(true)
-            .setContentIntent(openPending)
-            .addAction(0, "Stop Adhan", stopPending)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setContentIntent(ringPending)
+            .setFullScreenIntent(ringPending, true)
+            .addAction(0, stopLabel, stopPending)
 
+        activeNotificationId = notificationId
         manager.notify(notificationId, builder.build())
+
+        // Attempt direct activity launch so unlocked devices & Test Adhan open full-screen UI immediately.
+        try {
+            context.startActivity(ringIntent)
+        } catch (_: Exception) {
+            // On locked/background Android 10+ devices, the fullScreenIntent on the notification wakes & opens it.
+        }
 
         if (!playAdhan) {
             playSystemTone(context, isPreAlert = true)
@@ -109,7 +150,7 @@ object AdhanPlayer {
     }
 
     fun playAdhanAudio(context: Context) {
-        stop()
+        stopAudioOnly()
         val appContext = context.applicationContext
         Thread {
             val cachedFile = File(appContext.filesDir, ADHAN_FILE)
@@ -184,14 +225,27 @@ object AdhanPlayer {
     }
 
     private fun playSystemTone(context: Context, isPreAlert: Boolean) {
+        stopAudioOnly()
         try {
             val ringtone = RingtoneManager.getRingtone(context, defaultRingtoneUri(isPreAlert))
-            ringtone?.play()
+            if (ringtone != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    ringtone.audioAttributes = AudioAttributes.Builder()
+                        .setUsage(
+                            if (isPreAlert) AudioAttributes.USAGE_NOTIFICATION
+                            else AudioAttributes.USAGE_ALARM
+                        )
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build()
+                }
+                activeRingtone = ringtone
+                ringtone.play()
+            }
         } catch (_: Exception) {
         }
     }
 
-    fun stop(context: Context? = null, notificationId: Int = -1) {
+    private fun stopAudioOnly() {
         try {
             mediaPlayer?.let { mp ->
                 if (mp.isPlaying) mp.stop()
@@ -201,9 +255,33 @@ object AdhanPlayer {
         } finally {
             mediaPlayer = null
         }
-        if (context != null && notificationId >= 0) {
+        try {
+            activeRingtone?.let { rt ->
+                if (rt.isPlaying) rt.stop()
+            }
+        } catch (_: Exception) {
+        } finally {
+            activeRingtone = null
+        }
+    }
+
+    fun stop(context: Context? = null, notificationId: Int = -1) {
+        stopAudioOnly()
+        if (context != null) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            manager.cancel(notificationId)
+            if (notificationId >= 0) {
+                manager.cancel(notificationId)
+            }
+            val currentActive = activeNotificationId
+            if (currentActive >= 0 && currentActive != notificationId) {
+                manager.cancel(currentActive)
+            }
+            activeNotificationId = -1
+
+            val dismissIntent = Intent(ACTION_DISMISS_UI).apply {
+                setPackage(context.packageName)
+            }
+            context.sendBroadcast(dismissIntent)
         }
     }
 
@@ -221,37 +299,184 @@ object AdhanPlayer {
             val triggerAt = item.optLong("triggerAtMillis", 0L)
             if (triggerAt <= now) continue
 
-            val intent = Intent(context, AdhanAlarmReceiver::class.java).apply {
-                action = ACTION_FIRE
-                putExtra("id", id)
-                putExtra("title", item.optString("title", "Salat Time"))
-                putExtra("body", item.optString("body", "Time for prayer"))
-                putExtra("playAdhan", item.optBoolean("playAdhan", true))
-                putExtra("isPreAlert", item.optBoolean("isPreAlert", false))
-            }
-            val pending = PendingIntent.getBroadcast(
-                context,
-                id,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            scheduleSingleAlarm(
+                context = context,
+                alarmManager = alarmManager,
+                id = id,
+                triggerAt = triggerAt,
+                title = item.optString("title", "Salat Time"),
+                body = item.optString("body", "Time for prayer"),
+                playAdhan = item.optBoolean("playAdhan", true),
+                isPreAlert = item.optBoolean("isPreAlert", false),
+                prayerNameEn = item.optString("prayerNameEn", ""),
+                prayerNameAr = item.optString("prayerNameAr", ""),
+                formattedTime = item.optString("formattedTime", ""),
+                cityName = item.optString("cityName", ""),
+                language = item.optString("language", "en")
             )
+        }
+    }
 
+    private fun scheduleSingleAlarm(
+        context: Context,
+        alarmManager: AlarmManager,
+        id: Int,
+        triggerAt: Long,
+        title: String,
+        body: String,
+        playAdhan: Boolean,
+        isPreAlert: Boolean,
+        prayerNameEn: String,
+        prayerNameAr: String,
+        formattedTime: String,
+        cityName: String,
+        language: String
+    ) {
+        val fireIntent = Intent(context, AdhanAlarmReceiver::class.java).apply {
+            action = ACTION_FIRE
+            putExtra("id", id)
+            putExtra("triggerAtMillis", triggerAt)
+            putExtra("title", title)
+            putExtra("body", body)
+            putExtra("playAdhan", playAdhan)
+            putExtra("isPreAlert", isPreAlert)
+            putExtra("prayerNameEn", prayerNameEn)
+            putExtra("prayerNameAr", prayerNameAr)
+            putExtra("formattedTime", formattedTime)
+            putExtra("cityName", cityName)
+            putExtra("language", language)
+        }
+        val firePending = PendingIntent.getBroadcast(
+            context,
+            id,
+            fireIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val showIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val showPending = PendingIntent.getActivity(
+            context,
+            id + 200,
+            showIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        // Primary: AlarmClock alarms are exempt from Android Doze & Xiaomi MIUI batching delays.
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                alarmManager.setAlarmClock(
+                    AlarmManager.AlarmClockInfo(triggerAt, showPending),
+                    firePending
+                )
+            } else {
+                alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAt, firePending)
+            }
+        } catch (_: SecurityException) {
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, firePending)
                 } else {
-                    alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+                    alarmManager.setExact(AlarmManager.RTC_WAKEUP, triggerAt, firePending)
                 }
             } catch (_: SecurityException) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+                    alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, firePending)
                 } else {
-                    alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+                    alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAt, firePending)
                 }
             }
         }
+    }
+
+    /**
+     * Ensures tomorrow's prayer occurrence (+24h) is scheduled immediately after an alarm fires,
+     * so Adhan continues ringing daily even if the user hasn't reopened the app.
+     */
+    fun scheduleNextOccurrenceIfMissing(
+        context: Context,
+        id: Int,
+        firedTriggerAt: Long,
+        title: String,
+        body: String,
+        playAdhan: Boolean,
+        isPreAlert: Boolean,
+        prayerNameEn: String,
+        prayerNameAr: String,
+        formattedTime: String,
+        cityName: String,
+        language: String
+    ) {
+        if (id < 4100 || id > 4104) return
+        val now = System.currentTimeMillis()
+        var nextTriggerAt = (if (firedTriggerAt > 0L) firedTriggerAt else now) + DAY_MS
+        while (nextTriggerAt <= now + 60_000L) {
+            nextTriggerAt += DAY_MS
+        }
+
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_ALARMS, null)
+        val updatedArray = JSONArray()
+        var alreadyHasFuture = false
+        var updatedEntry = false
+
+        if (raw != null) {
+            try {
+                val arr = JSONArray(raw)
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    if (obj.optInt("id", -1) == id) {
+                        val storedTrigger = obj.optLong("triggerAtMillis", 0L)
+                        if (storedTrigger > now + 60_000L) {
+                            alreadyHasFuture = true
+                        } else {
+                            obj.put("triggerAtMillis", nextTriggerAt)
+                            updatedEntry = true
+                        }
+                    }
+                    updatedArray.put(obj)
+                }
+            } catch (_: Exception) {
+            }
+        }
+
+        if (alreadyHasFuture) return
+
+        if (!updatedEntry) {
+            val fallbackObj = JSONObject().apply {
+                put("id", id)
+                put("triggerAtMillis", nextTriggerAt)
+                put("title", title)
+                put("body", body)
+                put("playAdhan", playAdhan)
+                put("isPreAlert", isPreAlert)
+                put("prayerNameEn", prayerNameEn)
+                put("prayerNameAr", prayerNameAr)
+                put("formattedTime", formattedTime)
+                put("cityName", cityName)
+                put("language", language)
+            }
+            updatedArray.put(fallbackObj)
+        }
+
+        prefs.edit().putString(KEY_ALARMS, updatedArray.toString()).apply()
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        scheduleSingleAlarm(
+            context = context,
+            alarmManager = alarmManager,
+            id = id,
+            triggerAt = nextTriggerAt,
+            title = title,
+            body = body,
+            playAdhan = playAdhan,
+            isPreAlert = isPreAlert,
+            prayerNameEn = prayerNameEn,
+            prayerNameAr = prayerNameAr,
+            formattedTime = formattedTime,
+            cityName = cityName,
+            language = language
+        )
     }
 
     fun cancelAll(context: Context) {
@@ -285,6 +510,17 @@ object AdhanPlayer {
         val raw = prefs.getString(KEY_ALARMS, null) ?: return
         try {
             val arr = JSONArray(raw)
+            val now = System.currentTimeMillis()
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                var triggerAt = obj.optLong("triggerAtMillis", 0L)
+                if (triggerAt > 0L && triggerAt <= now) {
+                    while (triggerAt <= now) {
+                        triggerAt += DAY_MS
+                    }
+                    obj.put("triggerAtMillis", triggerAt)
+                }
+            }
             scheduleAll(context, arr)
         } catch (_: Exception) {
         }
@@ -312,11 +548,44 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
             }
             AdhanPlayer.ACTION_FIRE -> {
                 val id = intent.getIntExtra("id", 4100)
+                val triggerAt = intent.getLongExtra("triggerAtMillis", System.currentTimeMillis())
                 val title = intent.getStringExtra("title") ?: "Salat Time"
                 val body = intent.getStringExtra("body") ?: "Time for prayer"
                 val playAdhan = intent.getBooleanExtra("playAdhan", true)
                 val isPreAlert = intent.getBooleanExtra("isPreAlert", false)
-                AdhanPlayer.showNotificationAndPlay(context, id, title, body, playAdhan, isPreAlert)
+                val prayerNameEn = intent.getStringExtra("prayerNameEn") ?: ""
+                val prayerNameAr = intent.getStringExtra("prayerNameAr") ?: ""
+                val formattedTime = intent.getStringExtra("formattedTime") ?: ""
+                val cityName = intent.getStringExtra("cityName") ?: ""
+                val language = intent.getStringExtra("language") ?: "en"
+
+                AdhanPlayer.showNotificationAndPlay(
+                    context = context,
+                    notificationId = id,
+                    title = title,
+                    body = body,
+                    playAdhan = playAdhan,
+                    isPreAlert = isPreAlert,
+                    prayerNameEn = prayerNameEn,
+                    prayerNameAr = prayerNameAr,
+                    formattedTime = formattedTime,
+                    cityName = cityName,
+                    language = language
+                )
+                AdhanPlayer.scheduleNextOccurrenceIfMissing(
+                    context = context,
+                    id = id,
+                    firedTriggerAt = triggerAt,
+                    title = title,
+                    body = body,
+                    playAdhan = playAdhan,
+                    isPreAlert = isPreAlert,
+                    prayerNameEn = prayerNameEn,
+                    prayerNameAr = prayerNameAr,
+                    formattedTime = formattedTime,
+                    cityName = cityName,
+                    language = language
+                )
             }
         }
     }

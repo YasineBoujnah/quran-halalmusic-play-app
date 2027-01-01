@@ -1,10 +1,13 @@
 package com.noorify.app.quran_app
 
 import android.Manifest
+import android.app.AlarmManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -50,6 +53,43 @@ class MainActivity : AudioServiceActivity() {
                         AdhanPlayer.cancelAll(applicationContext)
                         result.success(true)
                     }
+                    "canScheduleExactAlarms" -> {
+                        val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            val alarmManager = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+                            alarmManager.canScheduleExactAlarms()
+                        } else {
+                            true
+                        }
+                        result.success(allowed)
+                    }
+                    "openExactAlarmSettings" -> {
+                        try {
+                            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                    data = Uri.parse("package:$packageName")
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                            } else {
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.parse("package:$packageName")
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                            }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            try {
+                                val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.parse("package:$packageName")
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(fallback)
+                                result.success(true)
+                            } catch (ex: Exception) {
+                                result.error("OPEN_SETTINGS_FAILED", ex.message, null)
+                            }
+                        }
+                    }
                     "areNotificationsEnabled" -> {
                         result.success(NotificationManagerCompat.from(this).areNotificationsEnabled())
                     }
@@ -73,14 +113,24 @@ class MainActivity : AudioServiceActivity() {
                     }
                     "playAdhanPreview" -> {
                         val title = call.argument<String>("title") ?: "Adhan Preview • أذان الصلاة"
-                        val body = call.argument<String>("body") ?: "Sakinah Adhan alert preview."
+                        val body = call.argument<String>("body") ?: "حيّ على الصلاة"
+                        val prayerNameEn = call.argument<String>("prayerNameEn") ?: ""
+                        val prayerNameAr = call.argument<String>("prayerNameAr") ?: ""
+                        val formattedTime = call.argument<String>("formattedTime") ?: ""
+                        val cityName = call.argument<String>("cityName") ?: ""
+                        val language = call.argument<String>("language") ?: "en"
                         AdhanPlayer.showNotificationAndPlay(
-                            applicationContext,
+                            context = this,
                             notificationId = 4190,
                             title = title,
                             body = body,
                             playAdhan = true,
-                            isPreAlert = false
+                            isPreAlert = false,
+                            prayerNameEn = prayerNameEn,
+                            prayerNameAr = prayerNameAr,
+                            formattedTime = formattedTime,
+                            cityName = cityName,
+                            language = language
                         )
                         result.success(true)
                     }

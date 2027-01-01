@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/config/auth_config.dart';
+import '../core/l10n/app_strings.dart';
 import '../core/theme/app_theme.dart';
 import '../services/auth_sync_service.dart';
 import 'legal_policy_screen.dart';
@@ -41,10 +42,16 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _submitEmail(AuthSyncService auth) async {
+    final s = AppStrings.read(context);
     final email = _emailController.text.trim();
     final password = _passwordController.text;
     if (email.isEmpty || password.isEmpty) {
-      _showSnack('Enter your email and password.');
+      _showSnack(
+        s.pick(
+          'Enter your email and password.',
+          'أدخل بريدك الإلكتروني وكلمة المرور.',
+        ),
+      );
       return;
     }
 
@@ -89,6 +96,7 @@ class _AuthScreenState extends State<AuthScreen> {
       text: auth.effectiveGoogleServerClientId,
     );
 
+    final s = AppStrings.read(context);
     final sheetPalette = AppTheme.palette(context);
     final shouldConnect = await showModalBottomSheet<bool>(
       context: context,
@@ -114,7 +122,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(
-                    'Connect Google Sign-In',
+                    s.pick('Connect Google Sign-In', 'ربط تسجيل الدخول بجوجل'),
                     style: TextStyle(
                       color: sheetPalette.textPrimary,
                       fontSize: 17,
@@ -126,24 +134,24 @@ class _AuthScreenState extends State<AuthScreen> {
             ),
             const SizedBox(height: 14),
             _CopyInfoRow(
-              label: 'Android Package',
+              label: s.pick('Android Package', 'حزمة أندرويد'),
               value: AuthConfig.androidPackageName,
               onCopy: () {
                 Clipboard.setData(
                   const ClipboardData(text: AuthConfig.androidPackageName),
                 );
-                _showSnack('Package copied');
+                _showSnack(s.pick('Package copied', 'تم نسخ اسم الحزمة'));
               },
             ),
             const SizedBox(height: 8),
             _CopyInfoRow(
-              label: 'Debug SHA-1',
+              label: s.pick('Debug SHA-1', 'بصمة SHA-1'),
               value: AuthConfig.androidDebugSha1,
               onCopy: () {
                 Clipboard.setData(
                   const ClipboardData(text: AuthConfig.androidDebugSha1),
                 );
-                _showSnack('SHA-1 copied');
+                _showSnack(s.pick('SHA-1 copied', 'تم نسخ SHA-1'));
               },
             ),
             const SizedBox(height: 12),
@@ -151,7 +159,10 @@ class _AuthScreenState extends State<AuthScreen> {
               controller: clientIdCtrl,
               style: TextStyle(color: sheetPalette.textPrimary),
               decoration: InputDecoration(
-                labelText: 'Google Web OAuth Client ID',
+                labelText: s.pick(
+                  'Google Web OAuth Client ID',
+                  'معرّف عميل Google Web OAuth',
+                ),
                 hintText: '123456789-abc....apps.googleusercontent.com',
                 labelStyle: TextStyle(color: sheetPalette.textSecondary),
                 hintStyle: TextStyle(color: sheetPalette.textMuted),
@@ -174,9 +185,9 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
               ),
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text(
-                'Save & Continue',
-                style: TextStyle(fontWeight: FontWeight.w700),
+              child: Text(
+                s.pick('Save & Continue', 'حفظ ومتابعة'),
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
           ],
@@ -189,7 +200,14 @@ class _AuthScreenState extends State<AuthScreen> {
 
     if (shouldConnect == true) {
       if (pastedId.isEmpty) {
-        if (mounted) _showSnack('Paste your Google Web OAuth Client ID first.');
+        if (mounted) {
+          _showSnack(
+            s.pick(
+              'Paste your Google Web OAuth Client ID first.',
+              'الصق معرّف عميل Google Web OAuth أولاً.',
+            ),
+          );
+        }
         return;
       }
       setState(() => _busy = true);
@@ -219,6 +237,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final p = AppTheme.palette(context);
     final auth = context.watch<AuthSyncService>();
     final iconCache = (80 * MediaQuery.devicePixelRatioOf(context))
@@ -245,7 +264,7 @@ class _AuthScreenState extends State<AuthScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: IconButton(
                     icon: Icon(
                       Icons.close_rounded,
@@ -284,7 +303,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Welcome to Sakinah',
+                  s.pick('Welcome to Sakinah', 'مرحباً بك في سكينة'),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: p.textPrimary,
@@ -295,7 +314,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Quran & Halal Audio',
+                  s.pick('Quran & Halal Audio', 'قرآن وصوتيات حلال'),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: p.textSecondary,
@@ -318,14 +337,14 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                   ),
                   onPressed: _busy ? null : () => _handleGoogleTap(auth),
-                  child: const Row(
+                  child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      _GoogleBadge(),
-                      SizedBox(width: 10),
+                      const _GoogleBadge(),
+                      const SizedBox(width: 10),
                       Text(
-                        'Continue with Google',
-                        style: TextStyle(
+                        s.pick('Continue with Google', 'المتابعة باستخدام Google'),
+                        style: const TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 15,
                         ),
@@ -340,7 +359,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: Text(
-                        'OR',
+                        s.pick('OR', 'أو'),
                         style: TextStyle(
                           color: p.textMuted,
                           fontSize: 11.5,
@@ -364,14 +383,14 @@ class _AuthScreenState extends State<AuthScreen> {
                     children: [
                       Expanded(
                         child: _AuthTabButton(
-                          label: 'Sign In',
+                          label: s.pick('Sign In', 'تسجيل الدخول'),
                           selected: !_creatingAccount,
                           onTap: () => setState(() => _creatingAccount = false),
                         ),
                       ),
                       Expanded(
                         child: _AuthTabButton(
-                          label: 'Create Account',
+                          label: s.pick('Create Account', 'إنشاء حساب'),
                           selected: _creatingAccount,
                           onTap: () => setState(() => _creatingAccount = true),
                         ),
@@ -396,7 +415,10 @@ class _AuthScreenState extends State<AuthScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Verify ${auth.pendingVerificationEmail}',
+                          s.pick(
+                            'Verify ${auth.pendingVerificationEmail}',
+                            'تحقّق من ${auth.pendingVerificationEmail}',
+                          ),
                           style: TextStyle(
                             color: p.textPrimary,
                             fontWeight: FontWeight.w700,
@@ -405,7 +427,12 @@ class _AuthScreenState extends State<AuthScreen> {
                         const SizedBox(height: 8),
                         OutlinedButton(
                           onPressed: _busy ? null : auth.checkEmailVerification,
-                          child: const Text("I've verified my email"),
+                          child: Text(
+                            s.pick(
+                              "I've verified my email",
+                              'لقد تحقّقت من بريدي الإلكتروني',
+                            ),
+                          ),
                         ),
                       ],
                     ),
@@ -419,8 +446,8 @@ class _AuthScreenState extends State<AuthScreen> {
                     textCapitalization: TextCapitalization.words,
                     decoration: _inputStyle(
                       p,
-                      label: 'Name',
-                      hint: 'Your name',
+                      label: s.pick('Name', 'الاسم'),
+                      hint: s.pick('Your name', 'اسمك'),
                       icon: Icons.person_outline_rounded,
                     ),
                   ),
@@ -432,7 +459,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   keyboardType: TextInputType.emailAddress,
                   decoration: _inputStyle(
                     p,
-                    label: 'Email',
+                    label: s.pick('Email', 'البريد الإلكتروني'),
                     hint: 'you@example.com',
                     icon: Icons.email_outlined,
                   ),
@@ -444,8 +471,10 @@ class _AuthScreenState extends State<AuthScreen> {
                   obscureText: _obscurePassword,
                   decoration: _inputStyle(
                     p,
-                    label: 'Password',
-                    hint: _creatingAccount ? 'Min 6 characters' : '••••••••',
+                    label: s.pick('Password', 'كلمة المرور'),
+                    hint: _creatingAccount
+                        ? s.pick('Min 6 characters', '6 أحرف على الأقل')
+                        : '••••••••',
                     icon: Icons.lock_outline_rounded,
                     suffix: IconButton(
                       icon: Icon(
@@ -472,10 +501,10 @@ class _AuthScreenState extends State<AuthScreen> {
                   onPressed: _busy ? null : () => _submitEmail(auth),
                   child: Text(
                     _busy
-                        ? 'Signing in...'
+                        ? s.pick('Signing in...', 'جارٍ تسجيل الدخول...')
                         : _creatingAccount
-                        ? 'Create Account'
-                        : 'Sign In',
+                        ? s.pick('Create Account', 'إنشاء حساب')
+                        : s.pick('Sign In', 'تسجيل الدخول'),
                     style: const TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 15,
@@ -486,7 +515,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 TextButton(
                   onPressed: () => Navigator.of(context).pop(false),
                   child: Text(
-                    'Continue as Guest',
+                    s.pick('Continue as Guest', 'المتابعة كضيف'),
                     style: TextStyle(color: p.textSecondary),
                   ),
                 ),
@@ -503,7 +532,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                       ),
                       child: Text(
-                        'Privacy Policy',
+                        s.pick('Privacy Policy', 'سياسة الخصوصية'),
                         style: TextStyle(
                           color: p.textMuted,
                           fontSize: 12,
@@ -523,7 +552,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                       ),
                       child: Text(
-                        'Terms & Billing',
+                        s.pick('Terms & Billing', 'الشروط والفوترة'),
                         style: TextStyle(
                           color: p.textMuted,
                           fontSize: 12,
@@ -685,7 +714,7 @@ class _CopyInfoRow extends StatelessWidget {
             ),
           ),
           IconButton(
-            tooltip: 'Copy $label',
+            tooltip: AppStrings.of(context).pick('Copy $label', 'نسخ $label'),
             onPressed: onCopy,
             icon: Icon(
               Icons.copy_rounded,

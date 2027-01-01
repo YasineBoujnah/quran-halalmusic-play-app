@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../core/l10n/app_strings.dart';
 import '../core/theme/app_theme.dart';
 import '../models/audio_models.dart';
 import '../services/audio_player_service.dart';
 import '../services/auth_sync_service.dart';
 import '../services/catalog_provider.dart';
 import '../services/download_access_service.dart';
+import '../services/salat_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/artwork_tile.dart';
 import '../widgets/glass_surface.dart';
@@ -21,7 +23,8 @@ import 'subscription_screen.dart';
 enum HomeFilter { all, quran, halalMusic }
 
 /// Minimal, serene Sakinah Home screen with frosted glass panels, centered
-/// reciter portraits, animated sliding filter bar, and full Dark/Light support.
+/// reciter portraits, animated sliding filter bar, live Adhan card, and
+/// full Dark/Light + EN/AR support.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.onOpenSearchTab});
 
@@ -34,11 +37,11 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   HomeFilter _filter = HomeFilter.all;
 
-  String _greeting() {
+  String _greeting(AppStrings s) {
     final hour = DateTime.now().hour;
-    if (hour < 12) return 'Sabah al-Khair';
-    if (hour < 17) return 'Assalamu Alaikum';
-    return 'Peaceful Evening';
+    if (hour < 12) return s.pick('Sabah al-Khair', 'صباح الخير');
+    if (hour < 17) return s.pick('Assalamu Alaikum', 'السلام عليكم');
+    return s.pick('Peaceful Evening', 'مساء السكينة');
   }
 
   void _setFilter(HomeFilter next, {bool toggleOff = false}) {
@@ -64,22 +67,35 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  SalatService? _maybeSalat(BuildContext context) {
+    try {
+      return Provider.of<SalatService>(context);
+    } on ProviderNotFoundException {
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = AppTheme.palette(context);
+    final s = AppStrings.of(context);
     final catalog = context.watch<CatalogProvider>();
     final player = context.read<AudioPlayerService>();
     final currentTrackId = context.select<AudioPlayerService, String?>(
-      (s) => s.currentTrack?.id,
+      (audio) => audio.currentTrack?.id,
     );
     final isPlaying = context.select<AudioPlayerService, bool>(
-      (s) => s.isPlaying,
+      (audio) => audio.isPlaying,
     );
     final storage = context.watch<StorageService>();
     final authSync = context.watch<AuthSyncService>();
     final hasSub = context.select<DownloadAccessService, bool>(
       (a) => a.hasSubscription,
     );
+    final salat = _maybeSalat(context);
+    final nextPrayer = salat?.nextPrayer;
 
     final showQuran = _filter == HomeFilter.all || _filter == HomeFilter.quran;
     final showHalal =
@@ -92,6 +108,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final logoCachePx = (40 * dpr).round().clamp(64, 160);
+
+    final adhanSubtitle = nextPrayer != null
+        ? '${s.pick(nextPrayer.prayer.nameEn, nextPrayer.prayer.nameAr)} ${nextPrayer.formattedPrayerTime}'
+        : s.pick('Prayer Times', 'مواقيت الصلاة');
 
     return ColoredBox(
       color: Colors.transparent,
@@ -152,8 +172,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         Expanded(
                           child: Text(
                             authSync.isSignedIn
-                                ? 'Salam, ${authSync.account!.displayName}'
-                                : _greeting(),
+                                ? s.pick(
+                                    'Salam, ${authSync.account!.displayName}',
+                                    'سلام، ${authSync.account!.displayName}',
+                                  )
+                                : _greeting(s),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.headlineMedium
@@ -170,7 +193,10 @@ class _HomeScreenState extends State<HomeScreen> {
                             );
                           },
                           child: Tooltip(
-                            message: 'Salat & Adhan',
+                            message: s.pick(
+                              'Salat & Adhan',
+                              'الصلاة والأذان',
+                            ),
                             child: Container(
                               width: 36,
                               height: 36,
@@ -241,7 +267,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                   const SizedBox(width: 5),
                                   Text(
-                                    hasSub ? 'Plus' : 'Subscribe',
+                                    hasSub
+                                        ? s.pick('Plus', 'بلس')
+                                        : s.pick('Subscribe', 'اشتراك'),
                                     style: TextStyle(
                                       color: hasSub
                                           ? p.emerald
@@ -271,7 +299,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           child: Tooltip(
                             message: authSync.isSignedIn
                                 ? authSync.account!.displayName
-                                : 'Sign In',
+                                : s.pick('Sign In', 'تسجيل الدخول'),
                             child: UserAvatar(
                               account: authSync.account,
                               radius: 18,
@@ -294,13 +322,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 14),
                     ],
 
-                    // Two visual Quran & Halal Music chooser cards
+                    // Three balanced visual chooser cards: Quran, Halal Music, Adhan
                     Row(
                       children: [
                         Expanded(
                           child: _CategoryHeroCard(
-                            title: 'Quran',
-                            arabicLabel: 'القرآن الكريم',
+                            title: s.pick('Quran', 'القرآن'),
+                            topLabel: s.pick('القرآن الكريم', 'تلاوة'),
                             gradientColors: const [
                               Color(0xFF159B6E),
                               Color(0xFF073B2B),
@@ -319,11 +347,11 @@ class _HomeScreenState extends State<HomeScreen> {
                                   },
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 8),
                         Expanded(
                           child: _CategoryHeroCard(
-                            title: 'Halal Music',
-                            arabicLabel: 'أناشيد حلال',
+                            title: s.pick('Halal Music', 'أناشيد حلال'),
+                            topLabel: s.pick('أناشيد حلال', 'بدون إيقاع'),
                             gradientColors: const [
                               Color(0xFFC59F49),
                               Color(0xFF4F3B0E),
@@ -342,6 +370,18 @@ class _HomeScreenState extends State<HomeScreen> {
                                       catalog.halalPlaylists.first,
                                     );
                                   },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _AdhanHeroCard(
+                            title: s.pick('Adhan', 'الأذان'),
+                            subtitle: adhanSubtitle,
+                            onTap: () {
+                              Navigator.of(context).push(
+                                AppTheme.smoothRoute<void>(const SalatScreen()),
+                              );
+                            },
                           ),
                         ),
                       ],
@@ -401,7 +441,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'Reciters',
+                            s.pick('Reciters', 'القراء'),
                             style: Theme.of(context).textTheme.titleLarge
                                 ?.copyWith(color: p.textPrimary),
                           ),
@@ -420,7 +460,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                       ),
                                     )
                                   : Text(
-                                      'More',
+                                      s.pick('More', 'المزيد'),
                                       style: TextStyle(
                                         color: p.emerald,
                                         fontWeight: FontWeight.w700,
@@ -462,7 +502,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(18, 22, 18, 12),
                       child: Text(
-                        'Quran Playlists',
+                        s.pick('Quran Playlists', 'قوائم القرآن'),
                         style: Theme.of(
                           context,
                         ).textTheme.titleLarge?.copyWith(color: p.textPrimary),
@@ -494,7 +534,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(18, 22, 18, 12),
                       child: Text(
-                        'Halal Music',
+                        s.pick('Halal Music', 'أناشيد حلال'),
                         style: Theme.of(
                           context,
                         ).textTheme.titleLarge?.copyWith(color: p.textPrimary),
@@ -526,7 +566,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(18, 24, 18, 12),
                       child: Text(
-                        'Recent',
+                        s.pick('Recent', 'الأخيرة'),
                         style: Theme.of(
                           context,
                         ).textTheme.titleLarge?.copyWith(color: p.textPrimary),
@@ -602,17 +642,17 @@ class _AnimatedFilterBar extends StatelessWidget {
   final HomeFilter selected;
   final ValueChanged<HomeFilter> onChanged;
 
-  static const _tabs = <({HomeFilter value, String label})>[
-    (value: HomeFilter.all, label: 'All'),
-    (value: HomeFilter.quran, label: 'Surahs'),
-    (value: HomeFilter.halalMusic, label: 'Nasheeds'),
-  ];
-
   @override
   Widget build(BuildContext context) {
     final p = AppTheme.palette(context);
-    final index = _tabs.indexWhere((t) => t.value == selected).clamp(0, 2);
-    final alignmentX = index == 0 ? -1.0 : (index == 1 ? 0.0 : 1.0);
+    final s = AppStrings.of(context);
+    final tabs = <({HomeFilter value, String label})>[
+      (value: HomeFilter.all, label: s.pick('All', 'الكل')),
+      (value: HomeFilter.quran, label: s.pick('Surahs', 'السور')),
+      (value: HomeFilter.halalMusic, label: s.pick('Nasheeds', 'أناشيد')),
+    ];
+    final index = tabs.indexWhere((t) => t.value == selected).clamp(0, 2);
+    final startX = index == 0 ? -1.0 : (index == 1 ? 0.0 : 1.0);
 
     return GlassCard(
       borderRadius: 24,
@@ -621,13 +661,13 @@ class _AnimatedFilterBar extends StatelessWidget {
       borderColor: p.glassBorder,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final pillWidth = constraints.maxWidth / _tabs.length;
+          final pillWidth = constraints.maxWidth / tabs.length;
           return SizedBox(
             height: 38,
             child: Stack(
               children: [
                 AnimatedAlign(
-                  alignment: Alignment(alignmentX, 0),
+                  alignment: AlignmentDirectional(startX, 0),
                   duration: const Duration(milliseconds: 260),
                   curve: AppTheme.smoothCurve,
                   child: Container(
@@ -649,7 +689,7 @@ class _AnimatedFilterBar extends StatelessWidget {
                   ),
                 ),
                 Row(
-                  children: _tabs.map((tab) {
+                  children: tabs.map((tab) {
                     final active = tab.value == selected;
                     return Expanded(
                       child: GestureDetector(
@@ -694,6 +734,7 @@ class _CompactLoginCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppTheme.palette(context);
+    final s = AppStrings.of(context);
 
     return GlassCard(
       borderRadius: 18,
@@ -709,7 +750,7 @@ class _CompactLoginCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Sign in to Sakinah',
+                  s.pick('Sign in to Sakinah', 'سجّل الدخول إلى سكينة'),
                   style: TextStyle(
                     color: p.textPrimary,
                     fontWeight: FontWeight.w800,
@@ -718,7 +759,10 @@ class _CompactLoginCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Sync likes & playlists across devices',
+                  s.pick(
+                    'Sync likes & playlists across devices',
+                    'زامن الإعجابات والقوائم عبر أجهزتك',
+                  ),
                   style: TextStyle(
                     color: p.textSecondary,
                     fontSize: 12,
@@ -742,7 +786,7 @@ class _CompactLoginCard extends StatelessWidget {
               ],
             ),
             child: Text(
-              'Sign In',
+              s.pick('Sign In', 'دخول'),
               style: TextStyle(
                 color: p.onAccent,
                 fontWeight: FontWeight.w800,
@@ -759,7 +803,7 @@ class _CompactLoginCard extends StatelessWidget {
 class _CategoryHeroCard extends StatelessWidget {
   const _CategoryHeroCard({
     required this.title,
-    required this.arabicLabel,
+    required this.topLabel,
     required this.gradientColors,
     required this.imageAsset,
     required this.selected,
@@ -768,7 +812,7 @@ class _CategoryHeroCard extends StatelessWidget {
   });
 
   final String title;
-  final String arabicLabel;
+  final String topLabel;
   final List<Color> gradientColors;
   final String imageAsset;
   final bool selected;
@@ -779,10 +823,10 @@ class _CategoryHeroCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = AppTheme.palette(context);
     final decodeW = (MediaQuery.sizeOf(context).width *
-            0.55 *
+            0.40 *
             MediaQuery.devicePixelRatioOf(context))
         .round()
-        .clamp(220, 640);
+        .clamp(180, 480);
 
     return AnimatedPressButton(
       scaleDown: 0.96,
@@ -791,9 +835,9 @@ class _CategoryHeroCard extends StatelessWidget {
       child: AnimatedContainer(
         duration: AppTheme.fastMotion,
         curve: AppTheme.smoothCurve,
-        height: 112,
+        height: 110,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(18),
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -812,13 +856,13 @@ class _CategoryHeroCard extends StatelessWidget {
               color: gradientColors.first.withValues(
                 alpha: selected ? 0.36 : (p.isDark ? 0.16 : 0.20),
               ),
-              blurRadius: selected ? 18 : 12,
-              offset: const Offset(0, 6),
+              blurRadius: selected ? 16 : 10,
+              offset: const Offset(0, 5),
             ),
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(17),
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -836,50 +880,40 @@ class _CategoryHeroCard extends StatelessWidget {
                     end: Alignment.bottomRight,
                     colors: [
                       gradientColors.first.withValues(alpha: 0.52),
-                      Colors.black.withValues(alpha: 0.72),
+                      Colors.black.withValues(alpha: 0.74),
                     ],
                   ),
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.all(14),
+                padding: const EdgeInsets.fromLTRB(10, 10, 10, 11),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const SizedBox(height: 0),
-                    Text(
-                      arabicLabel,
-                      style: const TextStyle(
-                        color: AppTheme.goldSoft,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const Spacer(),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
                           child: Text(
-                            title,
+                            topLabel,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 17,
-                              letterSpacing: -0.3,
+                              color: AppTheme.goldSoft,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
-                        if (onQuickPlay != null)
+                        if (onQuickPlay != null) ...[
+                          const SizedBox(width: 4),
                           AnimatedPressButton(
                             scaleDown: 0.88,
                             haptic: true,
                             onTap: onQuickPlay,
                             child: Container(
-                              width: 32,
-                              height: 32,
+                              width: 26,
+                              height: 26,
                               decoration: BoxDecoration(
                                 color: Colors.white.withValues(alpha: 0.94),
                                 shape: BoxShape.circle,
@@ -887,11 +921,149 @@ class _CategoryHeroCard extends StatelessWidget {
                               child: const Icon(
                                 Icons.play_arrow_rounded,
                                 color: Color(0xFF04130D),
-                                size: 20,
+                                size: 17,
                               ),
                             ),
                           ),
+                        ],
                       ],
+                    ),
+                    const Spacer(),
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AdhanHeroCard extends StatelessWidget {
+  const _AdhanHeroCard({
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
+
+    return AnimatedPressButton(
+      scaleDown: 0.96,
+      haptic: true,
+      onTap: onTap,
+      child: Container(
+        height: 110,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF0F766E),
+              Color(0xFF0A3231),
+              Color(0xFF071E1D),
+            ],
+          ),
+          border: Border.all(
+            color: p.gold.withValues(alpha: p.isDark ? 0.45 : 0.6),
+            width: 1,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF0F766E).withValues(
+                alpha: p.isDark ? 0.22 : 0.24,
+              ),
+              blurRadius: 12,
+              offset: const Offset(0, 5),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(17),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              // Subtle warm gold radial glow behind mosque icon
+              Positioned(
+                top: -22,
+                right: -18,
+                child: Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        AppTheme.gold.withValues(alpha: 0.28),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 10, 10, 11),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: AppTheme.gold.withValues(alpha: 0.22),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: AppTheme.goldSoft.withValues(alpha: 0.45),
+                          width: 0.8,
+                        ),
+                      ),
+                      child: const Icon(
+                        Icons.mosque_rounded,
+                        color: AppTheme.goldSoft,
+                        size: 16,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppTheme.goldSoft,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ],
                 ),
@@ -918,6 +1090,7 @@ class _ContinueListeningPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppTheme.palette(context);
+    final s = AppStrings.of(context);
     final mins = position.inMinutes;
     final secs = position.inSeconds.remainder(60).toString().padLeft(2, '0');
 
@@ -951,7 +1124,7 @@ class _ContinueListeningPill extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  'Resume • $mins:$secs',
+                  s.pick('Resume • $mins:$secs', 'متابعة • $mins:$secs'),
                   style: TextStyle(
                     color: p.emerald,
                     fontSize: 11.5,
@@ -1161,6 +1334,7 @@ class _PlaylistCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppTheme.palette(context);
+    final s = AppStrings.of(context);
 
     return AnimatedPressButton(
       scaleDown: 0.96,
@@ -1224,7 +1398,10 @@ class _PlaylistCard extends StatelessWidget {
               ),
             ),
             Text(
-              '${playlist.tracks.length} tracks',
+              s.pick(
+                '${playlist.tracks.length} tracks',
+                '${playlist.tracks.length} مقطع',
+              ),
               style: TextStyle(color: p.textMuted, fontSize: 11.5),
             ),
           ],

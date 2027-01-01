@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/config/legal_config.dart';
+import '../core/l10n/app_strings.dart';
 import '../core/theme/app_theme.dart';
 import '../models/audio_models.dart';
 import '../services/auth_sync_service.dart';
@@ -16,7 +17,8 @@ import 'auth_screen.dart';
 import 'legal_policy_screen.dart';
 import 'subscription_screen.dart';
 
-/// Serene, glass-styled Settings screen supporting both Dark and Light palettes.
+/// Serene, glass-styled Settings screen supporting both Dark and Light palettes
+/// and full English / Arabic localization.
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -37,6 +39,7 @@ class SettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppTheme.palette(context);
+    final s = AppStrings.of(context);
     final settings = context.watch<SettingsService>();
     final catalog = context.watch<CatalogProvider>();
     final auth = context.watch<AuthSyncService>();
@@ -53,8 +56,19 @@ class SettingsScreen extends StatelessWidget {
 
     final timerRemaining = settings.sleepTimerRemaining;
     final timerLabel = timerRemaining != null
-        ? '${_formatCountdown(timerRemaining)} remaining'
-        : 'Off';
+        ? s.pick(
+            '${_formatCountdown(timerRemaining)} remaining',
+            'متبقٍ ${_formatCountdown(timerRemaining)}',
+          )
+        : s.pick('Off', 'إيقاف');
+
+    final recentSearchCount = settings.recentSearches.length;
+    final recentSearchSubtitle = recentSearchCount == 0
+        ? s.pick('No saved searches', 'لا توجد عمليات بحث محفوظة')
+        : s.pick(
+            '$recentSearchCount saved search${recentSearchCount == 1 ? '' : 'es'}',
+            '$recentSearchCount عملية بحث محفوظة',
+          );
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -89,7 +103,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
                 title: Text(
-                  'Settings',
+                  s.pick('Settings', 'الإعدادات'),
                   style: TextStyle(
                     color: p.textPrimary,
                     fontSize: 22,
@@ -103,7 +117,11 @@ class SettingsScreen extends StatelessWidget {
                 sliver: SliverList.list(
                   children: [
                     // --- APPEARANCE ---
-                    _SectionHeader(title: 'Appearance', palette: p),
+                    _SectionHeader(
+                      title: s.pick('Appearance', 'المظهر'),
+                      palette: p,
+                      isArabic: s.isArabic,
+                    ),
                     const SizedBox(height: 8),
                     GlassCard(
                       padding: const EdgeInsets.all(14),
@@ -125,7 +143,7 @@ class SettingsScreen extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      'Theme',
+                                      s.pick('Theme', 'السمة'),
                                       style: TextStyle(
                                         color: p.textPrimary,
                                         fontWeight: FontWeight.w700,
@@ -133,7 +151,7 @@ class SettingsScreen extends StatelessWidget {
                                       ),
                                     ),
                                     Text(
-                                      _themeLabel(settings.themeMode),
+                                      _themeLabel(settings.themeMode, s),
                                       style: TextStyle(
                                         color: p.textSecondary,
                                         fontSize: 12.5,
@@ -148,6 +166,7 @@ class SettingsScreen extends StatelessWidget {
                           _ThemeSegmentedPicker(
                             value: settings.themeMode,
                             palette: p,
+                            strings: s,
                             onChanged: (mode) {
                               _triggerHaptic(settings);
                               settings.setThemeMode(mode);
@@ -157,12 +176,66 @@ class SettingsScreen extends StatelessWidget {
                             padding: const EdgeInsets.symmetric(vertical: 12),
                             child: Divider(height: 1, color: p.divider),
                           ),
+                          // Language / اللغة
+                          Row(
+                            children: [
+                              _IconBadge(
+                                icon: Icons.translate_rounded,
+                                color: p.emeraldSoft,
+                                palette: p,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      s.pick('Language', 'اللغة'),
+                                      style: TextStyle(
+                                        color: p.textPrimary,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                    Text(
+                                      s.pick(
+                                        'Switch between English and Arabic',
+                                        'التبديل بين العربية والإنجليزية',
+                                      ),
+                                      style: TextStyle(
+                                        color: p.textSecondary,
+                                        fontSize: 12.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          _LanguageSegmentedPicker(
+                            value: settings.language,
+                            palette: p,
+                            onChanged: (lang) {
+                              _triggerHaptic(settings);
+                              settings.setLanguage(lang);
+                            },
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Divider(height: 1, color: p.divider),
+                          ),
                           _SwitchRow(
                             icon: Icons.blur_on_rounded,
                             iconColor: p.gold,
-                            title: 'Smooth Glass Background',
-                            subtitle:
-                                'Soft luminous emerald & gold atmosphere',
+                            title: s.pick(
+                              'Smooth Glass Background',
+                              'خلفية زجاجية ناعمة',
+                            ),
+                            subtitle: s.pick(
+                              'Soft luminous emerald & gold atmosphere',
+                              'أجواء هادئة من الزمرد والذهب المتلألئ',
+                            ),
                             value: settings.glassEnabled,
                             palette: p,
                             onChanged: (v) {
@@ -176,7 +249,11 @@ class SettingsScreen extends StatelessWidget {
                     const SizedBox(height: 22),
 
                     // --- PLAYBACK ---
-                    _SectionHeader(title: 'Playback', palette: p),
+                    _SectionHeader(
+                      title: s.pick('Playback', 'التشغيل'),
+                      palette: p,
+                      isArabic: s.isArabic,
+                    ),
                     const SizedBox(height: 8),
                     GlassCard(
                       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -193,6 +270,7 @@ class SettingsScreen extends StatelessWidget {
                                     reciters,
                                     settings,
                                     p,
+                                    s,
                                   ),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
@@ -213,7 +291,10 @@ class SettingsScreen extends StatelessWidget {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          'Default Reciter',
+                                          s.pick(
+                                            'Default Reciter',
+                                            'القارئ الافتراضي',
+                                          ),
                                           style: TextStyle(
                                             color: p.textPrimary,
                                             fontWeight: FontWeight.w700,
@@ -223,7 +304,12 @@ class SettingsScreen extends StatelessWidget {
                                         const SizedBox(height: 1),
                                         Text(
                                           selectedReciter == null
-                                              ? 'Yasser Al-Dosari'
+                                              ? s.pick(
+                                                  'Yasser Al-Dosari',
+                                                  'ياسر الدوسري',
+                                                )
+                                              : s.isArabic
+                                              ? '${selectedReciter.arabicName} • ${selectedReciter.name}'
                                               : '${selectedReciter.name} • ${selectedReciter.arabicName}',
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
@@ -267,7 +353,10 @@ class SettingsScreen extends StatelessWidget {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            'Audio Quality',
+                                            s.pick(
+                                              'Audio Quality',
+                                              'جودة الصوت',
+                                            ),
                                             style: TextStyle(
                                               color: p.textPrimary,
                                               fontWeight: FontWeight.w700,
@@ -277,8 +366,14 @@ class SettingsScreen extends StatelessWidget {
                                           Text(
                                             settings.audioQuality ==
                                                     AudioQualityPref.high
-                                                ? 'High • Best available clarity'
-                                                : 'Standard • Lighter data usage',
+                                                ? s.pick(
+                                                    'High • Best available clarity',
+                                                    'عالية • أفضل نقاء صوتي متاح',
+                                                  )
+                                                : s.pick(
+                                                    'Standard • Lighter data usage',
+                                                    'قياسية • استهلاك أقل للبيانات',
+                                                  ),
                                             style: TextStyle(
                                               color: p.textSecondary,
                                               fontSize: 12.5,
@@ -293,6 +388,7 @@ class SettingsScreen extends StatelessWidget {
                                 _QualitySegmentedPicker(
                                   value: settings.audioQuality,
                                   palette: p,
+                                  strings: s,
                                   onChanged: (q) {
                                     _triggerHaptic(settings);
                                     settings.setAudioQuality(q);
@@ -311,8 +407,14 @@ class SettingsScreen extends StatelessWidget {
                             child: _SwitchRow(
                               icon: Icons.skip_next_rounded,
                               iconColor: p.emeraldSoft,
-                              title: 'Auto-Play Next',
-                              subtitle: 'Continue seamlessly to the next track',
+                              title: s.pick(
+                                'Auto-Play Next',
+                                'التشغيل التلقائي للتالي',
+                              ),
+                              subtitle: s.pick(
+                                'Continue seamlessly to the next track',
+                                'الانتقال بسلاسة إلى المقطع التالي',
+                              ),
                               value: settings.autoPlayNext,
                               palette: p,
                               onChanged: (v) {
@@ -331,8 +433,14 @@ class SettingsScreen extends StatelessWidget {
                             child: _SwitchRow(
                               icon: Icons.vibration_rounded,
                               iconColor: p.gold,
-                              title: 'Haptic Feedback',
-                              subtitle: 'Gentle touch feedback on controls',
+                              title: s.pick(
+                                'Haptic Feedback',
+                                'الاهتزاز اللمسي',
+                              ),
+                              subtitle: s.pick(
+                                'Gentle touch feedback on controls',
+                                'استجابة لمسية خفيفة عند لمس الأزرار',
+                              ),
                               value: settings.hapticsEnabled,
                               palette: p,
                               onChanged: (v) {
@@ -348,7 +456,7 @@ class SettingsScreen extends StatelessWidget {
                             iconColor: timerRemaining != null
                                 ? p.emerald
                                 : p.goldSoft,
-                            title: 'Sleep Timer',
+                            title: s.pick('Sleep Timer', 'مؤقت النوم'),
                             subtitle: timerLabel,
                             subtitleColor: timerRemaining != null
                                 ? p.emerald
@@ -381,7 +489,7 @@ class SettingsScreen extends StatelessWidget {
                                   ),
                             palette: p,
                             onTap: () =>
-                                _showSleepTimerSheet(context, settings, p),
+                                _showSleepTimerSheet(context, settings, p, s),
                           ),
                         ],
                       ),
@@ -389,7 +497,11 @@ class SettingsScreen extends StatelessWidget {
                     const SizedBox(height: 22),
 
                     // --- ACCOUNT & SUPPORT ---
-                    _SectionHeader(title: 'Account & Support', palette: p),
+                    _SectionHeader(
+                      title: s.pick('Account & Support', 'الحساب والدعم'),
+                      palette: p,
+                      isArabic: s.isArabic,
+                    ),
                     const SizedBox(height: 8),
                     GlassCard(
                       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -401,11 +513,20 @@ class SettingsScreen extends StatelessWidget {
                                 : Icons.login_rounded,
                             iconColor: p.emerald,
                             title: auth.isSignedIn
-                                ? 'Account & Cloud Sync'
-                                : 'Sign In / Create Account',
+                                ? s.pick(
+                                    'Account & Cloud Sync',
+                                    'الحساب والمزامنة السحابية',
+                                  )
+                                : s.pick(
+                                    'Sign In / Create Account',
+                                    'تسجيل الدخول / إنشاء حساب',
+                                  ),
                             subtitle: auth.isSignedIn
                                 ? auth.account!.email
-                                : 'Sync likes and playlists across devices',
+                                : s.pick(
+                                    'Sync likes and playlists across devices',
+                                    'مزامنة الإعجابات والقوائم عبر أجهزتك',
+                                  ),
                             palette: p,
                             onTap: () {
                               Navigator.of(context).push(
@@ -421,10 +542,16 @@ class SettingsScreen extends StatelessWidget {
                           _LinkRow(
                             icon: Icons.workspace_premium_rounded,
                             iconColor: p.gold,
-                            title: 'Sakinah Plus',
+                            title: s.pick('Sakinah Plus', 'سكينة بلس'),
                             subtitle: access.hasSubscription
-                                ? 'Active • Ad-free & offline downloads'
-                                : 'Zero ads & unlimited offline downloads',
+                                ? s.pick(
+                                    'Active • Ad-free & offline downloads',
+                                    'مفعّل • بدون إعلانات وتحميل دون إنترنت',
+                                  )
+                                : s.pick(
+                                    'Zero ads & unlimited offline downloads',
+                                    'بدون إعلانات وتحميل غير محدود',
+                                  ),
                             palette: p,
                             onTap: () {
                               Navigator.of(context).push(
@@ -438,8 +565,14 @@ class SettingsScreen extends StatelessWidget {
                           _LinkRow(
                             icon: Icons.privacy_tip_outlined,
                             iconColor: p.emeraldSoft,
-                            title: 'Privacy Policy & Terms',
-                            subtitle: 'Data safety, billing & disclosures',
+                            title: s.pick(
+                              'Privacy Policy & Terms',
+                              'سياسة الخصوصية والشروط',
+                            ),
+                            subtitle: s.pick(
+                              'Data safety, billing & disclosures',
+                              'حماية البيانات والفوترة والإفصاحات',
+                            ),
                             palette: p,
                             onTap: () {
                               Navigator.of(context).push(
@@ -453,10 +586,11 @@ class SettingsScreen extends StatelessWidget {
                           _LinkRow(
                             icon: Icons.history_rounded,
                             iconColor: p.textSecondary,
-                            title: 'Clear Recent Searches',
-                            subtitle: settings.recentSearches.isEmpty
-                                ? 'No saved searches'
-                                : '${settings.recentSearches.length} saved search${settings.recentSearches.length == 1 ? '' : 'es'}',
+                            title: s.pick(
+                              'Clear Recent Searches',
+                              'مسح سجل البحث',
+                            ),
+                            subtitle: recentSearchSubtitle,
                             palette: p,
                             onTap: settings.recentSearches.isEmpty
                                 ? null
@@ -464,21 +598,28 @@ class SettingsScreen extends StatelessWidget {
                                     context,
                                     settings,
                                     p,
+                                    s,
                                   ),
                           ),
                           _RowDivider(palette: p),
                           _LinkRow(
                             icon: Icons.delete_sweep_outlined,
                             iconColor: p.error,
-                            title: 'Clear Local Library & History',
+                            title: s.pick(
+                              'Clear Local Library & History',
+                              'مسح المكتبة والسجل المحلي',
+                            ),
                             titleColor: p.error,
-                            subtitle:
-                                '${storage.recentTracks.length} recent • ${storage.likedIds.length} likes • ${storage.customPlaylists.length} playlists',
+                            subtitle: s.pick(
+                              '${storage.recentTracks.length} recent • ${storage.likedIds.length} likes • ${storage.customPlaylists.length} playlists',
+                              '${storage.recentTracks.length} أخيرة • ${storage.likedIds.length} إعجاب • ${storage.customPlaylists.length} قائمة',
+                            ),
                             palette: p,
                             onTap: () => _confirmClearLocalData(
                               context,
                               storage,
                               p,
+                              s,
                             ),
                           ),
                         ],
@@ -487,7 +628,11 @@ class SettingsScreen extends StatelessWidget {
                     const SizedBox(height: 22),
 
                     // --- ABOUT ---
-                    _SectionHeader(title: 'About', palette: p),
+                    _SectionHeader(
+                      title: s.pick('About', 'حول التطبيق'),
+                      palette: p,
+                      isArabic: s.isArabic,
+                    ),
                     const SizedBox(height: 8),
                     GlassCard(
                       padding: const EdgeInsets.all(16),
@@ -536,7 +681,10 @@ class SettingsScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'v1.0.4 • Quran, Halal Audio & Salat',
+                                  s.pick(
+                                    'v1.0.4 • Quran, Halal Audio & Salat',
+                                    'الإصدار 1.0.4 • قرآن وصوتيات حلال وصلاة',
+                                  ),
                                   style: TextStyle(
                                     color: p.textSecondary,
                                     fontSize: 12.5,
@@ -567,11 +715,20 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  static String _themeLabel(ThemeMode mode) {
+  static String _themeLabel(ThemeMode mode, AppStrings s) {
     return switch (mode) {
-      ThemeMode.dark => 'Obsidian Pine OLED dark glass',
-      ThemeMode.light => 'Alabaster Sage porcelain light glass',
-      ThemeMode.system => 'Matches your device appearance',
+      ThemeMode.dark => s.pick(
+        'Obsidian Pine OLED dark glass',
+        'زجاج داكن بظلال الصنوبر والزمرد',
+      ),
+      ThemeMode.light => s.pick(
+        'Alabaster Sage porcelain light glass',
+        'زجاج فاتح بدرجات المرمر والمريمية',
+      ),
+      ThemeMode.system => s.pick(
+        'Matches your device appearance',
+        'يتطابق تلقائياً مع مظهر جهازك',
+      ),
     };
   }
 
@@ -580,6 +737,7 @@ class SettingsScreen extends StatelessWidget {
     List<Reciter> reciters,
     SettingsService settings,
     SakinahColors p,
+    AppStrings s,
   ) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -611,7 +769,7 @@ class SettingsScreen extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          'Default Reciter',
+                          s.pick('Default Reciter', 'القارئ الافتراضي'),
                           style: TextStyle(
                             color: p.textPrimary,
                             fontSize: 18,
@@ -621,7 +779,10 @@ class SettingsScreen extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        '${reciters.length} reciters',
+                        s.pick(
+                          '${reciters.length} reciters',
+                          '${reciters.length} قارئ',
+                        ),
                         style: TextStyle(
                           color: p.textMuted,
                           fontSize: 12.5,
@@ -682,16 +843,22 @@ class SettingsScreen extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      reciter.name,
+                                      s.isArabic &&
+                                              reciter.arabicName.isNotEmpty
+                                          ? reciter.arabicName
+                                          : reciter.name,
                                       style: TextStyle(
                                         color: p.textPrimary,
                                         fontWeight: FontWeight.w700,
                                         fontSize: 14.5,
                                       ),
                                     ),
-                                    if (reciter.arabicName.isNotEmpty)
+                                    if (s.isArabic ||
+                                        reciter.arabicName.isNotEmpty)
                                       Text(
-                                        reciter.arabicName,
+                                        s.isArabic
+                                            ? reciter.name
+                                            : reciter.arabicName,
                                         style: TextStyle(
                                           color: selected
                                               ? p.emerald
@@ -736,6 +903,7 @@ class SettingsScreen extends StatelessWidget {
     BuildContext context,
     SettingsService settings,
     SakinahColors p,
+    AppStrings s,
   ) async {
     const options = <int>[0, 15, 30, 45, 60];
     await showModalBottomSheet<void>(
@@ -769,7 +937,7 @@ class SettingsScreen extends StatelessWidget {
                     Icon(Icons.bedtime_rounded, color: p.gold, size: 22),
                     const SizedBox(width: 10),
                     Text(
-                      'Sleep Timer',
+                      s.pick('Sleep Timer', 'مؤقت النوم'),
                       style: TextStyle(
                         color: p.textPrimary,
                         fontSize: 18,
@@ -780,7 +948,10 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Audio will gently pause when the timer ends.',
+                  s.pick(
+                    'Audio will gently pause when the timer ends.',
+                    'سيتوقف الصوت بلطف عند انتهاء المؤقت.',
+                  ),
                   style: TextStyle(color: p.textSecondary, fontSize: 12.5),
                 ),
                 const SizedBox(height: 14),
@@ -818,7 +989,9 @@ class SettingsScreen extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                mins == 0 ? 'Off' : '$mins minutes',
+                                mins == 0
+                                    ? s.pick('Off', 'إيقاف')
+                                    : s.pick('$mins minutes', '$mins دقيقة'),
                                 style: TextStyle(
                                   color: p.textPrimary,
                                   fontWeight: activeMinutes == mins
@@ -851,18 +1024,27 @@ class SettingsScreen extends StatelessWidget {
     BuildContext context,
     SettingsService settings,
     SakinahColors p,
+    AppStrings s,
   ) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Clear Recent Searches?'),
-        content: const Text(
-          'This removes all saved search queries on this device.',
+        title: Text(
+          s.pick('Clear Recent Searches?', 'مسح سجل البحث؟'),
+        ),
+        content: Text(
+          s.pick(
+            'This removes all saved search queries on this device.',
+            'سيؤدي هذا إلى حذف جميع عمليات البحث المحفوظة على هذا الجهاز.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text('Cancel', style: TextStyle(color: p.textSecondary)),
+            child: Text(
+              s.pick('Cancel', 'إلغاء'),
+              style: TextStyle(color: p.textSecondary),
+            ),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -870,7 +1052,7 @@ class SettingsScreen extends StatelessWidget {
               foregroundColor: p.onAccent,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Clear'),
+            child: Text(s.pick('Clear', 'مسح')),
           ),
         ],
       ),
@@ -879,7 +1061,11 @@ class SettingsScreen extends StatelessWidget {
       await settings.clearRecentSearches();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Recent searches cleared')),
+          SnackBar(
+            content: Text(
+              s.pick('Recent searches cleared', 'تم مسح سجل البحث'),
+            ),
+          ),
         );
       }
     }
@@ -889,20 +1075,30 @@ class SettingsScreen extends StatelessWidget {
     BuildContext context,
     StorageService storage,
     SakinahColors p,
+    AppStrings s,
   ) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Clear Local Library & History?'),
-        content: const Text(
-          'This clears your locally saved listening history, liked tracks, '
-          'custom playlists, and playback checkpoint on this device. '
-          'Your account and Sakinah Plus subscription are not affected.',
+        title: Text(
+          s.pick('Clear Local Library & History?', 'مسح المكتبة والسجل المحلي؟'),
+        ),
+        content: Text(
+          s.pick(
+            'This clears your locally saved listening history, liked tracks, '
+            'custom playlists, and playback checkpoint on this device. '
+            'Your account and Sakinah Plus subscription are not affected.',
+            'سيتم مسح سجل الاستماع والإعجابات والقوائم المخصصة ونقطة الاستئناف '
+            'المحفوظة محلياً على هذا الجهاز. لن يتأثر حسابك أو اشتراك سكينة بلس.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text('Cancel', style: TextStyle(color: p.textSecondary)),
+            child: Text(
+              s.pick('Cancel', 'إلغاء'),
+              style: TextStyle(color: p.textSecondary),
+            ),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
@@ -910,7 +1106,7 @@ class SettingsScreen extends StatelessWidget {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            child: const Text('Clear All'),
+            child: Text(s.pick('Clear All', 'مسح الكل')),
           ),
         ],
       ),
@@ -919,7 +1115,14 @@ class SettingsScreen extends StatelessWidget {
       await storage.clearAllUserData();
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Local library & history cleared')),
+          SnackBar(
+            content: Text(
+              s.pick(
+                'Local library & history cleared',
+                'تم مسح المكتبة والسجل المحلي',
+              ),
+            ),
+          ),
         );
       }
     }
@@ -927,22 +1130,27 @@ class SettingsScreen extends StatelessWidget {
 }
 
 class _SectionHeader extends StatelessWidget {
-  const _SectionHeader({required this.title, required this.palette});
+  const _SectionHeader({
+    required this.title,
+    required this.palette,
+    required this.isArabic,
+  });
 
   final String title;
   final SakinahColors palette;
+  final bool isArabic;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(left: 4),
+      padding: const EdgeInsetsDirectional.only(start: 4),
       child: Text(
-        title.toUpperCase(),
+        isArabic ? title : title.toUpperCase(),
         style: TextStyle(
           color: palette.textMuted,
-          fontSize: 11.5,
+          fontSize: isArabic ? 12.5 : 11.5,
           fontWeight: FontWeight.w800,
-          letterSpacing: 1.1,
+          letterSpacing: isArabic ? 0 : 1.1,
         ),
       ),
     );
@@ -1120,26 +1328,35 @@ class _ThemeSegmentedPicker extends StatelessWidget {
   const _ThemeSegmentedPicker({
     required this.value,
     required this.palette,
+    required this.strings,
     required this.onChanged,
   });
 
   final ThemeMode value;
   final SakinahColors palette;
+  final AppStrings strings;
   final ValueChanged<ThemeMode> onChanged;
-
-  static const _items = [
-    (ThemeMode.dark, 'Dark', Icons.dark_mode_rounded),
-    (ThemeMode.light, 'Light', Icons.light_mode_rounded),
-    (ThemeMode.system, 'System', Icons.brightness_auto_rounded),
-  ];
 
   @override
   Widget build(BuildContext context) {
-    final selectedIndex = _items.indexWhere((item) => item.$1 == value);
+    final items = [
+      (ThemeMode.dark, strings.pick('Dark', 'داكن'), Icons.dark_mode_rounded),
+      (
+        ThemeMode.light,
+        strings.pick('Light', 'فاتح'),
+        Icons.light_mode_rounded,
+      ),
+      (
+        ThemeMode.system,
+        strings.pick('System', 'النظام'),
+        Icons.brightness_auto_rounded,
+      ),
+    ];
+    final selectedIndex = items.indexWhere((item) => item.$1 == value);
     final alignment = switch (selectedIndex) {
-      0 => Alignment.centerLeft,
-      1 => Alignment.center,
-      _ => Alignment.centerRight,
+      0 => AlignmentDirectional.centerStart,
+      1 => AlignmentDirectional.center,
+      _ => AlignmentDirectional.centerEnd,
     };
 
     return Container(
@@ -1154,7 +1371,7 @@ class _ThemeSegmentedPicker extends StatelessWidget {
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final segmentWidth = constraints.maxWidth / _items.length;
+          final segmentWidth = constraints.maxWidth / items.length;
           return Stack(
             children: [
               AnimatedAlign(
@@ -1179,7 +1396,7 @@ class _ThemeSegmentedPicker extends StatelessWidget {
               ),
               Row(
                 children: [
-                  for (final item in _items)
+                  for (final item in items)
                     Expanded(
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
@@ -1196,20 +1413,111 @@ class _ThemeSegmentedPicker extends StatelessWidget {
                                     : palette.textSecondary,
                               ),
                               const SizedBox(width: 5),
-                              AnimatedDefaultTextStyle(
-                                duration: AppTheme.fastMotion,
-                                style: TextStyle(
-                                  color: value == item.$1
-                                      ? palette.onAccent
-                                      : palette.textSecondary,
-                                  fontSize: 13,
-                                  fontWeight: value == item.$1
-                                      ? FontWeight.w800
-                                      : FontWeight.w600,
+                              Flexible(
+                                child: AnimatedDefaultTextStyle(
+                                  duration: AppTheme.fastMotion,
+                                  style: TextStyle(
+                                    color: value == item.$1
+                                        ? palette.onAccent
+                                        : palette.textSecondary,
+                                    fontSize: 13,
+                                    fontWeight: value == item.$1
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                  ),
+                                  child: Text(
+                                    item.$2,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                                child: Text(item.$2),
                               ),
                             ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _LanguageSegmentedPicker extends StatelessWidget {
+  const _LanguageSegmentedPicker({
+    required this.value,
+    required this.palette,
+    required this.onChanged,
+  });
+
+  final AppLanguage value;
+  final SakinahColors palette;
+  final ValueChanged<AppLanguage> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final isEn = value == AppLanguage.en;
+    return Container(
+      height: 42,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: palette.surfaceHighlight.withValues(
+          alpha: palette.isDark ? 0.65 : 0.72,
+        ),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: palette.glassBorder),
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth / 2;
+          return Stack(
+            children: [
+              AnimatedAlign(
+                duration: AppTheme.mediumMotion,
+                curve: AppTheme.smoothCurve,
+                alignment: isEn
+                    ? AlignmentDirectional.centerStart
+                    : AlignmentDirectional.centerEnd,
+                child: Container(
+                  width: width,
+                  height: double.infinity,
+                  decoration: BoxDecoration(
+                    color: palette.emerald,
+                    borderRadius: BorderRadius.circular(10),
+                    boxShadow: [
+                      BoxShadow(
+                        color: palette.emerald.withValues(alpha: 0.28),
+                        blurRadius: 10,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  for (final lang in AppLanguage.values)
+                    Expanded(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => onChanged(lang),
+                        child: Center(
+                          child: AnimatedDefaultTextStyle(
+                            duration: AppTheme.fastMotion,
+                            style: TextStyle(
+                              color: value == lang
+                                  ? palette.onAccent
+                                  : palette.textSecondary,
+                              fontSize: 13.5,
+                              fontWeight: value == lang
+                                  ? FontWeight.w800
+                                  : FontWeight.w600,
+                            ),
+                            child: Text(lang.label),
                           ),
                         ),
                       ),
@@ -1228,11 +1536,13 @@ class _QualitySegmentedPicker extends StatelessWidget {
   const _QualitySegmentedPicker({
     required this.value,
     required this.palette,
+    required this.strings,
     required this.onChanged,
   });
 
   final AudioQualityPref value;
   final SakinahColors palette;
+  final AppStrings strings;
   final ValueChanged<AudioQualityPref> onChanged;
 
   @override
@@ -1257,8 +1567,8 @@ class _QualitySegmentedPicker extends StatelessWidget {
                 duration: AppTheme.mediumMotion,
                 curve: AppTheme.smoothCurve,
                 alignment: isStandard
-                    ? Alignment.centerLeft
-                    : Alignment.centerRight,
+                    ? AlignmentDirectional.centerStart
+                    : AlignmentDirectional.centerEnd,
                 child: Container(
                   width: width,
                   height: double.infinity,
@@ -1286,7 +1596,7 @@ class _QualitySegmentedPicker extends StatelessWidget {
                                 ? FontWeight.w800
                                 : FontWeight.w600,
                           ),
-                          child: const Text('Standard'),
+                          child: Text(strings.pick('Standard', 'قياسية')),
                         ),
                       ),
                     ),
@@ -1307,7 +1617,7 @@ class _QualitySegmentedPicker extends StatelessWidget {
                                 ? FontWeight.w800
                                 : FontWeight.w600,
                           ),
-                          child: const Text('High'),
+                          child: Text(strings.pick('High', 'عالية')),
                         ),
                       ),
                     ),

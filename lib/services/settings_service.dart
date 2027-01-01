@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../core/l10n/app_strings.dart';
+
 /// Preferred streaming audio quality tier.
 enum AudioQualityPref { standard, high }
 
@@ -17,6 +19,7 @@ class SettingsService extends ChangeNotifier {
   static const _hapticsEnabledKey = 'sakinah_haptics_enabled_v1';
   static const _audioQualityKey = 'sakinah_audio_quality_v1';
   static const _recentSearchesKey = 'sakinah_recent_searches_v1';
+  static const _languageKey = 'sakinah_language_v1';
   static const int _maxRecentSearches = 10;
 
   final bool skipPrefsInit;
@@ -31,6 +34,7 @@ class SettingsService extends ChangeNotifier {
   bool _autoPlayNext = true;
   bool _hapticsEnabled = true;
   AudioQualityPref _audioQuality = AudioQualityPref.high;
+  AppLanguage _language = AppLanguage.en;
   final List<String> _recentSearches = [];
 
   Timer? _sleepTimer;
@@ -44,6 +48,7 @@ class SettingsService extends ChangeNotifier {
   bool get autoPlayNext => _autoPlayNext;
   bool get hapticsEnabled => _hapticsEnabled;
   AudioQualityPref get audioQuality => _audioQuality;
+  AppLanguage get language => _language;
   List<String> get recentSearches => List.unmodifiable(_recentSearches);
   int? get sleepTimerMinutes => _sleepTimerMinutes;
   Duration? get sleepTimerRemaining => _sleepTimerRemaining;
@@ -91,6 +96,8 @@ class SettingsService extends ChangeNotifier {
         orElse: () => AudioQualityPref.high,
       );
     }
+
+    _language = AppLanguage.fromCode(prefs.getString(_languageKey));
 
     final searches = prefs.getStringList(_recentSearchesKey);
     if (searches != null) {
@@ -147,6 +154,13 @@ class SettingsService extends ChangeNotifier {
     _audioQuality = quality;
     notifyListeners();
     await _prefs?.setString(_audioQualityKey, quality.name);
+  }
+
+  Future<void> setLanguage(AppLanguage value) async {
+    if (_language == value) return;
+    _language = value;
+    notifyListeners();
+    await _prefs?.setString(_languageKey, value.code);
   }
 
   Future<void> addRecentSearch(String query) async {

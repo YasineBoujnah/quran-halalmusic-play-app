@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../core/l10n/app_strings.dart';
 import '../core/theme/app_theme.dart';
 import '../data/salat_cities.dart';
 import '../models/salat_models.dart';
@@ -9,7 +10,8 @@ import '../services/salat_service.dart';
 import '../widgets/glass_surface.dart';
 
 /// Glassmorphism Salat & Adhan screen: pick city, toggle each prayer, choose
-/// pre-alert offset (0/5/10/15/30 min), calculation method, and preview Adhan.
+/// pre-alert offset (0/5/10/15/30 min), fine-tune ±10 min, exact-alarm check,
+/// calculation method, preview full-screen Adhan, and full EN/AR localization.
 class SalatScreen extends StatelessWidget {
   const SalatScreen({super.key});
 
@@ -18,6 +20,21 @@ class SalatScreen extends StatelessWidget {
     final m = d.inMinutes.remainder(60).toString().padLeft(2, '0');
     final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
     return '$h:$m:$s';
+  }
+
+  static String _formatAdjustment(int minutes, AppStrings s) {
+    final sign = minutes > 0 ? '+' : '';
+    return s.pick('$sign$minutes min', '$sign$minutes د');
+  }
+
+  static String _offsetLabel(SalatScheduleEntry entry, AppStrings s) {
+    if (entry.minutesBefore <= 0) {
+      return s.pick('At Adhan', 'عند الأذان');
+    }
+    return s.pick(
+      '${entry.minutesBefore}m before',
+      'قبل ${entry.minutesBefore} د',
+    );
   }
 
   static IconData _iconForPrayer(SalatPrayer prayer) => switch (prayer) {
@@ -31,10 +48,15 @@ class SalatScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppTheme.palette(context);
+    final s = AppStrings.of(context);
     final salat = context.watch<SalatService>();
     final next = salat.nextPrayer;
     final countdown = _formatCountdown(salat.timeUntilNextPrayer);
     final entries = salat.todayEntries;
+    final tuneMinutes = salat.timeAdjustmentMinutes;
+    final cityLabel = s.isArabic && salat.city.arabicName.isNotEmpty
+        ? salat.city.arabicName
+        : salat.city.displayLabel;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -71,7 +93,7 @@ class SalatScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Salat & Adhan',
+                      s.pick('Salat & Adhan', 'الصلاة والأذان'),
                       style: TextStyle(
                         color: p.textPrimary,
                         fontSize: 20,
@@ -80,9 +102,9 @@ class SalatScreen extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'أذان ومواقيت الصلاة',
+                      s.pick('أذان ومواقيت الصلاة', 'مواقيت الصلاة والتنبيهات'),
                       style: TextStyle(
-                        color: p.goldSoft,
+                        color: p.isDark ? p.goldSoft : p.gold,
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
                       ),
@@ -91,7 +113,10 @@ class SalatScreen extends StatelessWidget {
                 ),
                 actions: [
                   IconButton(
-                    tooltip: 'Refresh prayer times',
+                    tooltip: s.pick(
+                      'Refresh prayer times',
+                      'تحديث مواقيت الصلاة',
+                    ),
                     onPressed: salat.loadingTimes
                         ? null
                         : salat.refreshPrayerTimes,
@@ -129,7 +154,10 @@ class SalatScreen extends StatelessWidget {
                             const SizedBox(width: 12),
                             Expanded(
                               child: Text(
-                                'Allow notifications so Adhan alarms can ring on time.',
+                                s.pick(
+                                  'Allow notifications so Adhan alarms can ring on time.',
+                                  'اسمح بالإشعارات حتى يعمل منبه الأذان في وقته.',
+                                ),
                                 style: TextStyle(
                                   color: p.textPrimary,
                                   fontSize: 12.5,
@@ -147,7 +175,74 @@ class SalatScreen extends StatelessWidget {
                                 ),
                               ),
                               onPressed: salat.requestNotificationPermission,
-                              child: const Text('Allow'),
+                              child: Text(s.pick('Allow', 'سماح')),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+
+                    // Exact Alarm Permission Banner (prevents MIUI/Android ~5 min batching delay)
+                    if (!salat.exactAlarmsAllowed) ...[
+                      GlassCard(
+                        borderRadius: 16,
+                        borderColor: p.gold.withValues(alpha: 0.6),
+                        fillColor: p.gold.withValues(alpha: 0.16),
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.alarm_on_rounded,
+                              color: p.gold,
+                              size: 22,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    s.pick(
+                                      'Exact Alarms Recommended',
+                                      'يُنصح بتفعيل المنبهات الدقيقة',
+                                    ),
+                                    style: TextStyle(
+                                      color: p.textPrimary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    s.pick(
+                                      'Prevents Xiaomi/Android from delaying Adhan by ~5 minutes.',
+                                      'يمنع نظام أندرويد/شاومي من تأخير الأذان بنحو 5 دقائق.',
+                                    ),
+                                    style: TextStyle(
+                                      color: p.textSecondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: p.gold,
+                                foregroundColor: const Color(0xFF1A1304),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                              ),
+                              onPressed: salat.openExactAlarmSettings,
+                              child: Text(
+                                s.pick('Enable', 'تفعيل'),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
                             ),
                           ],
                         ),
@@ -217,7 +312,7 @@ class SalatScreen extends StatelessWidget {
                                       ),
                                       const SizedBox(width: 5),
                                       Text(
-                                        salat.city.displayLabel,
+                                        cityLabel,
                                         style: const TextStyle(
                                           color: Colors.white,
                                           fontSize: 12,
@@ -247,7 +342,9 @@ class SalatScreen extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: Text(
-                                  salat.usingLiveApi ? 'LIVE' : 'OFFLINE',
+                                  salat.usingLiveApi
+                                      ? s.pick('LIVE', 'مباشر')
+                                      : s.pick('OFFLINE', 'محلي'),
                                   style: TextStyle(
                                     color: salat.usingLiveApi
                                         ? const Color(0xFF6EE7B7)
@@ -261,9 +358,9 @@ class SalatScreen extends StatelessWidget {
                             ],
                           ),
                           const SizedBox(height: 18),
-                          const Text(
-                            'NEXT PRAYER',
-                            style: TextStyle(
+                          Text(
+                            s.pick('NEXT PRAYER', 'الصلاة القادمة'),
+                            style: const TextStyle(
                               color: Color(0xFFF2DCA0),
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
@@ -279,7 +376,9 @@ class SalatScreen extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      '${next.prayer.nameEn} • ${next.prayer.nameAr}',
+                                      s.isArabic
+                                          ? next.prayer.nameAr
+                                          : '${next.prayer.nameEn} • ${next.prayer.nameAr}',
                                       style: const TextStyle(
                                         color: Colors.white,
                                         fontSize: 25,
@@ -289,7 +388,10 @@ class SalatScreen extends StatelessWidget {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      'At ${next.formattedPrayerTime} • ${next.enabled ? next.offsetLabel : 'Muted'}',
+                                      s.pick(
+                                        'At ${next.formattedPrayerTime} • ${next.enabled ? _offsetLabel(next, s) : 'Muted'}',
+                                        'الساعة ${next.formattedPrayerTime} • ${next.enabled ? _offsetLabel(next, s) : 'صامت'}',
+                                      ),
                                       style: const TextStyle(
                                         color: Colors.white70,
                                         fontSize: 13,
@@ -319,7 +421,7 @@ class SalatScreen extends StatelessWidget {
                     Row(
                       children: [
                         Text(
-                          "Today's Prayers",
+                          s.pick("Today's Prayers", 'صلوات اليوم'),
                           style: TextStyle(
                             color: p.textPrimary,
                             fontSize: 17,
@@ -328,7 +430,10 @@ class SalatScreen extends StatelessWidget {
                         ),
                         const Spacer(),
                         Text(
-                          'Tap time chip to alert before',
+                          s.pick(
+                            'Tap time chip to alert before',
+                            'اضغط على الشارة للتنبيه المسبق',
+                          ),
                           style: TextStyle(
                             color: p.textMuted,
                             fontSize: 11.5,
@@ -351,9 +456,11 @@ class SalatScreen extends StatelessWidget {
                               ),
                             _PrayerRow(
                               entry: entries[i],
+                              offsetLabel: _offsetLabel(entries[i], s),
                               isNext: entries[i].prayer == next.prayer,
                               icon: _iconForPrayer(entries[i].prayer),
                               palette: p,
+                              strings: s,
                               onToggle: (v) {
                                 HapticFeedback.selectionClick();
                                 salat.setPrayerEnabled(entries[i].prayer, v);
@@ -363,6 +470,7 @@ class SalatScreen extends StatelessWidget {
                                 salat,
                                 entries[i],
                                 p,
+                                s,
                               ),
                             ),
                           ],
@@ -371,9 +479,9 @@ class SalatScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 18),
 
-                    // Adhan Sound & Calculation Settings
+                    // Adhan Sound, Fine-Tune & Calculation Settings
                     Text(
-                      'Adhan & Calculation',
+                      s.pick('Adhan & Calculation', 'الأذان وطريقة الحساب'),
                       style: TextStyle(
                         color: p.textPrimary,
                         fontSize: 17,
@@ -383,15 +491,17 @@ class SalatScreen extends StatelessWidget {
                     const SizedBox(height: 10),
                     GlassCard(
                       padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Column(
-                        children: [
-                          SwitchListTile(
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: Column(
+                          children: [
+                            SwitchListTile(
                             secondary: Icon(
                               Icons.volume_up_rounded,
                               color: p.emerald,
                             ),
                             title: Text(
-                              'Play Adhan Sound',
+                              s.pick('Play Adhan Sound', 'تشغيل صوت الأذان'),
                               style: TextStyle(
                                 color: p.textPrimary,
                                 fontWeight: FontWeight.w700,
@@ -399,7 +509,10 @@ class SalatScreen extends StatelessWidget {
                               ),
                             ),
                             subtitle: Text(
-                              'Makkah Adhan at prayer time (chime for pre-alerts)',
+                              s.pick(
+                                'Makkah Adhan at prayer time (chime for pre-alerts)',
+                                'أذان مكة وقت الصلاة (نغمة خفيفة للتنبيه المسبق)',
+                              ),
                               style: TextStyle(
                                 color: p.textSecondary,
                                 fontSize: 12,
@@ -413,13 +526,113 @@ class SalatScreen extends StatelessWidget {
                             },
                           ),
                           Divider(height: 1, color: p.divider),
+                          // Time Fine-Tune (±10 min)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.tune_rounded,
+                                  color: p.emerald,
+                                  size: 22,
+                                ),
+                                const SizedBox(width: 14),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        s.pick(
+                                          'Time Fine-Tune',
+                                          'ضبط التوقيت الدقيق',
+                                        ),
+                                        style: TextStyle(
+                                          color: p.textPrimary,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 14.5,
+                                        ),
+                                      ),
+                                      Text(
+                                        s.pick(
+                                          'Match your local mosque (±10 min)',
+                                          'مطابقة مسجدك المحلي (±10 دقائق)',
+                                        ),
+                                        style: TextStyle(
+                                          color: p.textSecondary,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: p.surfaceElevated,
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(color: p.glassBorder),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      _TuneStepButton(
+                                        icon: Icons.remove_rounded,
+                                        enabled: tuneMinutes > -10,
+                                        palette: p,
+                                        onTap: () {
+                                          HapticFeedback.selectionClick();
+                                          salat.setTimeAdjustmentMinutes(
+                                            tuneMinutes - 1,
+                                          );
+                                        },
+                                      ),
+                                      SizedBox(
+                                        width: 52,
+                                        child: Text(
+                                          _formatAdjustment(tuneMinutes, s),
+                                          textAlign: TextAlign.center,
+                                          style: TextStyle(
+                                            color: tuneMinutes == 0
+                                                ? p.textPrimary
+                                                : p.emerald,
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 12,
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                      _TuneStepButton(
+                                        icon: Icons.add_rounded,
+                                        enabled: tuneMinutes < 10,
+                                        palette: p,
+                                        onTap: () {
+                                          HapticFeedback.selectionClick();
+                                          salat.setTimeAdjustmentMinutes(
+                                            tuneMinutes + 1,
+                                          );
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Divider(height: 1, color: p.divider),
                           ListTile(
                             leading: Icon(
                               Icons.calculate_outlined,
                               color: p.gold,
                             ),
                             title: Text(
-                              'Calculation Method',
+                              s.pick('Calculation Method', 'طريقة الحساب'),
                               style: TextStyle(
                                 color: p.textPrimary,
                                 fontWeight: FontWeight.w700,
@@ -437,7 +650,8 @@ class SalatScreen extends StatelessWidget {
                               Icons.chevron_right_rounded,
                               color: p.textMuted,
                             ),
-                            onTap: () => _openMethodPicker(context, salat, p),
+                            onTap: () =>
+                                _openMethodPicker(context, salat, p, s),
                           ),
                           Divider(height: 1, color: p.divider),
                           Padding(
@@ -461,9 +675,9 @@ class SalatScreen extends StatelessWidget {
                                       Icons.play_arrow_rounded,
                                       size: 20,
                                     ),
-                                    label: const Text(
-                                      'Test Adhan',
-                                      style: TextStyle(
+                                    label: Text(
+                                      s.pick('Test Adhan', 'تجربة الأذان'),
+                                      style: const TextStyle(
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
@@ -484,13 +698,14 @@ class SalatScreen extends StatelessWidget {
                                     Icons.stop_rounded,
                                     size: 18,
                                   ),
-                                  label: const Text('Stop'),
+                                  label: Text(s.pick('Stop', 'إيقاف')),
                                 ),
                               ],
                             ),
                           ),
                         ],
                       ),
+                    ),
                     ),
                     if (salat.statusNote != null) ...[
                       const SizedBox(height: 12),
@@ -518,6 +733,7 @@ class SalatScreen extends StatelessWidget {
     SalatService salat,
     SalatScheduleEntry entry,
     SakinahColors p,
+    AppStrings s,
   ) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -533,7 +749,10 @@ class SalatScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                '${entry.prayer.nameEn} Reminder (${entry.prayer.nameAr})',
+                s.pick(
+                  '${entry.prayer.nameEn} Reminder (${entry.prayer.nameAr})',
+                  'تذكير صلاة ${entry.prayer.nameAr}',
+                ),
                 style: TextStyle(
                   color: p.textPrimary,
                   fontSize: 17,
@@ -542,7 +761,10 @@ class SalatScreen extends StatelessWidget {
               ),
               const SizedBox(height: 4),
               Text(
-                'Choose when Sakinah alerts you for ${entry.prayer.nameEn} (${entry.formattedPrayerTime}).',
+                s.pick(
+                  'Choose when Sakinah alerts you for ${entry.prayer.nameEn} (${entry.formattedPrayerTime}).',
+                  'اختر متى ينبّهك سكينة لصلاة ${entry.prayer.nameAr} (${entry.formattedPrayerTime}).',
+                ),
                 style: TextStyle(color: p.textSecondary, fontSize: 12.5),
               ),
               const SizedBox(height: 14),
@@ -563,8 +785,14 @@ class SalatScreen extends StatelessWidget {
                   ),
                   title: Text(
                     mins == 0
-                        ? 'At Adhan time (Exact)'
-                        : '$mins minutes before Adhan',
+                        ? s.pick(
+                            'At Adhan time (Exact)',
+                            'عند وقت الأذان (بالضبط)',
+                          )
+                        : s.pick(
+                            '$mins minutes before Adhan',
+                            'قبل الأذان بـ $mins دقيقة',
+                          ),
                     style: TextStyle(
                       color: p.textPrimary,
                       fontWeight: FontWeight.w700,
@@ -589,6 +817,7 @@ class SalatScreen extends StatelessWidget {
     BuildContext context,
     SalatService salat,
     SakinahColors p,
+    AppStrings s,
   ) async {
     await showModalBottomSheet<void>(
       context: context,
@@ -604,7 +833,7 @@ class SalatScreen extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               child: Text(
-                'Calculation Method',
+                s.pick('Calculation Method', 'طريقة الحساب'),
                 style: TextStyle(
                   color: p.textPrimary,
                   fontSize: 17,
@@ -659,26 +888,74 @@ class SalatScreen extends StatelessWidget {
   }
 }
 
+class _TuneStepButton extends StatelessWidget {
+  const _TuneStepButton({
+    required this.icon,
+    required this.enabled,
+    required this.palette,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final bool enabled;
+  final SakinahColors palette;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = palette;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(
+            color: enabled
+                ? p.emerald.withValues(alpha: 0.16)
+                : Colors.transparent,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            icon,
+            size: 16,
+            color: enabled ? p.emerald : p.textMuted.withValues(alpha: 0.5),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _PrayerRow extends StatelessWidget {
   const _PrayerRow({
     required this.entry,
+    required this.offsetLabel,
     required this.isNext,
     required this.icon,
     required this.palette,
+    required this.strings,
     required this.onToggle,
     required this.onTapOffset,
   });
 
   final SalatScheduleEntry entry;
+  final String offsetLabel;
   final bool isNext;
   final IconData icon;
   final SakinahColors palette;
+  final AppStrings strings;
   final ValueChanged<bool> onToggle;
   final VoidCallback onTapOffset;
 
   @override
   Widget build(BuildContext context) {
     final p = palette;
+    final s = strings;
+    final accentGold = p.isDark ? p.goldSoft : p.gold;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
       color: isNext ? p.emerald.withValues(alpha: 0.08) : Colors.transparent,
@@ -693,7 +970,7 @@ class _PrayerRow extends StatelessWidget {
             ),
             child: Icon(
               icon,
-              color: isNext ? p.emerald : p.goldSoft,
+              color: isNext ? p.emerald : accentGold,
               size: 20,
             ),
           ),
@@ -705,7 +982,7 @@ class _PrayerRow extends StatelessWidget {
                 Row(
                   children: [
                     Text(
-                      entry.prayer.nameEn,
+                      s.isArabic ? entry.prayer.nameAr : entry.prayer.nameEn,
                       style: TextStyle(
                         color: p.textPrimary,
                         fontWeight: FontWeight.w800,
@@ -714,7 +991,7 @@ class _PrayerRow extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      entry.prayer.nameAr,
+                      s.isArabic ? entry.prayer.nameEn : entry.prayer.nameAr,
                       style: TextStyle(
                         color: isNext ? p.emerald : p.textSecondary,
                         fontSize: 13.5,
@@ -743,10 +1020,10 @@ class _PrayerRow extends StatelessWidget {
                       ),
                     ),
                     child: Text(
-                      entry.offsetLabel,
+                      offsetLabel,
                       style: TextStyle(
                         color: entry.minutesBefore > 0
-                            ? p.goldSoft
+                            ? accentGold
                             : p.textSecondary,
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
@@ -812,6 +1089,7 @@ class _CityPickerSheetState extends State<_CityPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final p = widget.palette;
+    final s = AppStrings.of(context);
     final maxH = MediaQuery.sizeOf(context).height * 0.78;
     return SafeArea(
       child: ConstrainedBox(
@@ -829,7 +1107,7 @@ class _CityPickerSheetState extends State<_CityPickerSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Choose Your City',
+                      s.pick('Choose Your City', 'اختر مدينتك'),
                       style: TextStyle(
                         color: p.textPrimary,
                         fontSize: 18,
@@ -842,7 +1120,10 @@ class _CityPickerSheetState extends State<_CityPickerSheet> {
                       style: TextStyle(color: p.textPrimary),
                       onChanged: _onSearch,
                       decoration: InputDecoration(
-                        hintText: 'Search Tunis, Makkah, Paris, London...',
+                        hintText: s.pick(
+                          'Search Tunis, Makkah, Paris, London...',
+                          'ابحث عن تونس، مكة، باريس، لندن...',
+                        ),
                         hintStyle: TextStyle(color: p.textMuted),
                         prefixIcon: Icon(Icons.search_rounded, color: p.emerald),
                         suffixIcon: _searching
@@ -874,7 +1155,8 @@ class _CityPickerSheetState extends State<_CityPickerSheet> {
                   shrinkWrap: true,
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
                   itemCount: _cities.length,
-                  separatorBuilder: (_, _) => Divider(height: 1, color: p.divider),
+                  separatorBuilder: (_, _) =>
+                      Divider(height: 1, color: p.divider),
                   itemBuilder: (_, idx) {
                     final city = _cities[idx];
                     final selected = city.id == widget.salat.city.id;

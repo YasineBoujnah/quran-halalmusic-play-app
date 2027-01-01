@@ -120,16 +120,34 @@ class SalatScheduleEntry {
   String get offsetLabel =>
       minutesBefore <= 0 ? 'At Adhan' : '${minutesBefore}m before';
 
-  Map<String, dynamic> toAlarmJson({required String cityName, required bool playAdhan}) {
-    final title = minutesBefore <= 0
-        ? '${prayer.nameEn} • ${prayer.nameAr}'
-        : '${prayer.nameEn} in $minutesBefore min • ${prayer.nameAr}';
-    final body = minutesBefore <= 0
-        ? 'حيّ على الصلاة — Time for ${prayer.nameEn} in $cityName ($formattedPrayerTime)'
-        : '${prayer.nameEn} at $formattedPrayerTime in $cityName';
+  Map<String, dynamic> toAlarmJson({
+    required String cityName,
+    required bool playAdhan,
+    String language = 'en',
+  }) {
+    final isArabic = language == 'ar';
+    final title = isArabic
+        ? (minutesBefore <= 0
+              ? 'أذان ${prayer.nameAr} • ${prayer.nameEn}'
+              : 'تذكير ${prayer.nameAr} بعد $minutesBefore د')
+        : (minutesBefore <= 0
+              ? '${prayer.nameEn} • ${prayer.nameAr}'
+              : '${prayer.nameEn} in $minutesBefore min • ${prayer.nameAr}');
+    final body = isArabic
+        ? (minutesBefore <= 0
+              ? 'حيّ على الصلاة — حان وقت ${prayer.nameAr} في $cityName ($formattedPrayerTime)'
+              : 'صلاة ${prayer.nameAr} الساعة $formattedPrayerTime في $cityName')
+        : (minutesBefore <= 0
+              ? 'حيّ على الصلاة — Time for ${prayer.nameEn} in $cityName ($formattedPrayerTime)'
+              : '${prayer.nameEn} at $formattedPrayerTime in $cityName');
     return {
       'id': 4100 + prayer.index,
       'prayerId': prayer.id,
+      'prayerNameEn': prayer.nameEn,
+      'prayerNameAr': prayer.nameAr,
+      'formattedTime': formattedPrayerTime,
+      'cityName': cityName,
+      'language': isArabic ? 'ar' : 'en',
       'triggerAtMillis': triggerTime.millisecondsSinceEpoch,
       'title': title,
       'body': body,

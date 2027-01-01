@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../core/l10n/app_strings.dart';
 import '../core/theme/app_theme.dart';
 import '../models/audio_models.dart';
 import '../services/audio_player_service.dart';
@@ -159,6 +160,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final palette = AppTheme.palette(context);
     final catalog = context.watch<CatalogProvider>();
     final player = context.read<AudioPlayerService>();
@@ -194,6 +196,7 @@ class _SearchScreenState extends State<SearchScreen> {
           children: [
             _buildHeaderAndBar(
               context,
+              s: s,
               palette: palette,
               catalog: catalog,
               settings: settings,
@@ -222,6 +225,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     ? _buildDiscoveryBody(
                         context,
                         key: const ValueKey('search-discovery'),
+                        s: s,
                         palette: palette,
                         catalog: catalog,
                         recentSearches: recentSearches,
@@ -231,6 +235,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     : _buildResultsBody(
                         context,
                         key: ValueKey('search-results-${_scope.name}'),
+                        s: s,
                         palette: palette,
                         catalog: catalog,
                         player: player,
@@ -246,6 +251,7 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Widget _buildHeaderAndBar(
     BuildContext context, {
+    required AppStrings s,
     required SakinahColors palette,
     required CatalogProvider catalog,
     required SettingsService? settings,
@@ -263,7 +269,7 @@ class _SearchScreenState extends State<SearchScreen> {
           Row(
             children: [
               Text(
-                'Search',
+                s.pick('Search', 'بحث'),
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                   color: palette.textPrimary,
                   fontSize: 26,
@@ -290,7 +296,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      'Smart Search',
+                      s.pick('Smart Search', 'بحث ذكي'),
                       style: TextStyle(
                         color: palette.emerald,
                         fontSize: 11.5,
@@ -349,7 +355,10 @@ class _SearchScreenState extends State<SearchScreen> {
                   }
                 },
                 decoration: InputDecoration(
-                  hintText: 'Surah, number, reciter, mood or Arabic...',
+                  hintText: s.pick(
+                    'Surah, number, reciter, mood or Arabic...',
+                    'سورة، رقمها، قارئ، مزاج أو كلمة عربية...',
+                  ),
                   hintStyle: TextStyle(
                     color: palette.textMuted,
                     fontSize: 13.8,
@@ -361,7 +370,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   ),
                   suffixIcon: hasQuery
                       ? IconButton(
-                          tooltip: 'Clear search',
+                          tooltip: s.pick('Clear search', 'مسح البحث'),
                           icon: Icon(
                             Icons.close_rounded,
                             color: palette.textSecondary,
@@ -423,7 +432,7 @@ class _SearchScreenState extends State<SearchScreen> {
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          item.$2,
+                          _scopeLabel(s, item.$1, item.$2),
                           style: TextStyle(
                             color: selected
                                 ? palette.onAccent
@@ -494,9 +503,63 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
+  String _scopeLabel(AppStrings s, SearchScope scope, String fallback) {
+    switch (scope) {
+      case SearchScope.all:
+        return s.pick('All', 'الكل');
+      case SearchScope.surahs:
+        return s.pick('Surahs', 'السور');
+      case SearchScope.reciters:
+        return s.pick('Reciters', 'القرّاء');
+      case SearchScope.halal:
+        return s.pick('Halal', 'أناشيد');
+      case SearchScope.playlists:
+        return s.pick('Playlists', 'قوائم');
+    }
+  }
+
+  String _moodTitle(AppStrings s, _MoodShortcut mood) {
+    switch (mood.query) {
+      case 'sleep':
+        return s.pick('Sleep & Peace', 'نوم وسكينة');
+      case 'friday':
+        return s.pick('Friday Sunnah', 'سنن الجمعة');
+      case 'morning':
+        return s.pick('Morning Barakah', 'بركة الصباح');
+      case 'epic':
+        return s.pick('Epic Halal Hits', 'أناشيد مميزة');
+      case 'calm':
+        return s.pick('Calm Dhikr', 'ذكر وهدوء');
+      case 'tajweed':
+        return s.pick('Tajweed Masters', 'أعلام التجويد');
+      default:
+        return mood.title;
+    }
+  }
+
+  String _moodSubtitle(AppStrings s, _MoodShortcut mood) {
+    switch (mood.query) {
+      case 'sleep':
+        return s.pick('Al-Mulk, Ar-Rahman', 'الملك والرحمن');
+      case 'friday':
+        return s.pick('Surah Al-Kahf', 'سورة الكهف');
+      case 'morning':
+        return s.pick('Yaseen & Protection', 'يس والأذكار');
+      case 'epic':
+        return s.pick('Darbuna & Trending', 'دربنا والأكثر استماعاً');
+      case 'calm':
+        return s.pick('Focus & Serenity', 'تركيز وطمأنينة');
+      case 'tajweed':
+        return s.pick('Haramain & Classics', 'الحرمين والروائع');
+      default:
+        return mood.subtitle;
+    }
+  }
+
   Widget _buildDiscoveryBody(
     BuildContext context, {
     required Key key,
+    required AppStrings s,
     required SakinahColors palette,
     required CatalogProvider catalog,
     required List<String> recentSearches,
@@ -518,7 +581,7 @@ class _SearchScreenState extends State<SearchScreen> {
               child: Row(
                 children: [
                   Text(
-                    'Recent Searches',
+                    s.pick('Recent Searches', 'عمليات البحث الأخيرة'),
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       color: palette.textPrimary,
                       fontWeight: FontWeight.w700,
@@ -528,7 +591,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   TextButton(
                     onPressed: () => settings?.clearRecentSearches(),
                     child: Text(
-                      'Clear',
+                      s.pick('Clear', 'مسح'),
                       style: TextStyle(
                         color: palette.textMuted,
                         fontSize: 12.5,
@@ -599,7 +662,7 @@ class _SearchScreenState extends State<SearchScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 16, 18, 10),
             child: Text(
-              'Explore by Mood',
+              s.pick('Explore by Mood', 'استكشف حسب الحالة'),
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 color: palette.textPrimary,
               ),
@@ -662,7 +725,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Text(
-                              mood.title,
+                              _moodTitle(s, mood),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -673,7 +736,7 @@ class _SearchScreenState extends State<SearchScreen> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              mood.subtitle,
+                              _moodSubtitle(s, mood),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
@@ -697,7 +760,7 @@ class _SearchScreenState extends State<SearchScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 20, 18, 10),
             child: Text(
-              'Featured Reciters',
+              s.pick('Featured Reciters', 'قرّاء مميزون'),
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 color: palette.textPrimary,
               ),
@@ -757,7 +820,7 @@ class _SearchScreenState extends State<SearchScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
             child: Text(
-              'Browse',
+              s.pick('Browse', 'تصفّح'),
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 color: palette.textPrimary,
               ),
@@ -790,6 +853,7 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget _buildResultsBody(
     BuildContext context, {
     required Key key,
+    required AppStrings s,
     required SakinahColors palette,
     required CatalogProvider catalog,
     required AudioPlayerService player,
@@ -820,7 +884,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'No matches found',
+                        s.pick('No matches found', 'لا توجد نتائج مطابقة'),
                         style: TextStyle(
                           color: palette.textPrimary,
                           fontWeight: FontWeight.w700,
@@ -829,7 +893,10 @@ class _SearchScreenState extends State<SearchScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Try a Surah number like "36", an Arabic word, or a mood like "sleep".',
+                        s.pick(
+                          'Try a Surah number like "36", an Arabic word, or a mood like "sleep".',
+                          'جرّب رقم سورة مثل "36" أو كلمة عربية أو مزاجاً مثل "نوم".',
+                        ),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: palette.textSecondary,
@@ -931,7 +998,10 @@ class _SearchScreenState extends State<SearchScreen> {
                             ),
                           ),
                           Text(
-                            '${result.totalCount} smart matches for "${result.query}"',
+                            s.pick(
+                              '${result.totalCount} smart matches for "${result.query}"',
+                              '${result.totalCount} نتيجة ذكية لـ "${result.query}"',
+                            ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -952,7 +1022,7 @@ class _SearchScreenState extends State<SearchScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 14, 18, 8),
               child: Text(
-                'Reciters',
+                s.pick('Reciters', 'القرّاء'),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   color: palette.textPrimary,
                   fontWeight: FontWeight.w800,
@@ -1023,7 +1093,10 @@ class _SearchScreenState extends State<SearchScreen> {
                                 ],
                                 const SizedBox(height: 2),
                                 Text(
-                                  '${reciter.surahTotal} Surahs',
+                                  s.pick(
+                                    '${reciter.surahTotal} Surahs',
+                                    '${reciter.surahTotal} سورة',
+                                  ),
                                   style: TextStyle(
                                     color: palette.textMuted,
                                     fontSize: 11,
@@ -1066,7 +1139,7 @@ class _SearchScreenState extends State<SearchScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
               child: Text(
-                'Playlists',
+                s.pick('Playlists', 'قوائم التشغيل'),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   color: palette.textPrimary,
                   fontWeight: FontWeight.w800,
@@ -1103,7 +1176,7 @@ class _SearchScreenState extends State<SearchScreen> {
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
               child: Text(
-                'Tracks',
+                s.pick('Tracks', 'المقاطع'),
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   color: palette.textPrimary,
                   fontWeight: FontWeight.w800,
@@ -1274,7 +1347,9 @@ class _PlaylistVisualCard extends StatelessWidget {
                         ),
                       ),
                       child: Text(
-                        playlist.kind == AudioKind.quran ? 'QURAN' : 'HALAL',
+                        playlist.kind == AudioKind.quran
+                            ? AppStrings.of(context).pick('QURAN', 'قرآن')
+                            : AppStrings.of(context).pick('HALAL', 'أناشيد'),
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 9.5,

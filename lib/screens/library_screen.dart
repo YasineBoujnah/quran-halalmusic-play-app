@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/l10n/app_strings.dart';
 import '../core/theme/app_theme.dart';
 import '../models/audio_models.dart';
 import '../services/auth_sync_service.dart';
@@ -20,13 +21,14 @@ import 'settings_screen.dart';
 import 'subscription_screen.dart';
 
 /// Streamlined, frosted glass Library screen with quick-access cards,
-/// Settings entry points, playlists, and full Dark/Light adaptation.
+/// Settings & Salat entry points, playlists, and full Dark/Light + EN/AR support.
 class LibraryScreen extends StatelessWidget {
   const LibraryScreen({super.key});
 
   Future<void> _promptCreatePlaylist(
     BuildContext context,
     StorageService storage,
+    AppStrings s,
   ) async {
     final controller = TextEditingController();
     final outerP = AppTheme.palette(context);
@@ -41,7 +43,7 @@ class LibraryScreen extends StatelessWidget {
             borderRadius: BorderRadius.circular(20),
           ),
           title: Text(
-            'New Playlist',
+            s.pick('New Playlist', 'قائمة جديدة'),
             style: TextStyle(color: p.textPrimary),
           ),
           content: TextField(
@@ -49,7 +51,7 @@ class LibraryScreen extends StatelessWidget {
             autofocus: true,
             style: TextStyle(color: p.textPrimary),
             decoration: InputDecoration(
-              hintText: 'Playlist name',
+              hintText: s.pick('Playlist name', 'اسم القائمة'),
               hintStyle: TextStyle(color: p.textMuted),
             ),
           ),
@@ -57,7 +59,7 @@ class LibraryScreen extends StatelessWidget {
             TextButton(
               onPressed: () => Navigator.pop(ctx),
               child: Text(
-                'Cancel',
+                s.pick('Cancel', 'إلغاء'),
                 style: TextStyle(color: p.textSecondary),
               ),
             ),
@@ -70,7 +72,7 @@ class LibraryScreen extends StatelessWidget {
                 await storage.createPlaylist(controller.text);
                 if (ctx.mounted) Navigator.pop(ctx);
               },
-              child: const Text('Create'),
+              child: Text(s.pick('Create', 'إنشاء')),
             ),
           ],
         );
@@ -82,6 +84,7 @@ class LibraryScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppTheme.palette(context);
+    final s = AppStrings.of(context);
     final storage = context.watch<StorageService>();
     final catalog = context.watch<CatalogProvider>();
     final downloads = context.watch<DownloadService>();
@@ -93,9 +96,12 @@ class LibraryScreen extends StatelessWidget {
 
     final downloadedPlaylist = AudioPlaylist(
       id: 'library-downloaded',
-      title: 'Offline',
-      subtitle: 'Saved on device',
-      description: 'Offline Surahs & Halal tracks.',
+      title: s.pick('Offline', 'دون إنترنت'),
+      subtitle: s.pick('Saved on device', 'محفوظ على الجهاز'),
+      description: s.pick(
+        'Offline Surahs & Halal tracks.',
+        'سور وأناشيد محفوظة للاستماع دون إنترنت.',
+      ),
       kind: AudioKind.quran,
       accentHex: 0xFF059669,
       secondaryHex: 0xFF022C22,
@@ -111,9 +117,9 @@ class LibraryScreen extends StatelessWidget {
 
     final likedPlaylist = AudioPlaylist(
       id: 'library-liked',
-      title: 'Liked',
-      subtitle: 'Favorites',
-      description: 'Your saved favorites.',
+      title: s.pick('Liked', 'المفضلة'),
+      subtitle: s.pick('Favorites', 'المحفوظات'),
+      description: s.pick('Your saved favorites.', 'مقاطعك المفضلة.'),
       kind: AudioKind.quran,
       accentHex: 0xFF22C58B,
       secondaryHex: 0xFF064E3B,
@@ -123,9 +129,9 @@ class LibraryScreen extends StatelessWidget {
 
     final recentPlaylist = AudioPlaylist(
       id: 'library-recent',
-      title: 'Recent',
-      subtitle: 'History',
-      description: 'Recently played tracks.',
+      title: s.pick('Recent', 'الأخيرة'),
+      subtitle: s.pick('History', 'السجل'),
+      description: s.pick('Recently played tracks.', 'المقاطع المشغّلة مؤخرًا.'),
       kind: AudioKind.halalMusic,
       accentHex: 0xFFE2C275,
       secondaryHex: 0xFF5A4212,
@@ -147,7 +153,7 @@ class LibraryScreen extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Your Library',
+                    s.pick('Your Library', 'مكتبتي'),
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                       fontSize: 25,
                       color: p.textPrimary,
@@ -162,7 +168,7 @@ class LibraryScreen extends StatelessWidget {
                     AppTheme.smoothRoute<void>(const SettingsScreen()),
                   ),
                   child: Tooltip(
-                    message: 'Settings',
+                    message: s.pick('Settings', 'الإعدادات'),
                     child: Icon(
                       Icons.settings_outlined,
                       color: p.textPrimary,
@@ -177,9 +183,9 @@ class LibraryScreen extends StatelessWidget {
                   padding: const EdgeInsets.all(10),
                   fillColor: p.emerald.withValues(alpha: 0.14),
                   borderColor: p.emerald.withValues(alpha: 0.32),
-                  onTap: () => _promptCreatePlaylist(context, storage),
+                  onTap: () => _promptCreatePlaylist(context, storage, s),
                   child: Tooltip(
-                    message: 'New Playlist',
+                    message: s.pick('New Playlist', 'قائمة جديدة'),
                     child: Icon(
                       Icons.add_rounded,
                       color: p.emerald,
@@ -196,7 +202,7 @@ class LibraryScreen extends StatelessWidget {
               children: [
                 Expanded(
                   child: _QuickCollectionCard(
-                    title: 'Liked',
+                    title: s.pick('Liked', 'المفضلة'),
                     count: likedTracks.length,
                     icon: Icons.favorite_rounded,
                     accent: p.emerald,
@@ -211,7 +217,7 @@ class LibraryScreen extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: _QuickCollectionCard(
-                      title: 'Offline',
+                      title: s.pick('Offline', 'دون إنترنت'),
                       count: downloads.downloadedTracks.length,
                       icon: Icons.download_done_rounded,
                       accent: const Color(0xFF14B8A6),
@@ -226,7 +232,7 @@ class LibraryScreen extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: _QuickCollectionCard(
-                    title: 'Recent',
+                    title: s.pick('Recent', 'الأخيرة'),
                     count: storage.recentTracks.length,
                     icon: Icons.history_rounded,
                     accent: accentGold,
@@ -261,10 +267,10 @@ class LibraryScreen extends StatelessWidget {
                           ),
                     title: authSync.isSignedIn
                         ? authSync.account!.displayName
-                        : 'Sign In',
+                        : s.pick('Sign In', 'تسجيل الدخول'),
                     subtitle: authSync.isSignedIn
                         ? authSync.account!.email
-                        : 'Sync across devices',
+                        : s.pick('Sync across devices', 'المزامنة عبر أجهزتك'),
                     onTap: () => Navigator.of(context).push(
                       AppTheme.smoothRoute<void>(
                         authSync.isSignedIn
@@ -291,10 +297,18 @@ class LibraryScreen extends StatelessWidget {
                         size: 20,
                       ),
                     ),
-                    title: hasSub ? 'Sakinah Plus • Active' : 'Sakinah Plus',
+                    title: hasSub
+                        ? s.pick('Sakinah Plus • Active', 'سكينة بلس • مفعّل')
+                        : s.pick('Sakinah Plus', 'سكينة بلس'),
                     subtitle: hasSub
-                        ? 'Ad-free & offline active'
-                        : 'No ads & downloads',
+                        ? s.pick(
+                            'Ad-free & offline active',
+                            'بدون إعلانات وتحميل دون إنترنت مفعّل',
+                          )
+                        : s.pick(
+                            'No ads & downloads',
+                            'بدون إعلانات وتحميل مفتوح',
+                          ),
                     onTap: () => Navigator.of(context).push(
                       AppTheme.smoothRoute<void>(const SubscriptionScreen()),
                     ),
@@ -315,8 +329,11 @@ class LibraryScreen extends StatelessWidget {
                         size: 20,
                       ),
                     ),
-                    title: 'Settings',
-                    subtitle: 'Theme, glass & playback',
+                    title: s.pick('Settings', 'الإعدادات'),
+                    subtitle: s.pick(
+                      'Theme, glass & playback',
+                      'المظهر واللغة والتشغيل',
+                    ),
                     onTap: () => Navigator.of(context).push(
                       AppTheme.smoothRoute<void>(const SettingsScreen()),
                     ),
@@ -330,15 +347,15 @@ class LibraryScreen extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Playlists',
+                  s.pick('Playlists', 'قوائم التشغيل'),
                   style: Theme.of(
                     context,
                   ).textTheme.titleLarge?.copyWith(color: p.textPrimary),
                 ),
                 TextButton(
-                  onPressed: () => _promptCreatePlaylist(context, storage),
+                  onPressed: () => _promptCreatePlaylist(context, storage, s),
                   child: Text(
-                    '+ New',
+                    s.pick('+ New', '+ جديد'),
                     style: TextStyle(
                       color: p.emerald,
                       fontWeight: FontWeight.w700,
@@ -356,7 +373,7 @@ class LibraryScreen extends StatelessWidget {
                   horizontal: 18,
                   vertical: 20,
                 ),
-                onTap: () => _promptCreatePlaylist(context, storage),
+                onTap: () => _promptCreatePlaylist(context, storage, s),
                 child: Row(
                   children: [
                     Icon(
@@ -367,7 +384,10 @@ class LibraryScreen extends StatelessWidget {
                     const SizedBox(width: 14),
                     Expanded(
                       child: Text(
-                        'Create your first playlist',
+                        s.pick(
+                          'Create your first playlist',
+                          'أنشئ أول قائمة تشغيل لك',
+                        ),
                         style: TextStyle(
                           color: p.textPrimary,
                           fontWeight: FontWeight.w700,
@@ -389,8 +409,11 @@ class LibraryScreen extends StatelessWidget {
                     final built = AudioPlaylist(
                       id: userPl.id,
                       title: userPl.name,
-                      subtitle: 'Custom Playlist',
-                      description: 'Your personal Sakinah collection.',
+                      subtitle: s.pick('Custom Playlist', 'قائمة مخصّصة'),
+                      description: s.pick(
+                        'Your personal Sakinah collection.',
+                        'مجموعتك الشخصية في سكينة.',
+                      ),
                       kind: tracks.isNotEmpty
                           ? tracks.first.kind
                           : AudioKind.quran,
@@ -440,7 +463,10 @@ class LibraryScreen extends StatelessWidget {
                                     ),
                                   ),
                                   Text(
-                                    '${tracks.length} tracks',
+                                    s.pick(
+                                      '${tracks.length} tracks',
+                                      '${tracks.length} مقطع',
+                                    ),
                                     style: TextStyle(
                                       color: p.textSecondary,
                                       fontSize: 12,
@@ -484,7 +510,10 @@ class LibraryScreen extends StatelessWidget {
                   const SizedBox(width: 14),
                   Expanded(
                     child: Text(
-                      'Salat & Adhan (أذان الصلاة)',
+                      s.pick(
+                        'Salat & Adhan (أذان الصلاة)',
+                        'الصلاة والأذان ومواقيت اليوم',
+                      ),
                       style: TextStyle(
                         color: p.textPrimary,
                         fontSize: 14,
@@ -516,7 +545,10 @@ class LibraryScreen extends StatelessWidget {
                   const SizedBox(width: 14),
                   Expanded(
                     child: Text(
-                      'Privacy Policy & Terms',
+                      s.pick(
+                        'Privacy Policy & Terms',
+                        'سياسة الخصوصية والشروط',
+                      ),
                       style: TextStyle(
                         color: p.textPrimary,
                         fontSize: 14,

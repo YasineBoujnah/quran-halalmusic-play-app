@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:quran_app/core/config/auth_config.dart';
+import 'package:quran_app/core/l10n/app_strings.dart';
 import 'package:quran_app/main.dart';
+import 'package:quran_app/screens/salat_screen.dart';
 import 'package:quran_app/services/ad_service.dart';
 import 'package:quran_app/services/audio_player_service.dart';
 import 'package:quran_app/services/auth_sync_service.dart';
@@ -396,6 +398,68 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pumpAndSettle();
       expect(find.textContaining('Mulk'), findsWidgets);
+      expect(tester.takeException(), isNull);
+
+      deps.dispose();
+    },
+  );
+
+  testWidgets(
+    'SakinahApp opens Adhan screen from Home and toggles Arabic RTL / English LTR',
+    (WidgetTester tester) async {
+      final deps = await _createTestDeps();
+      await _pumpAppReady(tester, deps);
+
+      // Default language is English (LTR)
+      expect(deps.settings.language, AppLanguage.en);
+      expect(
+        Directionality.of(tester.element(find.byType(MainShell))),
+        TextDirection.ltr,
+      );
+
+      // Tap Home Adhan hero card -> opens SalatScreen with prayer schedule
+      await tester.tap(find.text('Adhan').first);
+      await tester.pumpAndSettle();
+      expect(find.byType(SalatScreen), findsOneWidget);
+      expect(find.textContaining('Fajr'), findsWidgets);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
+      await tester.pumpAndSettle();
+
+      // Open Library -> Settings and toggle Arabic (RTL), then back to English (LTR)
+      final dock = find.byKey(const Key('bottom-dock'));
+      await tester.tap(find.descendant(of: dock, matching: find.text('Library')));
+      await tester.pumpAndSettle();
+
+      final settingsButton = find.byIcon(Icons.settings_outlined);
+      if (settingsButton.evaluate().isNotEmpty) {
+        await tester.tap(settingsButton.first);
+      } else {
+        await tester.tap(find.text('Settings').first);
+      }
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('العربية').first);
+      await tester.pumpAndSettle();
+      expect(deps.settings.language, AppLanguage.ar);
+      expect(
+        Directionality.of(
+          tester.element(find.byType(MainShell, skipOffstage: false)),
+        ),
+        TextDirection.rtl,
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('English').first);
+      await tester.pumpAndSettle();
+      expect(deps.settings.language, AppLanguage.en);
+      expect(
+        Directionality.of(
+          tester.element(find.byType(MainShell, skipOffstage: false)),
+        ),
+        TextDirection.ltr,
+      );
       expect(tester.takeException(), isNull);
 
       deps.dispose();

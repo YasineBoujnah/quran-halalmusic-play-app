@@ -28,6 +28,7 @@ class SalatService extends ChangeNotifier {
   static const _playAdhanKey = 'sakinah_salat_play_adhan_v1';
   static const _cachedTimesKey = 'sakinah_salat_cached_times_v1';
   static const _cachedDateKey = 'sakinah_salat_cached_date_v1';
+  static const _tuneMinutesKey = 'sakinah_salat_tune_min_v1';
 
   static const List<int> offsetOptions = [0, 5, 10, 15, 30];
 
@@ -37,10 +38,14 @@ class SalatService extends ChangeNotifier {
 
   SharedPreferences? _prefs;
   bool _initialized = false;
+  bool _disposed = false;
   bool _loadingTimes = false;
   bool _notificationsEnabled = true;
+  bool _exactAlarmsAllowed = true;
   bool _usingLiveApi = false;
   bool _playAdhanSound = true;
+  int _timeAdjustmentMinutes = 0;
+  String _languageCode = 'en';
 
   SalatCity _city = SalatCities.defaultCity;
   SalatCalculationMethod _method = SalatCalculationMethod.tunisia;
@@ -60,12 +65,24 @@ class SalatService extends ChangeNotifier {
   bool get initialized => _initialized;
   bool get loadingTimes => _loadingTimes;
   bool get notificationsEnabled => _notificationsEnabled;
+  bool get exactAlarmsAllowed => _exactAlarmsAllowed;
   bool get usingLiveApi => _usingLiveApi;
   bool get playAdhanSound => _playAdhanSound;
+  int get timeAdjustmentMinutes => _timeAdjustmentMinutes;
+  String get languageCode => _languageCode;
   SalatCity get city => _city;
   SalatCalculationMethod get method => _method;
   String? get statusNote => _statusNote;
   DateTime get now => _now;
+
+  String get _localizedCityName =>
+      (_languageCode == 'ar' && _city.arabicName.isNotEmpty)
+      ? _city.arabicName
+      : _city.name;
+
+  DateTime _applyAdjustment(DateTime dt) => _timeAdjustmentMinutes == 0
+      ? dt
+      : dt.add(Duration(minutes: _timeAdjustmentMinutes));
 
   bool isEnabled(SalatPrayer prayer) => _enabled[prayer] ?? true;
   int minutesBefore(SalatPrayer prayer) => _minutesBefore[prayer] ?? 0;
@@ -74,7 +91,7 @@ class SalatService extends ChangeNotifier {
     for (final p in SalatPrayer.values)
       SalatScheduleEntry(
         prayer: p,
-        prayerTime: _todayTimes[p] ?? _fallbackTimeFor(p, _now),
+        prayerTime: _applyAdjustment(_todayTimes[p] ?? _fallbackTimeFor(p, _now)),
         enabled: isEnabled(p),
         minutesBefore: minutesBefore(p),
       ),
@@ -84,22 +101,26 @@ class SalatService extends ChangeNotifier {
   SalatScheduleEntry get nextPrayer {
     final current = _now;
     for (final p in SalatPrayer.values) {
-      final t = _todayTimes[p];
-      if (t != null && t.isAfter(current)) {
-        return SalatScheduleEntry(
-          prayer: p,
-          prayerTime: t,
-          enabled: isEnabled(p),
-          minutesBefore: minutesBefore(p),
-        );
+      final raw = _todayTimes[p];
+      if (raw != null) {
+        final t = _applyAdjustment(raw);
+        if (t.isAfter(current)) {
+          return SalatScheduleEntry(
+            prayer: p,
+            prayerTime: t,
+            enabled: isEnabled(p),
+            minutesBefore: minutesBefore(p),
+          );
+        }
       }
     }
-    final tomorrowFajr =
-        _tomorrowTimes[SalatPrayer.fajr] ??
-        _fallbackTimeFor(
-          SalatPrayer.fajr,
-          current.add(const Duration(days: 1)),
-        );
+    final tomorrowFajr = _applyAdjustment(
+      _tomorrowTimes[SalatPrayer.fajr] ??
+          _fallbackTimeFor(
+            SalatPrayer.fajr,
+            current.add(const Duration(days: 1)),
+          ),
+    );
     return SalatScheduleEntry(
       prayer: SalatPrayer.fajr,
       prayerTime: tomorrowFajr,
@@ -113,6 +134,12 @@ class SalatService extends ChangeNotifier {
     return diff.isNegative ? Duration.zero : diff;
   }
 
+  void _safeNotify() {
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
   Future<void> init() async {
     if (_initialized) return;
     if (!skipPrefsInit) {
@@ -123,11 +150,12 @@ class SalatService extends ChangeNotifier {
     }
     _recomputeOfflineTimes();
     _initialized = true;
-    notifyListeners();
+    _safeNotify();
 
     if (!skipPrefsInit) {
       _startClock();
       unawaited(_checkNotificationPermission());
+      unawaited(_checkExactAlarmPermission());
       unawaited(refreshPrayerTimes());
     }
   }
@@ -142,7 +170,7 @@ class SalatService extends ChangeNotifier {
         _recomputeOfflineTimes();
         unawaited(refreshPrayerTimes());
       }
-      notifyListeners();
+      _safeNotify();
     });
   }
 
@@ -165,6 +193,10 @@ class SalatService extends ChangeNotifier {
     }
 
     _playAdhanSound = prefs.getBool(_playAdhanKey) ?? true;
+    final savedTune = prefs.getInt(_tuneMinutesKey);
+    if (savedTune != null) {
+      _timeAdjustmentMinutes = savedTune.clamp(-10, 10);
+    }
 
     final enabledRaw = prefs.getString(_enabledMapKey);
     if (enabledRaw != null && enabledRaw.isNotEmpty) {
@@ -258,7 +290,7 @@ class SalatService extends ChangeNotifier {
     _usingLiveApi = false;
     _todayTimes = {};
     _recomputeOfflineTimes();
-    notifyListeners();
+    _safeNotify();
     await _prefs?.setString(_cityKey, jsonEncode(newCity.toJson()));
     await refreshPrayerTimes();
   }
@@ -269,14 +301,14 @@ class SalatService extends ChangeNotifier {
     _usingLiveApi = false;
     _todayTimes = {};
     _recomputeOfflineTimes();
-    notifyListeners();
+    _safeNotify();
     await _prefs?.setInt(_methodKey, newMethod.id);
     await refreshPrayerTimes();
   }
 
   Future<void> setPrayerEnabled(SalatPrayer prayer, bool enabled) async {
     _enabled[prayer] = enabled;
-    notifyListeners();
+    _safeNotify();
     await _saveEnabledMap();
     await syncNativeAlarms();
   }
@@ -284,7 +316,7 @@ class SalatService extends ChangeNotifier {
   Future<void> setMinutesBefore(SalatPrayer prayer, int minutes) async {
     final safe = minutes.clamp(0, 60);
     _minutesBefore[prayer] = safe;
-    notifyListeners();
+    _safeNotify();
     await _saveOffsetMap();
     await syncNativeAlarms();
   }
@@ -292,9 +324,28 @@ class SalatService extends ChangeNotifier {
   Future<void> setPlayAdhanSound(bool play) async {
     if (_playAdhanSound == play) return;
     _playAdhanSound = play;
-    notifyListeners();
+    _safeNotify();
     await _prefs?.setBool(_playAdhanKey, play);
     await syncNativeAlarms();
+  }
+
+  /// Fine-tunes every prayer time by -10..+10 minutes and resyncs native alarms.
+  Future<void> setTimeAdjustmentMinutes(int minutes) async {
+    final safe = minutes.clamp(-10, 10);
+    if (_timeAdjustmentMinutes == safe) return;
+    _timeAdjustmentMinutes = safe;
+    _safeNotify();
+    await _prefs?.setInt(_tuneMinutesKey, safe);
+    await syncNativeAlarms();
+  }
+
+  /// Updates the language used in native Adhan notifications and lock-screen UI.
+  void setLanguageCode(String code) {
+    final normalized = code == 'ar' ? 'ar' : 'en';
+    if (_languageCode == normalized) return;
+    _languageCode = normalized;
+    _safeNotify();
+    unawaited(syncNativeAlarms());
   }
 
   Future<void> _saveEnabledMap() async {
@@ -313,10 +364,10 @@ class SalatService extends ChangeNotifier {
 
   /// Fetches live prayer times from Aladhan API for today & falls back cleanly offline.
   Future<void> refreshPrayerTimes() async {
-    if (_loadingTimes) return;
+    if (_loadingTimes || _disposed) return;
     _loadingTimes = true;
     _statusNote = null;
-    notifyListeners();
+    _safeNotify();
 
     final httpClient = client ?? http.Client();
     try {
@@ -366,8 +417,11 @@ class SalatService extends ChangeNotifier {
     } finally {
       if (client == null) httpClient.close();
       _loadingTimes = false;
-      notifyListeners();
-      await syncNativeAlarms();
+      _safeNotify();
+      if (!_disposed) {
+        unawaited(_checkExactAlarmPermission());
+        await syncNativeAlarms();
+      }
     }
   }
 
@@ -437,14 +491,17 @@ class SalatService extends ChangeNotifier {
     for (final p in SalatPrayer.values) {
       if (!isEnabled(p)) continue;
       final offset = minutesBefore(p);
-      DateTime prayerDt = _todayTimes[p] ?? _fallbackTimeFor(p, reference);
+      DateTime prayerDt = _applyAdjustment(
+        _todayTimes[p] ?? _fallbackTimeFor(p, reference),
+      );
       var trigger = prayerDt.subtract(Duration(minutes: offset));
 
       // If today's trigger already passed, schedule tomorrow's occurrence.
       if (!trigger.isAfter(reference)) {
-        prayerDt =
-            _tomorrowTimes[p] ??
-            _fallbackTimeFor(p, reference.add(const Duration(days: 1)));
+        prayerDt = _applyAdjustment(
+          _tomorrowTimes[p] ??
+              _fallbackTimeFor(p, reference.add(const Duration(days: 1))),
+        );
         trigger = prayerDt.subtract(Duration(minutes: offset));
       }
 
@@ -454,7 +511,11 @@ class SalatService extends ChangeNotifier {
           prayerTime: prayerDt,
           enabled: true,
           minutesBefore: offset,
-        ).toAlarmJson(cityName: _city.name, playAdhan: _playAdhanSound),
+        ).toAlarmJson(
+          cityName: _localizedCityName,
+          playAdhan: _playAdhanSound,
+          language: _languageCode,
+        ),
       );
     }
     return alarms;
@@ -480,7 +541,7 @@ class SalatService extends ChangeNotifier {
         'requestNotificationPermission',
       );
       _notificationsEnabled = granted ?? true;
-      notifyListeners();
+      _safeNotify();
       return _notificationsEnabled;
     } catch (_) {
       return true;
@@ -495,17 +556,49 @@ class SalatService extends ChangeNotifier {
       );
       if (enabled != null && enabled != _notificationsEnabled) {
         _notificationsEnabled = enabled;
-        notifyListeners();
+        _safeNotify();
       }
+    } catch (_) {}
+  }
+
+  Future<void> _checkExactAlarmPermission() async {
+    if (kIsWeb || skipPlatformChannel) return;
+    try {
+      final allowed = await _platform.invokeMethod<bool>(
+        'canScheduleExactAlarms',
+      );
+      if (allowed != null && allowed != _exactAlarmsAllowed) {
+        _exactAlarmsAllowed = allowed;
+        _safeNotify();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> openExactAlarmSettings() async {
+    if (kIsWeb || skipPlatformChannel) return;
+    try {
+      await _platform.invokeMethod<bool>('openExactAlarmSettings');
     } catch (_) {}
   }
 
   Future<void> previewAdhan() async {
     if (kIsWeb || skipPlatformChannel) return;
+    final next = nextPrayer;
+    final isArabic = _languageCode == 'ar';
+    final cityLabel = _localizedCityName;
+    final title = isArabic
+        ? 'أذان ${next.prayer.nameAr} • ${next.prayer.nameEn}'
+        : '${next.prayer.nameEn} • أذان ${next.prayer.nameAr}';
+    final body = 'حيّ على الصلاة • $cityLabel (${next.formattedPrayerTime})';
     try {
       await _platform.invokeMethod<bool>('playAdhanPreview', {
-        'title': 'Adhan Preview • أذان الصلاة',
-        'body': 'Sakinah will alert you like this when prayer time arrives.',
+        'title': title,
+        'body': body,
+        'prayerNameEn': next.prayer.nameEn,
+        'prayerNameAr': next.prayer.nameAr,
+        'formattedTime': next.formattedPrayerTime,
+        'cityName': cityLabel,
+        'language': _languageCode,
       });
     } catch (_) {}
   }
@@ -638,6 +731,7 @@ class SalatService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _clockTimer?.cancel();
     _clockTimer = null;
     super.dispose();

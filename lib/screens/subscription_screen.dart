@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../core/config/auth_config.dart';
 import '../core/config/monetization_config.dart';
+import '../core/l10n/app_strings.dart';
 import '../core/theme/app_theme.dart';
 import '../services/auth_sync_service.dart';
 import '../services/download_access_service.dart';
@@ -51,19 +52,25 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         'https://play.google.com/store/account/subscriptions?sku=$sku&package=${AuthConfig.androidPackageName}';
 
     if (access.subscriptionSourceLabel == 'Admin Grant') {
+      final s = AppStrings.read(context);
       final p = AppTheme.palette(context);
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: p.surface,
           title: Text(
-            'Manage Sakinah Plus',
+            s.pick('Manage Sakinah Plus', 'إدارة سكينة بلس'),
             style: TextStyle(color: p.textPrimary, fontWeight: FontWeight.w800),
           ),
           content: Text(
-            'This plan is a complimentary Admin Grant (no automatic charge).\n\n'
-            'To change or remove it, contact yassineboujnah567@gmail.com. '
-            'For billed Google Play subscriptions, tap Open Play Store below.',
+            s.pick(
+              'This plan is a complimentary Admin Grant (no automatic charge).\n\n'
+              'To change or remove it, contact yassineboujnah567@gmail.com. '
+              'For billed Google Play subscriptions, tap Open Play Store below.',
+              'هذه الخطة منحة مجانية من الإدارة (دون رسوم تلقائية).\n\n'
+              'لتغييرها أو إزالتها تواصل عبر yassineboujnah567@gmail.com. '
+              'وللاشتراكات المدفوعة عبر Google Play اضغط فتح متجر Play أدناه.',
+            ),
             style: TextStyle(color: p.textSecondary, fontSize: 13.5),
           ),
           actions: [
@@ -73,16 +80,20 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   const ClipboardData(text: 'yassineboujnah567@gmail.com'),
                 );
                 Navigator.pop(ctx);
-                _copy(context, 'Support email', 'yassineboujnah567@gmail.com');
+                _copy(
+                  context,
+                  s.pick('Support email', 'بريد الدعم'),
+                  'yassineboujnah567@gmail.com',
+                );
               },
-              child: const Text('Copy Email'),
+              child: Text(s.pick('Copy Email', 'نسخ البريد')),
             ),
             FilledButton(
               onPressed: () async {
                 Navigator.pop(ctx);
                 await _launchExternalUrl(context, playUrl);
               },
-              child: const Text('Open Play Store'),
+              child: Text(s.pick('Open Play Store', 'فتح متجر Play')),
             ),
           ],
         ),
@@ -104,10 +115,16 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       // Fallback on platforms without the Android Intent bridge.
     }
     if (!context.mounted) return;
+    final s = AppStrings.read(context);
     Clipboard.setData(ClipboardData(text: url));
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Subscription management link copied. Open it in your browser or Play Store.'),
+      SnackBar(
+        content: Text(
+          s.pick(
+            'Subscription management link copied. Open it in your browser or Play Store.',
+            'تم نسخ رابط إدارة الاشتراك. افتحه في المتصفح أو متجر Play.',
+          ),
+        ),
       ),
     );
   }
@@ -138,10 +155,11 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
   }
 
   void _copy(BuildContext context, String label, String value) {
+    final s = AppStrings.read(context);
     Clipboard.setData(ClipboardData(text: value));
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text('$label copied')));
+    ).showSnackBar(SnackBar(content: Text(s.pick('$label copied', 'تم نسخ $label'))));
   }
 
   Future<void> _openSetupSheet(
@@ -149,6 +167,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     AuthSyncService auth,
     DownloadAccessService access,
   ) async {
+    final s = AppStrings.read(context);
     final p = AppTheme.palette(context);
     await showModalBottomSheet<void>(
       context: context,
@@ -166,7 +185,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Play Billing & AdMob Status',
+                  s.pick('Play Billing & AdMob Status', 'حالة الفوترة والإعلانات'),
                   style: TextStyle(
                     color: p.textPrimary,
                     fontSize: 17,
@@ -176,25 +195,25 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                 const SizedBox(height: 14),
                 _SetupRow(
                   done: auth.isSignedIn,
-                  title: 'Google Account',
+                  title: s.pick('Google Account', 'حساب Google'),
                   subtitle: auth.isSignedIn
                       ? auth.account!.email
-                      : 'Sign in required',
+                      : s.pick('Sign in required', 'يتطلب تسجيل الدخول'),
                 ),
                 const SizedBox(height: 8),
                 _SetupRow(
                   done: access.storeProductReady,
-                  title: 'Play Console Subscriptions',
+                  title: s.pick('Play Console Subscriptions', 'اشتراكات Play Console'),
                   subtitle: access.storeProductReady
-                      ? 'Connected'
+                      ? s.pick('Connected', 'متصل')
                       : '${MonetizationConfig.monthlyProductId}, ${MonetizationConfig.yearlyProductId}',
                 ),
                 const SizedBox(height: 8),
                 _SetupRow(
                   done: access.purchaseReady,
-                  title: 'Purchase Verification',
+                  title: s.pick('Purchase Verification', 'التحقق من الشراء'),
                   subtitle: access.purchaseReady
-                      ? 'Ready'
+                      ? s.pick('Ready', 'جاهز')
                       : access.purchaseReadinessMessage,
                 ),
                 const SizedBox(height: 8),
@@ -202,16 +221,19 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   done: MonetizationConfig.hasProductionAdUnits,
                   title: 'Google AdMob',
                   subtitle: MonetizationConfig.usingTestAdUnits
-                      ? 'Live IDs saved (safe test ads in debug)'
-                      : 'Live production ads active',
+                      ? s.pick(
+                          'Live IDs saved (safe test ads in debug)',
+                          'تم حفظ المعرّفات (إعلانات اختبار آمنة في التطوير)',
+                        )
+                      : s.pick('Live production ads active', 'إعلانات الإنتاج نشطة'),
                 ),
                 const SizedBox(height: 12),
                 _CopyIdChip(
-                  label: 'Package ID',
+                  label: s.pick('Package ID', 'معرّف الحزمة'),
                   value: AuthConfig.androidPackageName,
                   onCopy: () => _copy(
                     context,
-                    'Package ID',
+                    s.pick('Package ID', 'معرّف الحزمة'),
                     AuthConfig.androidPackageName,
                   ),
                 ),
@@ -224,7 +246,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           if (ctx.mounted) Navigator.pop(ctx);
                         },
                   icon: const Icon(Icons.refresh_rounded, size: 18),
-                  label: const Text('Refresh Products'),
+                  label: Text(s.pick('Refresh Products', 'تحديث المنتجات')),
                 ),
               ],
             ),
@@ -263,6 +285,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final p = AppTheme.palette(context);
     final access = context.watch<DownloadAccessService>();
     final auth = context.watch<AuthSyncService>();
@@ -271,8 +294,14 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
     final active = access.hasSubscription;
 
     final ctaLabel = !auth.isSignedIn
-        ? 'Sign in with Google to Subscribe'
-        : 'Subscribe with ${access.storeName}';
+        ? s.pick(
+            'Sign in with Google to Subscribe',
+            'سجّل الدخول بـ Google للاشتراك',
+          )
+        : s.pick(
+            'Subscribe with ${access.storeName}',
+            'اشترك عبر ${access.storeName}',
+          );
 
     return Scaffold(
       backgroundColor: p.background,
@@ -305,7 +334,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          active ? 'SAKINAH PLUS ACTIVE' : 'SAKINAH PLUS',
+                          active
+                              ? s.pick('SAKINAH PLUS ACTIVE', 'سكينة بلس مفعّل')
+                              : s.pick('SAKINAH PLUS', 'سكينة بلس'),
                           style: TextStyle(
                             color: active
                                 ? AppTheme.emerald
@@ -316,9 +347,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        const Text(
-                          'Zero Ads. Unlimited Offline.',
-                          style: TextStyle(
+                        Text(
+                          s.pick(
+                            'Zero Ads. Unlimited Offline.',
+                            'بلا إعلانات. تحميل بلا حدود.',
+                          ),
+                          style: const TextStyle(
                             color: Colors.white,
                             fontSize: 25,
                             fontWeight: FontWeight.w800,
@@ -358,9 +392,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
-                                'Subscription Required to Download',
-                                style: TextStyle(
+                              Text(
+                                s.pick(
+                                  'Subscription Required to Download',
+                                  'يتطلب الاشتراك للتحميل',
+                                ),
+                                style: const TextStyle(
                                   color: AppTheme.goldSoft,
                                   fontWeight: FontWeight.w800,
                                   fontSize: 14,
@@ -391,9 +428,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                   children: [
                     Expanded(
                       child: _PlanTile(
-                        title: 'Monthly',
+                        title: s.pick('Monthly', 'شهري'),
                         price: monthlyProduct?.price ?? '\$2.99 / mo',
-                        badge: 'FLEXIBLE',
+                        badge: s.pick('FLEXIBLE', 'مرن'),
                         selected: !_yearlySelected,
                         onTap: () => setState(() => _yearlySelected = false),
                       ),
@@ -401,9 +438,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: _PlanTile(
-                        title: 'Annual',
+                        title: s.pick('Annual', 'سنوي'),
                         price: yearlyProduct?.price ?? '\$24.99 / yr',
-                        badge: 'SAVE 30%',
+                        badge: s.pick('SAVE 30%', 'وفّر 30%'),
                         selected: _yearlySelected,
                         onTap: () => setState(() => _yearlySelected = true),
                       ),
@@ -434,11 +471,20 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                               Text(
                                 access.activePlanId ==
                                         MonetizationConfig.yearlyProductId
-                                    ? 'Sakinah Plus Annual is active'
+                                    ? s.pick(
+                                        'Sakinah Plus Annual is active',
+                                        'اشتراك سكينة بلس السنوي مفعّل',
+                                      )
                                     : access.activePlanId ==
                                             MonetizationConfig.monthlyProductId
-                                        ? 'Sakinah Plus Monthly is active'
-                                        : 'Sakinah Plus is active.',
+                                        ? s.pick(
+                                            'Sakinah Plus Monthly is active',
+                                            'اشتراك سكينة بلس الشهري مفعّل',
+                                          )
+                                        : s.pick(
+                                            'Sakinah Plus is active.',
+                                            'سكينة بلس مفعّل.',
+                                          ),
                                 style: TextStyle(
                                   color: p.textPrimary,
                                   fontWeight: FontWeight.w700,
@@ -451,7 +497,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                                     if (access.subscriptionSourceLabel != null)
                                       access.subscriptionSourceLabel!,
                                     if (access.subscriptionRenewsAt != null)
-                                      'Renews ${access.subscriptionRenewsAt}',
+                                      s.pick(
+                                        'Renews ${access.subscriptionRenewsAt}',
+                                        'يتجدد ${access.subscriptionRenewsAt}',
+                                      ),
                                   ].join(' • '),
                                   style: TextStyle(
                                     color: p.textSecondary,
@@ -462,7 +511,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Refresh status',
+                          tooltip: s.pick('Refresh status', 'تحديث الحالة'),
                           onPressed: access.busy
                               ? null
                               : () => _refreshAccountEntitlement(),
@@ -487,9 +536,12 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                     ),
                     onPressed: () => _openManageSubscription(context, access),
                     icon: const Icon(Icons.manage_accounts_outlined, size: 18),
-                    label: const Text(
-                      'Manage / Cancel Subscription',
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                    label: Text(
+                      s.pick(
+                        'Manage / Cancel Subscription',
+                        'إدارة / إلغاء الاشتراك',
+                      ),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                   ),
                 ]
@@ -543,7 +595,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                                   idToken: token,
                                 );
                               },
-                        child: const Text('Restore Purchases'),
+                        child: Text(
+                          s.pick('Restore Purchases', 'استعادة المشتريات'),
+                        ),
                       ),
                       const Text(
                         '•',
@@ -553,7 +607,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                         onPressed: access.busy
                             ? null
                             : () => _openSetupSheet(context, auth, access),
-                        child: const Text('Billing Status'),
+                        child: Text(s.pick('Billing Status', 'حالة الفوترة')),
                       ),
                     ],
                   ),
@@ -573,25 +627,37 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                       _PerkRow(
                         icon: Icons.block_rounded,
                         color: p.emerald,
-                        title: 'No Ads Between Tracks',
+                        title: s.pick(
+                          'No Ads Between Tracks',
+                          'بلا إعلانات بين المقاطع',
+                        ),
                       ),
                       Divider(height: 22, color: p.divider),
                       _PerkRow(
                         icon: Icons.download_for_offline_rounded,
                         color: p.goldSoft,
-                        title: 'Unlimited Offline Downloads',
+                        title: s.pick(
+                          'Unlimited Offline Downloads',
+                          'تحميل غير محدود للاستماع دون إنترنت',
+                        ),
                       ),
                       Divider(height: 22, color: p.divider),
-                      const _PerkRow(
+                      _PerkRow(
                         icon: Icons.auto_awesome_motion_rounded,
-                        color: Color(0xFF14B8A6),
-                        title: 'HD Haramain, Galaxy, Nature & Earth',
+                        color: const Color(0xFF14B8A6),
+                        title: s.pick(
+                          'HD Haramain, Galaxy, Nature & Earth',
+                          'خلفيات الحرمين والفضاء والطبيعة والأرض بدقة عالية',
+                        ),
                       ),
                       Divider(height: 22, color: p.divider),
                       _PerkRow(
                         icon: Icons.cloud_sync_rounded,
                         color: p.emeraldSoft,
-                        title: 'Cross-Device Google Sync',
+                        title: s.pick(
+                          'Cross-Device Google Sync',
+                          'مزامنة Google بين جميع أجهزتك',
+                        ),
                       ),
                     ],
                   ),
@@ -617,7 +683,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                         child: Text(
                           auth.isSignedIn
                               ? auth.account!.email
-                              : 'Sign in to link your Google account',
+                              : s.pick(
+                                  'Sign in to link your Google account',
+                                  'سجّل الدخول لربط حسابك في Google',
+                                ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -631,7 +700,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           onPressed: () => Navigator.of(context).push(
                             AppTheme.smoothRoute<void>(const AuthScreen()),
                           ),
-                          child: const Text('Sign In'),
+                          child: Text(s.pick('Sign In', 'تسجيل الدخول')),
                         )
                       else
                         Icon(
@@ -658,7 +727,10 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
 
                 // Required Google Play auto-renewal disclosure
                 Text(
-                  'Auto-renews via Google Play unless canceled at least 24h before renewal in Play Store → Subscriptions.',
+                  s.pick(
+                    'Auto-renews via Google Play unless canceled at least 24h before renewal in Play Store → Subscriptions.',
+                    'يتجدد تلقائياً عبر Google Play ما لم يُلغَ قبل 24 ساعة من التجديد في متجر Play ← الاشتراكات.',
+                  ),
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: p.textMuted,
@@ -679,9 +751,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           ),
                         ),
                       ),
-                      child: const Text(
-                        'Privacy Policy',
-                        style: TextStyle(fontSize: 12),
+                      child: Text(
+                        s.pick('Privacy Policy', 'سياسة الخصوصية'),
+                        style: const TextStyle(fontSize: 12),
                       ),
                     ),
                     const Text(
@@ -696,9 +768,9 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
                           ),
                         ),
                       ),
-                      child: const Text(
-                        'Terms & Subscriptions',
-                        style: TextStyle(fontSize: 12),
+                      child: Text(
+                        s.pick('Terms & Subscriptions', 'الشروط والاشتراكات'),
+                        style: const TextStyle(fontSize: 12),
                       ),
                     ),
                   ],

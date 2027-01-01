@@ -688,5 +688,30 @@
   - Upgraded `docs/index.html` (both GitHub Pages and `sakinah-download.vercel.app`) with frosted glassmorphism cards, Dark/Light theme toggle, and **What's New in v1.0.4** highlights (Salat & Adhan, Glass UI & Light/Dark Mode, Smart Search & persistent Google session), preserving the Google Search Console verification meta tag.
   - Fast-forward merged `dev` → `main` and pushed to trigger the unified GitHub Actions CI/CD workflow (`flutter-test`, `web-test`, `vercel-deploy`, `android-apk` `v1.0.4` release).
 
+### [x] Étape 42 — Full-Screen Lock-Screen Adhan Alarm, Exact Timing Fix, Home Adhan Card & Arabic/English Switcher (Branch: `dev`)
+- **Status:** Completed and verified
+- **Date:** 2027-01-01
+- **Verification:** `flutter analyze --no-pub` → `0 issues`; `flutter test --no-pub --timeout=30s -r compact` → **`42/42 passed in 14s`**.
+- **Branch Policy:** All changes committed & pushed ONLY to `dev` (do NOT push to `main`).
+- **Checklist & Ownership (strictly disjoint files):**
+  - [x] **Step 42.1 (`adhan-android`) — Exact-Time Adhan Alarms + Full-Screen Lock-Screen Ringing UI:**
+    - `android/app/src/main/kotlin/com/noorify/app/quran_app/AdhanRingActivity.kt`: Full-screen alarm activity (`showWhenLocked`, `turnScreenOn`, wakes locked phone) modeled on user's reference video — OLED dark background with emerald/gold radial glow, large live digital clock & date, rocking mosque/bell icon with expanding circular ripples, prayer name (Arabic + English), and large bottom `Silence` / `إيقاف الأذان` pill button (plus hardware volume key silence).
+    - `android/app/src/main/kotlin/com/noorify/app/quran_app/AdhanAlarmReceiver.kt`: Use `AlarmManager.setAlarmClock(...)` so Android Doze / Xiaomi MIUI never delays Adhan by ~5 min; launch `AdhanRingActivity` via high-priority full-screen intent notification + direct activity start; close `AdhanRingActivity` immediately on `ACTION_STOP`.
+    - `android/app/src/main/kotlin/com/noorify/app/quran_app/MainActivity.kt` & `AndroidManifest.xml`: Add `USE_FULL_SCREEN_INTENT`, `USE_EXACT_ALARM`, register `AdhanRingActivity`, expose `canScheduleExactAlarms`, `openExactAlarmSettings`, localized `playAdhanPreview`.
+    - `lib/models/salat_models.dart`, `lib/services/salat_service.dart`, `test/salat_service_test.dart`: Add manual time fine-tune (`-10..+10 min`), exact-alarm status check, localized alarm payload (`en`/`ar`), and unit tests.
+  - [x] **Step 42.2 (`theme-settings`) — Arabic & English Localization + Language Switcher:**
+    - `lib/core/l10n/app_strings.dart`: Zero-dependency `AppLanguage` (`en`, `ar`) & `AppStrings` with complete English + Arabic translations across Home, Search, Library, Settings, Salat, Auth, Account, Subscription, and Bottom Dock.
+    - `lib/services/settings_service.dart`, `lib/screens/settings_screen.dart`, `test/settings_service_test.dart`: Persist `AppLanguage`, add `English | العربية` segmented picker in Settings, localize Settings UI, and add unit test.
+  - [x] **Step 42.3 (`home-ui`) — Home Adhan Hero Card + Localized Home/Salat/Library:**
+    - `lib/screens/home_screen.dart`: Add 3rd **Adhan (`الأذان`)** hero card right beside `Quran` and `Halal Music` showing live next prayer & time and opening `SalatScreen`; localize Home UI.
+    - `lib/screens/salat_screen.dart`: Add Exact Alarm permission banner, Fine-Tune minute adjustment (`-10..+10 min`), full-screen Adhan preview trigger, and Arabic/English localization.
+    - `lib/screens/library_screen.dart`: Localize Library UI via `AppStrings`.
+  - [x] **Step 42.4 (`shell`) — Root RTL/LTR Directionality + Localized Dock/Search/Auth/Account/Sub + Widget Tests:**
+    - `lib/main.dart`: Apply RTL/LTR `Directionality` from `SettingsService.language`, localize bottom dock labels, sync language code to `SalatService`.
+    - `lib/screens/search_screen.dart`, `lib/screens/auth_screen.dart`, `lib/screens/account_sync_screen.dart`, `lib/screens/subscription_screen.dart`: Localize UI strings via `AppStrings` (keeping English defaults intact).
+    - `test/widget_test.dart`: Add widget tests for Home Adhan card navigation and English ↔ Arabic RTL/LTR toggle.
+  - [x] **Step 42.5 (`verifier`) — Full Audit, Tests, Push to `origin/dev`, and Wireless Phone Install:**
+    - Audit all diffs, run `flutter analyze`, `flutter test`, build release APK, commit & push ONLY to `origin/dev` (NEVER `main`), mark Étape 42 `[x]`, and install & launch wirelessly on user's Redmi Note 13 Pro+ 5G.
+
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.
