@@ -764,6 +764,8 @@
     - Fixed status-bar overlap by wrapping `HomeScreen` in `SafeArea(bottom: false)` with a pinned frosted-glass 4-button quick bar (`Quran`, `Halal`, `Adhan`, `Read`).
     - Upgraded `GlassBackdrop` with richer 4-orb emerald/gold/teal aurora depth for both obsidian Dark and sunlit porcelain Light modes.
     - Rebuilt the 4 big vertical cards (`Quran`, `Halal Music`, `Adhan`, `Quran Read`) with layered frosted `BackdropFilter` glass, specular top-edge refraction sheen, dual Dark/Light palettes, scenic Masjid al-Haram twilight + live prayer countdown on Adhan, live `Continue Surah • Ayah` progress on Quran Read, and a 1-tap Dark/Light theme toggle in the Home header.
+  - **Dev-Only Preview APK CI/CD (`.github/workflows/dev-preview-apk.yml`):**
+    - Added a dedicated `dev`-branch workflow that runs `flutter analyze` + `flutter test`, builds a signed release APK, uploads it as a GitHub Actions artifact, and updates the rolling `dev-preview` pre-release (`prerelease: true`, `make_latest: false`) so the user can test new `dev` builds directly on their phone from anywhere without pushing to `main` or publishing a public version.
 
 ## Deferred by User
 - Optional Quran tafsir integration remains deferred; synchronized word-by-word Uthmani reading with live reciter audio is now implemented in Étape 44.

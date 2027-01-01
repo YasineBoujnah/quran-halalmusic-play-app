@@ -1,0 +1,125 @@
+name: Sakinah Dev Preview APK (Test Build Only)
+
+on:
+  push:
+    branches:
+      - dev
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sakinah-dev-preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dev-preview-apk:
+    name: Test & Build Dev Preview APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout dev branch
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Flutter (3.47.5)
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.5'
+          channel: 'stable'
+          cache: true
+
+      - name: Accept Android SDK licenses & tune Gradle for CI
+        run: |
+          if [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          fi
+          sed -i 's/-Xmx8G -XX:MaxMetaspaceSize=4G/-Xmx3G -XX:MaxMetaspaceSize=1G/' android/gradle.properties
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Run Flutter analyze & tests
+        run: |
+          flutter analyze --no-fatal-infos
+          flutter test
+
+      - name: Configure release keystore (keeps Google Sign-In & in-place updates working)
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ] && [ -n "$ANDROID_STORE_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+            {
+              echo "storePassword=$ANDROID_STORE_PASSWORD"
+              echo "keyPassword=$ANDROID_KEY_PASSWORD"
+              echo "keyAlias=$ANDROID_KEY_ALIAS"
+              echo "storeFile=upload-keystore.jks"
+            } > android/key.properties
+            echo "mode=release-keystore" >> "$GITHUB_OUTPUT"
+          else
+            echo "mode=fallback-debug-key" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Android Release APK
+        run: |
+          set -o pipefail
+          if ! flutter build apk --release 2>&1 | tee apk-build.log; then
+            ERR=$(grep -E 'FAILURE:|What went wrong:|Execution failed|Exception|error:|Error:' apk-build.log | tail -n 12 | tr '\n' ' ')
+            echo "::error::APK build failed: $ERR"
+            exit 1
+          fi
+
+      - name: Prepare dev preview APK & SHA-256
+        id: assets
+        run: |
+          mkdir -p preview-assets
+          cp build/app/outputs/flutter-apk/app-release.apk preview-assets/Sakinah-Dev-Preview.apk
+          (cd preview-assets && sha256sum Sakinah-Dev-Preview.apk > Sakinah-Dev-Preview.apk.sha256)
+          SIZE_MB=$(awk "BEGIN {printf \"%.1f\", $(stat -c%s preview-assets/Sakinah-Dev-Preview.apk)/1048576}")
+          SHA256=$(cut -d' ' -f1 preview-assets/Sakinah-Dev-Preview.apk.sha256)
+          SHORT_SHA="${GITHUB_SHA::7}"
+          echo "size_mb=$SIZE_MB" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+          echo "short_sha=$SHORT_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Actions Artifact (14 days)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sakinah-Dev-Preview-${{ steps.assets.outputs.short_sha }}
+          path: |
+            preview-assets/Sakinah-Dev-Preview.apk
+            preview-assets/Sakinah-Dev-Preview.apk.sha256
+          retention-days: 14
+
+      - name: Update rolling dev-preview pre-release (does NOT change latest public version)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: dev-preview
+          target_commitish: dev
+          name: Sakinah Dev Preview (Test Only — ${{ steps.assets.outputs.short_sha }})
+          prerelease: true
+          make_latest: false
+          body: |
+            ## Sakinah Dev Preview Build (For Testing Only)
+
+            > This is an internal `dev` branch test build. Public `/releases/latest` and `main` are untouched.
+
+            - **Commit:** `${{ steps.assets.outputs.short_sha }}` (`dev`)
+            - **APK Size:** **${{ steps.assets.outputs.size_mb }} MB**
+            - **Signing:** `${{ steps.signing.outputs.mode }}`
+            - **SHA-256:** `${{ steps.assets.outputs.sha256 }}`
+
+            Tap **`Sakinah-Dev-Preview.apk`** below on your phone to install directly over your current app.
+          files: |
+            preview-assets/Sakinah-Dev-Preview.apk
+            preview-assets/Sakinah-Dev-Preview.apk.sha256
