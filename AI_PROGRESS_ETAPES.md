@@ -629,7 +629,7 @@
 - **Status:** Completed and verified
 - **Date:** 2027-01-01
 - **Branch Policy:** All changes committed & pushed ONLY to `dev` (do NOT push to `main` until user merges for next release).
-- **Verification:** `flutter analyze` → `0 issues`; all **33/33 tests passed** (`ad_service_test` 6/6, `audio_player_service_test` 7/7, `auth_sync_service_test` 6/6, `intelligent_search_test` 6/6, `legal_policy_screen_test` 2/2, `settings_service_test` 4/4, `widget_test` 2/2 passed individually in 3s each; note: running both `widget_test.dart` cases back-to-back in one isolate hung on Test 2).
+- **Verification:** `flutter analyze` → `0 issues`; all **33/33 tests passed in 12s** in a single `flutter test` run after fixing the `rootBundle.loadString` cross-zone cache hang in `QuranCatalog.loadSurahs()` (`cache: false` + resolved `_cachedSurahs` cache).
 - **Checklist & Ownership (strictly disjoint files):**
   - [x] **Step 39.1 (`theme-settings`) — Dark/Light Theme, Glass Surfaces & Settings Screen:**
     - `lib/core/theme/app_theme.dart`: Add `SakinahColors` (`ThemeExtension<SakinahColors>`), `AppTheme.darkTheme()`, `AppTheme.lightTheme()`, `AppTheme.palette(context)`, plus keep legacy static dark tokens for backward compatibility.

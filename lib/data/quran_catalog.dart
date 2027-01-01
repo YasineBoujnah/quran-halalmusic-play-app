@@ -308,15 +308,24 @@ class QuranCatalog {
     };
   }
 
+  static List<SurahInfo>? _cachedSurahs;
+
   /// Loads all 114 Surahs from `assets/data/surahs.json`.
   static Future<List<SurahInfo>> loadSurahs() async {
+    final cached = _cachedSurahs;
+    if (cached != null) return cached;
     try {
-      final raw = await rootBundle.loadString('assets/data/surahs.json');
+      final raw = await rootBundle.loadString(
+        'assets/data/surahs.json',
+        cache: false,
+      );
       final decoded = jsonDecode(raw) as Map<String, dynamic>;
       final list = decoded['data'] as List<dynamic>;
-      return list
+      final surahs = list
           .map((item) => SurahInfo.fromJson(item as Map<String, dynamic>))
-          .toList();
+          .toList(growable: false);
+      _cachedSurahs = surahs;
+      return surahs;
     } catch (_) {
       return fallbackSurahs;
     }
