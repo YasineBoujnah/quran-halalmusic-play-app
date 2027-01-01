@@ -17,6 +17,7 @@ class SalatService extends ChangeNotifier {
     this.client,
     this.skipPrefsInit = false,
     this.skipPlatformChannel = false,
+    this.locationProvider,
   });
 
   static const _platform = MethodChannel('com.noorify.app.quran_app/platform');
@@ -35,17 +36,20 @@ class SalatService extends ChangeNotifier {
   final http.Client? client;
   final bool skipPrefsInit;
   final bool skipPlatformChannel;
+  final Future<Map<String, dynamic>?> Function()? locationProvider;
 
   SharedPreferences? _prefs;
   bool _initialized = false;
   bool _disposed = false;
   bool _loadingTimes = false;
+  bool _locatingCity = false;
   bool _notificationsEnabled = true;
   bool _exactAlarmsAllowed = true;
   bool _usingLiveApi = false;
   bool _playAdhanSound = true;
   int _timeAdjustmentMinutes = 0;
   String _languageCode = 'en';
+  String? _locationError;
 
   SalatCity _city = SalatCities.defaultCity;
   SalatCalculationMethod _method = SalatCalculationMethod.tunisia;
@@ -64,6 +68,8 @@ class SalatService extends ChangeNotifier {
 
   bool get initialized => _initialized;
   bool get loadingTimes => _loadingTimes;
+  bool get locatingCity => _locatingCity;
+  String? get locationError => _locationError;
   bool get notificationsEnabled => _notificationsEnabled;
   bool get exactAlarmsAllowed => _exactAlarmsAllowed;
   bool get usingLiveApi => _usingLiveApi;
@@ -423,6 +429,167 @@ class SalatService extends ChangeNotifier {
         await syncNativeAlarms();
       }
     }
+  }
+
+  /// Detects the user's current city via native GPS + reverse geocoding (or nearest popular city offline).
+  Future<SalatCity?> detectCityViaGps() async {
+    if (_locatingCity || _disposed) return null;
+    _locatingCity = true;
+    _locationError = null;
+    _safeNotify();
+
+    try {
+      Map<String, dynamic>? result;
+      if (locationProvider != null) {
+        result = await locationProvider!();
+      } else if (!kIsWeb && !skipPlatformChannel) {
+        result = await _platform.invokeMapMethod<String, dynamic>(
+          'getCurrentLocation',
+        );
+      } else {
+        _locationError =
+            'Location is unavailable here. You can pick your city manually.';
+        return null;
+      }
+
+      if (result == null) {
+        _locationError =
+            'Could not detect your location. You can pick your city manually.';
+        return null;
+      }
+
+      final status = result['status'] as String?;
+      if (status == 'denied') {
+        _locationError =
+            'Location permission denied. You can pick your city manually.';
+        return null;
+      }
+      if (status == 'disabled') {
+        _locationError = 'Turn on GPS/Location or pick your city manually.';
+        return null;
+      }
+      if (status != 'ok') {
+        _locationError =
+            'Could not detect your location. You can pick your city manually.';
+        return null;
+      }
+
+      final lat = (result['latitude'] as num?)?.toDouble();
+      final lon = (result['longitude'] as num?)?.toDouble();
+      if (lat == null || lon == null) {
+        _locationError =
+            'Could not read GPS coordinates. You can pick your city manually.';
+        return null;
+      }
+
+      final detected =
+          await _reverseGeocodeCity(lat, lon) ?? _nearestCityOrCustom(lat, lon);
+      if (_disposed) return detected;
+      await setCity(detected, syncMethod: true);
+      return detected;
+    } catch (_) {
+      _locationError =
+          'Could not detect your location. You can pick your city manually.';
+      return null;
+    } finally {
+      _locatingCity = false;
+      _safeNotify();
+    }
+  }
+
+  Future<SalatCity?> _reverseGeocodeCity(double lat, double lon) async {
+    final httpClient = client ?? http.Client();
+    try {
+      final uri = Uri.parse(
+        'https://api.bigdatacloud.net/data/reverse-geocode-client'
+        '?latitude=$lat&longitude=$lon&localityLanguage=en',
+      );
+      final resp = await httpClient.get(uri).timeout(const Duration(seconds: 7));
+      if (resp.statusCode != 200) return null;
+      final decoded = jsonDecode(resp.body) as Map<String, dynamic>;
+      final rawCity = [
+        decoded['city'] as String?,
+        decoded['locality'] as String?,
+        decoded['principalSubdivision'] as String?,
+      ].firstWhere(
+        (v) => v != null && v.trim().isNotEmpty,
+        orElse: () => null,
+      )?.trim();
+      final country = (decoded['countryName'] as String?)?.trim() ?? '';
+      if (rawCity == null || rawCity.isEmpty) return null;
+
+      SalatCity? matchedPopular;
+      final lowerCity = rawCity.toLowerCase();
+      for (final c in SalatCities.popular) {
+        if (c.name.toLowerCase() == lowerCity) {
+          matchedPopular = c;
+          break;
+        }
+      }
+
+      return SalatCity(
+        id: matchedPopular?.id ??
+            'gps-${lowerCity.replaceAll(RegExp(r'[^a-z0-9]+'), '-')}',
+        name: rawCity,
+        country: country.isNotEmpty
+            ? country
+            : (matchedPopular?.country ?? 'Local'),
+        latitude: lat,
+        longitude: lon,
+        arabicName: matchedPopular?.arabicName ?? '',
+        defaultMethod: matchedPopular?.defaultMethod ??
+            SalatCities.inferMethodForCountry(country),
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      if (client == null) httpClient.close();
+    }
+  }
+
+  SalatCity _nearestCityOrCustom(double lat, double lon) {
+    SalatCity? nearest;
+    var bestKm = double.infinity;
+    for (final c in SalatCities.popular) {
+      final dist = _haversineKm(lat, lon, c.latitude, c.longitude);
+      if (dist < bestKm) {
+        bestKm = dist;
+        nearest = c;
+      }
+    }
+    if (nearest != null && bestKm <= 250.0) {
+      return nearest;
+    }
+    return SalatCity(
+      id: 'gps-${lat.toStringAsFixed(2)}-${lon.toStringAsFixed(2)}',
+      name: 'My Location',
+      country: '${lat.toStringAsFixed(2)}, ${lon.toStringAsFixed(2)}',
+      latitude: lat,
+      longitude: lon,
+      arabicName: 'موقعي الحالي',
+      defaultMethod: SalatCalculationMethod.mwl,
+    );
+  }
+
+  static double _haversineKm(
+    double lat1,
+    double lon1,
+    double lat2,
+    double lon2,
+  ) {
+    const earthRadiusKm = 6371.0;
+    final dLat = (lat2 - lat1) * math.pi / 180.0;
+    final dLon = (lon2 - lon1) * math.pi / 180.0;
+    final rLat1 = lat1 * math.pi / 180.0;
+    final rLat2 = lat2 * math.pi / 180.0;
+    final a =
+        math.sin(dLat / 2) * math.sin(dLat / 2) +
+        math.cos(rLat1) *
+            math.cos(rLat2) *
+            math.sin(dLon / 2) *
+            math.sin(dLon / 2);
+    final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+    return earthRadiusKm * c;
   }
 
   /// Searches any city worldwide via Open-Meteo geocoding (no API key required).

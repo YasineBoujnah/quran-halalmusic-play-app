@@ -5,8 +5,15 @@ import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
+import android.os.CancellationSignal
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
@@ -14,11 +21,19 @@ import androidx.core.content.ContextCompat
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AudioServiceActivity() {
     private val channelName = "com.noorify.app.quran_app/platform"
     private var pendingNotifResult: MethodChannel.Result? = null
+    private var pendingLocResult: MethodChannel.Result? = null
     private val notifReqCode = 4199
+    private val locReqCode = 4201
+
+    private val locationHandler = Handler(Looper.getMainLooper())
+    private var activeLocationCancellation: CancellationSignal? = null
+    private var activeLocationListener: LocationListener? = null
+    private var activeLocationTimeout: Runnable? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -111,6 +126,9 @@ class MainActivity : AudioServiceActivity() {
                             )
                         }
                     }
+                    "getCurrentLocation" -> {
+                        handleGetCurrentLocation(result)
+                    }
                     "playAdhanPreview" -> {
                         val title = call.argument<String>("title") ?: "Adhan Preview • أذان الصلاة"
                         val body = call.argument<String>("body") ?: "حيّ على الصلاة"
@@ -143,6 +161,216 @@ class MainActivity : AudioServiceActivity() {
             }
     }
 
+    private fun hasLocationPermission(): Boolean {
+        val coarse = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val fine = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        return coarse || fine
+    }
+
+    private fun handleGetCurrentLocation(result: MethodChannel.Result) {
+        pendingLocResult?.let { previous ->
+            pendingLocResult = null
+            previous.success(mapOf("status" to "cancelled"))
+        }
+        cleanupActiveLocationRequest()
+
+        if (!hasLocationPermission()) {
+            pendingLocResult = result
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ),
+                locReqCode
+            )
+            return
+        }
+        fetchCurrentLocation(result)
+    }
+
+    private fun fetchCurrentLocation(result: MethodChannel.Result) {
+        val replied = AtomicBoolean(false)
+        fun replyOnce(payload: Map<String, Any>) {
+            if (replied.compareAndSet(false, true)) {
+                cleanupActiveLocationRequest()
+                runOnUiThread {
+                    result.success(payload)
+                }
+            }
+        }
+
+        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val gpsEnabled = try {
+            lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
+        } catch (_: Exception) {
+            false
+        }
+        val netEnabled = try {
+            lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+        } catch (_: Exception) {
+            false
+        }
+
+        if (!gpsEnabled && !netEnabled) {
+            replyOnce(mapOf("status" to "disabled"))
+            return
+        }
+
+        val providers = listOf(
+            LocationManager.GPS_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER
+        )
+        var bestLast: Location? = null
+        for (p in providers) {
+            try {
+                val loc = lm.getLastKnownLocation(p)
+                if (loc != null && (bestLast == null || loc.time > bestLast.time)) {
+                    bestLast = loc
+                }
+            } catch (_: SecurityException) {
+            } catch (_: Exception) {
+            }
+        }
+
+        val now = System.currentTimeMillis()
+        val thirtyMinMs = 30L * 60L * 1000L
+        if (bestLast != null && (now - bestLast.time) in 0..thirtyMinMs) {
+            replyOnce(
+                mapOf(
+                    "status" to "ok",
+                    "latitude" to bestLast.latitude,
+                    "longitude" to bestLast.longitude
+                )
+            )
+            return
+        }
+
+        val provider = if (netEnabled) LocationManager.NETWORK_PROVIDER else LocationManager.GPS_PROVIDER
+        val fallbackLast = bestLast
+
+        val timeoutRunnable = Runnable {
+            if (fallbackLast != null) {
+                replyOnce(
+                    mapOf(
+                        "status" to "ok",
+                        "latitude" to fallbackLast.latitude,
+                        "longitude" to fallbackLast.longitude
+                    )
+                )
+            } else {
+                replyOnce(mapOf("status" to "timeout"))
+            }
+        }
+        activeLocationTimeout = timeoutRunnable
+        locationHandler.postDelayed(timeoutRunnable, 8_000L)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val signal = CancellationSignal()
+            activeLocationCancellation = signal
+            try {
+                lm.getCurrentLocation(provider, signal, mainExecutor) { loc ->
+                    if (loc != null) {
+                        replyOnce(
+                            mapOf(
+                                "status" to "ok",
+                                "latitude" to loc.latitude,
+                                "longitude" to loc.longitude
+                            )
+                        )
+                    } else if (fallbackLast != null) {
+                        replyOnce(
+                            mapOf(
+                                "status" to "ok",
+                                "latitude" to fallbackLast.latitude,
+                                "longitude" to fallbackLast.longitude
+                            )
+                        )
+                    } else {
+                        replyOnce(mapOf("status" to "unavailable"))
+                    }
+                }
+            } catch (_: SecurityException) {
+                replyOnce(mapOf("status" to "denied"))
+            } catch (_: Exception) {
+                if (fallbackLast != null) {
+                    replyOnce(
+                        mapOf(
+                            "status" to "ok",
+                            "latitude" to fallbackLast.latitude,
+                            "longitude" to fallbackLast.longitude
+                        )
+                    )
+                } else {
+                    replyOnce(mapOf("status" to "unavailable"))
+                }
+            }
+        } else {
+            val listener = object : LocationListener {
+                override fun onLocationChanged(location: Location) {
+                    replyOnce(
+                        mapOf(
+                            "status" to "ok",
+                            "latitude" to location.latitude,
+                            "longitude" to location.longitude
+                        )
+                    )
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+                override fun onProviderEnabled(provider: String) {}
+                override fun onProviderDisabled(provider: String) {}
+            }
+            activeLocationListener = listener
+            try {
+                @Suppress("DEPRECATION")
+                lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
+            } catch (_: SecurityException) {
+                replyOnce(mapOf("status" to "denied"))
+            } catch (_: Exception) {
+                if (fallbackLast != null) {
+                    replyOnce(
+                        mapOf(
+                            "status" to "ok",
+                            "latitude" to fallbackLast.latitude,
+                            "longitude" to fallbackLast.longitude
+                        )
+                    )
+                } else {
+                    replyOnce(mapOf("status" to "unavailable"))
+                }
+            }
+        }
+    }
+
+    private fun cleanupActiveLocationRequest() {
+        activeLocationTimeout?.let { locationHandler.removeCallbacks(it) }
+        activeLocationTimeout = null
+
+        try {
+            activeLocationCancellation?.cancel()
+        } catch (_: Exception) {
+        }
+        activeLocationCancellation = null
+
+        activeLocationListener?.let { listener ->
+            try {
+                val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
+                lm.removeUpdates(listener)
+            } catch (_: Exception) {
+            }
+        }
+        activeLocationListener = null
+    }
+
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
@@ -154,6 +382,24 @@ class MainActivity : AudioServiceActivity() {
             pendingNotifResult = null
             return
         }
+        if (requestCode == locReqCode && pendingLocResult != null) {
+            val res = pendingLocResult
+            pendingLocResult = null
+            val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED } || hasLocationPermission()
+            if (!granted) {
+                res?.success(mapOf("status" to "denied"))
+            } else if (res != null) {
+                fetchCurrentLocation(res)
+            }
+            return
+        }
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+    }
+
+    override fun onDestroy() {
+        cleanupActiveLocationRequest()
+        pendingLocResult = null
+        pendingNotifResult = null
+        super.onDestroy()
     }
 }

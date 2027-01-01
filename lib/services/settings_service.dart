@@ -10,7 +10,11 @@ enum AudioQualityPref { standard, high }
 
 /// Persists user appearance, playback, search history, and sleep timer preferences.
 class SettingsService extends ChangeNotifier {
-  SettingsService({this.skipPrefsInit = false, this.onSleepTimerExpired});
+  SettingsService({
+    this.skipPrefsInit = false,
+    this.onSleepTimerExpired,
+    bool? initialOnboardingCompleted,
+  }) : _onboardingCompleted = initialOnboardingCompleted ?? skipPrefsInit;
 
   static const _themeModeKey = 'sakinah_theme_mode_v1';
   static const _glassEnabledKey = 'sakinah_glass_enabled_v1';
@@ -20,6 +24,7 @@ class SettingsService extends ChangeNotifier {
   static const _audioQualityKey = 'sakinah_audio_quality_v1';
   static const _recentSearchesKey = 'sakinah_recent_searches_v1';
   static const _languageKey = 'sakinah_language_v1';
+  static const _onboardingCompletedKey = 'sakinah_onboarding_completed_v1';
   static const int _maxRecentSearches = 10;
 
   final bool skipPrefsInit;
@@ -35,6 +40,7 @@ class SettingsService extends ChangeNotifier {
   bool _hapticsEnabled = true;
   AudioQualityPref _audioQuality = AudioQualityPref.high;
   AppLanguage _language = AppLanguage.en;
+  bool _onboardingCompleted;
   final List<String> _recentSearches = [];
 
   Timer? _sleepTimer;
@@ -49,6 +55,7 @@ class SettingsService extends ChangeNotifier {
   bool get hapticsEnabled => _hapticsEnabled;
   AudioQualityPref get audioQuality => _audioQuality;
   AppLanguage get language => _language;
+  bool get onboardingCompleted => _onboardingCompleted;
   List<String> get recentSearches => List.unmodifiable(_recentSearches);
   int? get sleepTimerMinutes => _sleepTimerMinutes;
   Duration? get sleepTimerRemaining => _sleepTimerRemaining;
@@ -98,6 +105,7 @@ class SettingsService extends ChangeNotifier {
     }
 
     _language = AppLanguage.fromCode(prefs.getString(_languageKey));
+    _onboardingCompleted = prefs.getBool(_onboardingCompletedKey) ?? false;
 
     final searches = prefs.getStringList(_recentSearchesKey);
     if (searches != null) {
@@ -161,6 +169,13 @@ class SettingsService extends ChangeNotifier {
     _language = value;
     notifyListeners();
     await _prefs?.setString(_languageKey, value.code);
+  }
+
+  Future<void> setOnboardingCompleted(bool completed) async {
+    if (_onboardingCompleted == completed) return;
+    _onboardingCompleted = completed;
+    notifyListeners();
+    await _prefs?.setBool(_onboardingCompletedKey, completed);
   }
 
   Future<void> addRecentSearch(String query) async {

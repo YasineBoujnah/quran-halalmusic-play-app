@@ -189,4 +189,116 @@ void main() {
     expect(tunedMaghrib, '17:25');
     service.dispose();
   });
+
+  test('detectCityViaGps resolves live reverse-geocode city and updates method', () async {
+    final mockClient = MockClient((request) async {
+      if (request.url.host.contains('bigdatacloud.net')) {
+        return http.Response(
+          jsonEncode({
+            'city': 'Sousse',
+            'countryName': 'Tunisia',
+          }),
+          200,
+        );
+      }
+      return http.Response(
+        jsonEncode({
+          'data': {
+            'timings': {
+              'Fajr': '05:25',
+              'Dhuhr': '12:20',
+              'Asr': '15:10',
+              'Maghrib': '17:15',
+              'Isha': '18:45',
+            },
+          },
+        }),
+        200,
+      );
+    });
+
+    final service = SalatService(
+      client: mockClient,
+      skipPrefsInit: true,
+      skipPlatformChannel: true,
+      locationProvider: () async => {
+        'status': 'ok',
+        'latitude': 35.8256,
+        'longitude': 10.6369,
+      },
+    );
+    await service.init();
+
+    final detected = await service.detectCityViaGps();
+    expect(detected, isNotNull);
+    expect(detected!.name, 'Sousse');
+    expect(detected.country, 'Tunisia');
+    expect(detected.arabicName, 'سوسة');
+    expect(service.city.name, 'Sousse');
+    expect(service.method, SalatCalculationMethod.tunisia);
+    expect(service.locatingCity, isFalse);
+    expect(service.locationError, isNull);
+    service.dispose();
+  });
+
+  test('detectCityViaGps falls back to nearest popular city when reverse-geocode is offline', () async {
+    final offlineClient = MockClient((request) async {
+      throw Exception('Network unavailable');
+    });
+
+    final service = SalatService(
+      client: offlineClient,
+      skipPrefsInit: true,
+      skipPlatformChannel: true,
+      locationProvider: () async => {
+        'status': 'ok',
+        'latitude': 30.05,
+        'longitude': 31.24,
+      },
+    );
+    await service.init();
+
+    final detected = await service.detectCityViaGps();
+    expect(detected, isNotNull);
+    expect(detected!.id, 'cairo-eg');
+    expect(service.city.id, 'cairo-eg');
+    expect(service.method, SalatCalculationMethod.egypt);
+    expect(service.locatingCity, isFalse);
+    expect(service.locationError, isNull);
+    service.dispose();
+  });
+
+  test('detectCityViaGps handles denied permission and disabled GPS gracefully', () async {
+    final deniedService = SalatService(
+      skipPrefsInit: true,
+      skipPlatformChannel: true,
+      locationProvider: () async => {'status': 'denied'},
+    );
+    await deniedService.init();
+
+    final deniedResult = await deniedService.detectCityViaGps();
+    expect(deniedResult, isNull);
+    expect(deniedService.locatingCity, isFalse);
+    expect(
+      deniedService.locationError,
+      'Location permission denied. You can pick your city manually.',
+    );
+    deniedService.dispose();
+
+    final disabledService = SalatService(
+      skipPrefsInit: true,
+      skipPlatformChannel: true,
+      locationProvider: () async => {'status': 'disabled'},
+    );
+    await disabledService.init();
+
+    final disabledResult = await disabledService.detectCityViaGps();
+    expect(disabledResult, isNull);
+    expect(disabledService.locatingCity, isFalse);
+    expect(
+      disabledService.locationError,
+      'Turn on GPS/Location or pick your city manually.',
+    );
+    disabledService.dispose();
+  });
 }

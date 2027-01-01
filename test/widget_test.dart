@@ -4,6 +4,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:quran_app/core/config/auth_config.dart';
 import 'package:quran_app/core/l10n/app_strings.dart';
 import 'package:quran_app/main.dart';
+import 'package:quran_app/screens/onboarding_screen.dart';
 import 'package:quran_app/screens/salat_screen.dart';
 import 'package:quran_app/services/ad_service.dart';
 import 'package:quran_app/services/audio_player_service.dart';
@@ -113,11 +114,16 @@ class _TestAppDeps {
   }
 }
 
-Future<_TestAppDeps> _createTestDeps() async {
+Future<_TestAppDeps> _createTestDeps({
+  bool? initialOnboardingCompleted,
+}) async {
   final storage = StorageService(skipPrefsInit: true);
   await storage.init();
 
-  final settings = SettingsService(skipPrefsInit: true);
+  final settings = SettingsService(
+    skipPrefsInit: true,
+    initialOnboardingCompleted: initialOnboardingCompleted,
+  );
   await settings.init();
 
   final salat = SalatService(skipPrefsInit: true, skipPlatformChannel: true);
@@ -460,6 +466,74 @@ void main() {
         ),
         TextDirection.ltr,
       );
+      expect(tester.takeException(), isNull);
+
+      deps.dispose();
+    },
+  );
+
+  testWidgets(
+    'SakinahApp shows first-time onboarding (Language, City, Guest) before entering MainShell',
+    (WidgetTester tester) async {
+      final deps = await _createTestDeps(initialOnboardingCompleted: false);
+      await _pumpAppReady(tester, deps);
+
+      // Step 1: OnboardingScreen visible, MainShell not mounted yet
+      expect(find.byType(OnboardingScreen), findsOneWidget);
+      expect(find.byType(MainShell), findsNothing);
+      expect(deps.settings.onboardingCompleted, isFalse);
+
+      // Switch to Arabic (RTL) then back to English (LTR)
+      await tester.tap(find.text('العربية').first);
+      await tester.pumpAndSettle();
+      expect(deps.settings.language, AppLanguage.ar);
+      expect(
+        Directionality.of(tester.element(find.byType(OnboardingScreen))),
+        TextDirection.rtl,
+      );
+
+      await tester.tap(find.text('English').first);
+      await tester.pumpAndSettle();
+      expect(deps.settings.language, AppLanguage.en);
+      expect(
+        Directionality.of(tester.element(find.byType(OnboardingScreen))),
+        TextDirection.ltr,
+      );
+
+      // Advance to Step 2 (City & GPS)
+      final continueStep1 = find.text('Continue').first;
+      await tester.ensureVisible(continueStep1);
+      await tester.pumpAndSettle();
+      await tester.tap(continueStep1);
+      await tester.pumpAndSettle();
+
+      // Pick Makkah chip
+      final makkah = find.text('Makkah').first;
+      await tester.ensureVisible(makkah);
+      await tester.pumpAndSettle();
+      await tester.tap(makkah);
+      await tester.pumpAndSettle();
+      expect(deps.salat.city.id, 'makkah-sa');
+
+      // Advance to Step 3 (Sign In / Guest)
+      final continueStep2 = find.text('Continue').first;
+      await tester.ensureVisible(continueStep2);
+      await tester.pumpAndSettle();
+      await tester.tap(continueStep2);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(find.text('Continue as Guest'), findsOneWidget);
+
+      // Tap Continue as Guest -> transitions smoothly into MainShell
+      final guestBtn = find.text('Continue as Guest');
+      await tester.ensureVisible(guestBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(guestBtn);
+      await tester.pumpAndSettle();
+
+      expect(deps.settings.onboardingCompleted, isTrue);
+      expect(find.byType(MainShell), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       deps.dispose();

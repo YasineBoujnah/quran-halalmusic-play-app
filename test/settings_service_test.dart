@@ -133,6 +133,41 @@ void main() {
     third.dispose();
   });
 
+  test('onboardingCompleted defaults and persists accurately', () async {
+    // Fresh SharedPreferences defaults to false
+    final fresh = SettingsService();
+    await fresh.init();
+    expect(fresh.onboardingCompleted, isFalse);
+
+    await fresh.setOnboardingCompleted(true);
+    expect(fresh.onboardingCompleted, isTrue);
+
+    final reloaded = SettingsService();
+    await reloaded.init();
+    expect(reloaded.onboardingCompleted, isTrue);
+
+    // skipPrefsInit: true defaults to true for legacy unit/widget tests
+    final skipped = SettingsService(skipPrefsInit: true);
+    await skipped.init();
+    expect(skipped.onboardingCompleted, isTrue);
+
+    // Explicit initialOnboardingCompleted: false overrides skipPrefsInit default
+    final forcedOnboarding = SettingsService(
+      skipPrefsInit: true,
+      initialOnboardingCompleted: false,
+    );
+    await forcedOnboarding.init();
+    expect(forcedOnboarding.onboardingCompleted, isFalse);
+
+    await forcedOnboarding.setOnboardingCompleted(true);
+    expect(forcedOnboarding.onboardingCompleted, isTrue);
+
+    fresh.dispose();
+    reloaded.dispose();
+    skipped.dispose();
+    forcedOnboarding.dispose();
+  });
+
   testWidgets('sleep timer starts, ticks, expires, and cancels cleanly', (
     tester,
   ) async {

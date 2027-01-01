@@ -9,6 +9,7 @@ import 'core/l10n/app_strings.dart';
 import 'core/theme/app_theme.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
+import 'screens/onboarding_screen.dart';
 import 'screens/search_screen.dart';
 import 'services/ad_service.dart';
 import 'services/audio_player_service.dart';
@@ -312,7 +313,14 @@ class _SakinahAppState extends State<SakinahApp> {
               ),
             );
           },
-          home: const MainShell(),
+          home: AnimatedSwitcher(
+            duration: AppTheme.mediumMotion,
+            switchInCurve: AppTheme.smoothCurve,
+            switchOutCurve: Curves.easeInCubic,
+            child: settings.onboardingCompleted
+                ? const MainShell(key: ValueKey('main-shell'))
+                : const OnboardingScreen(key: ValueKey('onboarding')),
+          ),
         ),
       ),
     );

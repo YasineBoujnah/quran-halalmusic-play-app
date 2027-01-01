@@ -563,6 +563,26 @@ class SettingsScreen extends StatelessWidget {
                           ),
                           _RowDivider(palette: p),
                           _LinkRow(
+                            icon: Icons.waving_hand_outlined,
+                            iconColor: p.goldSoft,
+                            title: s.pick('Welcome Setup', 'الإعداد الترحيبي'),
+                            subtitle: s.pick(
+                              'Revisit language, city & sign-in guide',
+                              'إعادة اختيار اللغة والمدينة وتسجيل الدخول',
+                            ),
+                            palette: p,
+                            onTap: () async {
+                              _triggerHaptic(settings);
+                              await settings.setOnboardingCompleted(false);
+                              if (context.mounted) {
+                                Navigator.of(
+                                  context,
+                                ).popUntil((route) => route.isFirst);
+                              }
+                            },
+                          ),
+                          _RowDivider(palette: p),
+                          _LinkRow(
                             icon: Icons.privacy_tip_outlined,
                             iconColor: p.emeraldSoft,
                             title: s.pick(

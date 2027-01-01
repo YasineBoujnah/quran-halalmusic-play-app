@@ -713,5 +713,26 @@
   - [x] **Step 42.5 (`verifier`) — Full Audit, Tests, Push to `origin/dev`, and Wireless Phone Install:**
     - Audit all diffs, run `flutter analyze`, `flutter test`, build release APK, commit & push ONLY to `origin/dev` (NEVER `main`), mark Étape 42 `[x]`, and install & launch wirelessly on user's Redmi Note 13 Pro+ 5G.
 
+### [x] Étape 43 — First-Time Welcome Onboarding (Language, GPS City Picker & Glass Login/Guest Flow) (Branch: `dev`)
+- **Status:** Completed and verified
+- **Date:** 2027-01-01
+- **Verification:** `flutter analyze --no-pub` → `0 issues`; `flutter test --no-pub --timeout=30s -r compact` → **`47/47 passed in 13s`**.
+- **Branch Policy:** All changes committed & pushed ONLY to `dev` (do NOT push to `main`).
+- **Checklist & Ownership (strictly disjoint files):**
+  - [x] **Step 43.1 (`adhan-android`) — Native Android GPS Location Bridge + `SalatService.detectCityViaGps()`:**
+    - `android/app/src/main/AndroidManifest.xml`: Add `ACCESS_COARSE_LOCATION` and `ACCESS_FINE_LOCATION` permissions.
+    - `android/app/src/main/kotlin/com/noorify/app/quran_app/MainActivity.kt`: Add `getCurrentLocation` MethodChannel handler (requests runtime location permission when needed, returns fresh or last-known `{latitude, longitude}` via `LocationManager` with 8s timeout, safe error/null handling if denied).
+    - `lib/services/salat_service.dart` & `test/salat_service_test.dart`: Add `detectCityViaGps()` (calls `getCurrentLocation`, reverse-geocodes city/country via BigDataCloud free endpoint with nearest-city offline fallback from `SalatCities.popular`, updates city & prayer times), `locatingCity`, `locationError`, injectable test location provider, and unit tests.
+  - [x] **Step 43.2 (`theme-settings`) — Onboarding Completion Persistence & Settings Replay Entry:**
+    - `lib/services/settings_service.dart`: Persist `onboardingCompleted` (`sakinah_onboarding_completed_v1`), defaulting to `false` on fresh installs and `true` when `skipPrefsInit == true` unless `initialOnboardingCompleted` is specified.
+    - `lib/screens/settings_screen.dart` & `test/settings_service_test.dart`: Add a replay **Welcome Setup** option in Settings + unit tests for onboarding persistence.
+  - [x] **Step 43.3 (`home-ui`) — Glassmorphism 3-Step `OnboardingScreen`:**
+    - `lib/screens/onboarding_screen.dart` (new): Step 1 Language (`English` / `العربية` live RTL/LTR + optional Dark/Light preview), Step 2 City & GPS (`Detect My City with GPS` button + live city search + popular city chips + next-prayer preview), Step 3 Welcome Login (`Continue with Google`, `Sign In with Email`, prominent `Continue as Guest` button — plus smart state if already signed in).
+  - [x] **Step 43.4 (`shell`) — Root First-Time Launch Gate & Onboarding Widget Test:**
+    - `lib/main.dart`: Show `OnboardingScreen` on first launch (`!settings.onboardingCompleted`) with smooth transition into `MainShell` upon completion.
+    - `test/widget_test.dart`: Add end-to-end onboarding test (Language → City → Guest → `MainShell`) while keeping all existing tests green.
+  - [x] **Step 43.5 (`verifier`) — Audit, Full Tests, Push ONLY to `origin/dev`, and Wireless Phone Install:**
+    - Audit all diffs, run `flutter analyze` & `flutter test`, mark Étape 43 `[x]`, commit & push strictly to `origin/dev` (NEVER `main`), build signed release APK, and install & launch wirelessly on user's Redmi Note 13 Pro+ 5G.
+
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.
