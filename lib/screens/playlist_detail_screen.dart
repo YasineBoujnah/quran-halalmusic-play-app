@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../core/l10n/app_strings.dart';
 import '../core/theme/app_theme.dart';
 import '../models/audio_models.dart';
 import '../services/audio_player_service.dart';
@@ -9,6 +10,7 @@ import '../services/download_service.dart';
 import '../widgets/artwork_tile.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/track_tile.dart';
+import 'quran_reader_screen.dart';
 import 'subscription_screen.dart';
 
 /// Streamlined, glass-styled playlist & reciter detail screen with centered
@@ -33,6 +35,7 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final p = AppTheme.palette(context);
+    final s = AppStrings.of(context);
     final player = context.read<AudioPlayerService>();
     final dlSupported = context.select<DownloadService, bool>(
       (d) => d.supportedOnPlatform,
@@ -166,7 +169,51 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 10),
+                        if (isReciter) ...[
+                          const SizedBox(width: 8),
+                          GlassCard(
+                            borderRadius: 24,
+                            blur: 12,
+                            borderColor: p.gold.withValues(alpha: 0.45),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 13,
+                              vertical: 12,
+                            ),
+                            onTap: () {
+                              final reciterId = playlist.id.replaceFirst(
+                                'reciter-',
+                                '',
+                              );
+                              Navigator.of(context).push(
+                                AppTheme.smoothRoute<void>(
+                                  QuranReaderScreen(
+                                    initialReciterId: reciterId,
+                                  ),
+                                ),
+                              );
+                            },
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.auto_stories_rounded,
+                                  size: 19,
+                                  color: accentGold,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  s.pick('Read', 'قراءة'),
+                                  style: TextStyle(
+                                    color: p.textPrimary,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        const SizedBox(width: 8),
                         GlassCard(
                           borderRadius: 24,
                           blur: 12,

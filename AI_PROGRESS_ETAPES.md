@@ -734,5 +734,20 @@
   - [x] **Step 43.5 (`verifier`) — Audit, Full Tests, Push ONLY to `origin/dev`, and Wireless Phone Install:**
     - Audit all diffs, run `flutter analyze` & `flutter test`, mark Étape 43 `[x]`, commit & push strictly to `origin/dev` (NEVER `main`), build signed release APK, and install & launch wirelessly on user's Redmi Note 13 Pro+ 5G.
 
+### [x] Étape 44 — Synchronized Read & Listen Quran (`المصحف المرتل` Word-by-Word) & Vertical Home Page Redesign (Branch: `dev`)
+- **Status:** Completed and verified
+- **Date:** 2027-01-01
+- **Branch Policy:** Committed & pushed ONLY to `origin/dev` (NEVER `main`).
+- **Actions Done:**
+  - **Synchronized Read & Listen Data & Timing Engine (`lib/models/quran_reader_models.dart`, `lib/services/quran_reader_service.dart`):**
+    - Integrated live Quran.com v4 Uthmani word-by-word text (`verses/by_chapter/{n}?words=true&word_fields=text_uthmani`) + reciter audio & word-level timing segments (`chapter_recitations/{id}/{n}?segments=true`) across 10 curated reciters (including Yasser ad-Dossari `174`, Alafasy `7`, Sudais `3`, Husary `6`, Abdul Basit `2`, Shuraim `10`, Minshawi `9`, Shatri `4`, Maher Al-Muaiqly `159`, Saad Al-Ghamdi `13`), with O(log n) binary-search active word lookup, in-memory cache, `SharedPreferences` persistence, and authentic offline Al-Fatihah fallback.
+  - **Mushaf Reader UI & Reciter Switcher (`lib/screens/quran_reader_screen.dart`):**
+    - Full-screen dark OLED / warm light parchment Mushaf view with continuous RTL Uthmani text, ornate Arabic-Indic verse medallions (`﴿١٧﴾`), real-time warm gold word-by-word highlighting synced to audio playback, tap-any-word to seek & play, long-press ("Touch any word to hold it") floating word meaning/transliteration card, searchable 114-Surah picker, font-size & auto-scroll settings, and a floating rounded bottom player bar with a tappable Reciter button (avatar, name, `Word by word` / live playback timer) that opens an instant Reciter switcher sheet.
+  - **Vertical Home Page Redesign & Reciter Screen Wiring (`lib/screens/home_screen.dart`, `lib/screens/playlist_detail_screen.dart`):**
+    - Added a top row of 4 small quick-action buttons (`Quran`, `Halal`, `Adhan`, `Read`) followed by a vertical column of 4 large full-width feature cards (**Quran**, **Halal Music**, **Adhan**, **Quran Read**), each featuring a big prominent CTA button inside it.
+    - Added a **Read (`قراءة`)** pill button on Reciter detail screens to jump directly into synchronized Read & Listen with that reciter pre-selected.
+  - **Tests (`test/quran_reader_service_test.dart`, `test/widget_test.dart`):**
+    - Added unit & widget tests for word-by-word timing sync, Arabic-Indic numerals, offline fallback, interactive word hold & reciter switching, and the redesigned Home layout + Quran Reader navigation.
+
 ## Deferred by User
-- Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.
+- Optional Quran tafsir integration remains deferred; synchronized word-by-word Uthmani reading with live reciter audio is now implemented in Étape 44.

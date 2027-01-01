@@ -17,6 +17,7 @@ import '../widgets/user_avatar.dart';
 import 'account_sync_screen.dart';
 import 'auth_screen.dart';
 import 'playlist_detail_screen.dart';
+import 'quran_reader_screen.dart';
 import 'salat_screen.dart';
 import 'subscription_screen.dart';
 
@@ -36,6 +37,32 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   HomeFilter _filter = HomeFilter.all;
+  final GlobalKey _sectionsAnchorKey = GlobalKey();
+
+  void _scrollToSections() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _sectionsAnchorKey.currentContext;
+      if (ctx == null || !mounted) return;
+      Scrollable.ensureVisible(
+        ctx,
+        duration: const Duration(milliseconds: 380),
+        curve: Curves.easeOutCubic,
+        alignment: 0.05,
+      );
+    });
+  }
+
+  void _openQuranReader(BuildContext context) {
+    Navigator.of(context).push(
+      AppTheme.smoothRoute<void>(const QuranReaderScreen()),
+    );
+  }
+
+  void _openSalat(BuildContext context) {
+    Navigator.of(context).push(
+      AppTheme.smoothRoute<void>(const SalatScreen()),
+    );
+  }
 
   String _greeting(AppStrings s) {
     final hour = DateTime.now().hour;
@@ -322,66 +349,59 @@ class _HomeScreenState extends State<HomeScreen> {
                       const SizedBox(height: 14),
                     ],
 
-                    // Three balanced visual chooser cards: Quran, Halal Music, Adhan
+                    // Top 4 compact quick-action buttons: Quran, Halal Music, Adhan, Quran Read
                     Row(
                       children: [
                         Expanded(
-                          child: _CategoryHeroCard(
-                            title: s.pick('Quran', 'القرآن'),
-                            topLabel: s.pick('القرآن الكريم', 'تلاوة'),
-                            gradientColors: const [
-                              Color(0xFF159B6E),
-                              Color(0xFF073B2B),
-                            ],
-                            imageAsset: 'assets/images/quran_cover.jpg',
+                          child: _TopQuickChip(
+                            key: const Key('home-quick-quran'),
+                            icon: Icons.graphic_eq_rounded,
+                            label: s.pick('Quran', 'القرآن'),
+                            accent: p.emerald,
                             selected: _filter == HomeFilter.quran,
-                            onTap: () =>
-                                _setFilter(HomeFilter.quran, toggleOff: true),
-                            onQuickPlay: catalog.quranPlaylists.isEmpty
-                                ? null
-                                : () {
-                                    HapticFeedback.lightImpact();
-                                    player.playPlaylist(
-                                      catalog.quranPlaylists.first,
-                                    );
-                                  },
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _CategoryHeroCard(
-                            title: s.pick('Halal Music', 'أناشيد حلال'),
-                            topLabel: s.pick('أناشيد حلال', 'بدون إيقاع'),
-                            gradientColors: const [
-                              Color(0xFFC59F49),
-                              Color(0xFF4F3B0E),
-                            ],
-                            imageAsset: 'assets/images/halal_music_cover.jpg',
-                            selected: _filter == HomeFilter.halalMusic,
-                            onTap: () => _setFilter(
-                              HomeFilter.halalMusic,
-                              toggleOff: true,
-                            ),
-                            onQuickPlay: catalog.halalPlaylists.isEmpty
-                                ? null
-                                : () {
-                                    HapticFeedback.lightImpact();
-                                    player.playPlaylist(
-                                      catalog.halalPlaylists.first,
-                                    );
-                                  },
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _AdhanHeroCard(
-                            title: s.pick('Adhan', 'الأذان'),
-                            subtitle: adhanSubtitle,
                             onTap: () {
-                              Navigator.of(context).push(
-                                AppTheme.smoothRoute<void>(const SalatScreen()),
-                              );
+                              _setFilter(HomeFilter.quran, toggleOff: true);
+                              _scrollToSections();
                             },
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: _TopQuickChip(
+                            key: const Key('home-quick-halal'),
+                            icon: Icons.music_note_rounded,
+                            label: s.pick('Halal', 'أناشيد'),
+                            accent: p.gold,
+                            selected: _filter == HomeFilter.halalMusic,
+                            onTap: () {
+                              _setFilter(
+                                HomeFilter.halalMusic,
+                                toggleOff: true,
+                              );
+                              _scrollToSections();
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: _TopQuickChip(
+                            key: const Key('home-quick-adhan'),
+                            icon: Icons.mosque_rounded,
+                            label: s.pick('Adhan', 'الأذان'),
+                            accent: const Color(0xFF14B8A6),
+                            selected: false,
+                            onTap: () => _openSalat(context),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: _TopQuickChip(
+                            key: const Key('home-quick-read'),
+                            icon: Icons.auto_stories_rounded,
+                            label: s.pick('Read', 'قراءة'),
+                            accent: p.goldSoft,
+                            selected: false,
+                            onTap: () => _openQuranReader(context),
                           ),
                         ),
                       ],
@@ -389,10 +409,141 @@ class _HomeScreenState extends State<HomeScreen> {
 
                     const SizedBox(height: 14),
 
+                    // Vertical showcase of 4 big feature cards, each with a big CTA button inside
+                    _BigFeatureCard(
+                      key: const Key('home-big-quran'),
+                      badge: s.pick('القرآن الكريم', 'تلاوات مختارة'),
+                      title: s.pick('Quran', 'القرآن الكريم'),
+                      subtitle: s.pick(
+                        '${catalog.reciters.length} Reciters • 114 Surahs',
+                        '${catalog.reciters.length} قارئ • ١١٤ سورة',
+                      ),
+                      buttonLabel: s.pick('Listen to Quran', 'استمع للقرآن'),
+                      buttonIcon: Icons.play_arrow_rounded,
+                      gradientColors: const [
+                        Color(0xFF149569),
+                        Color(0xFF073A2A),
+                        Color(0xFF041D15),
+                      ],
+                      buttonColor: p.emerald,
+                      buttonTextColor: p.onAccent,
+                      imageAsset: 'assets/images/quran_cover.jpg',
+                      icon: Icons.graphic_eq_rounded,
+                      selected: _filter == HomeFilter.quran,
+                      onCardTap: () {
+                        _setFilter(HomeFilter.quran, toggleOff: true);
+                        _scrollToSections();
+                      },
+                      onButtonTap: catalog.quranPlaylists.isEmpty
+                          ? () {
+                              _setFilter(HomeFilter.quran);
+                              _scrollToSections();
+                            }
+                          : () {
+                              HapticFeedback.lightImpact();
+                              player.playPlaylist(catalog.quranPlaylists.first);
+                            },
+                    ),
+                    const SizedBox(height: 12),
+
+                    _BigFeatureCard(
+                      key: const Key('home-big-halal'),
+                      badge: s.pick('أناشيد حلال', 'بدون موسيقى'),
+                      title: s.pick('Halal Music', 'أناشيد حلال'),
+                      subtitle: s.pick(
+                        'Vocal-Only • Calm & Epic Nasheeds',
+                        'أناشيد صوتية هادئة ومميزة',
+                      ),
+                      buttonLabel: s.pick('Play Halal Music', 'تشغيل الأناشيد'),
+                      buttonIcon: Icons.play_arrow_rounded,
+                      gradientColors: const [
+                        Color(0xFFC5993E),
+                        Color(0xFF5A4110),
+                        Color(0xFF281C06),
+                      ],
+                      buttonColor: AppTheme.gold,
+                      buttonTextColor: const Color(0xFF1A1304),
+                      imageAsset: 'assets/images/halal_music_cover.jpg',
+                      icon: Icons.music_note_rounded,
+                      selected: _filter == HomeFilter.halalMusic,
+                      onCardTap: () {
+                        _setFilter(HomeFilter.halalMusic, toggleOff: true);
+                        _scrollToSections();
+                      },
+                      onButtonTap: catalog.halalPlaylists.isEmpty
+                          ? () {
+                              _setFilter(HomeFilter.halalMusic);
+                              _scrollToSections();
+                            }
+                          : () {
+                              HapticFeedback.lightImpact();
+                              player.playPlaylist(catalog.halalPlaylists.first);
+                            },
+                    ),
+                    const SizedBox(height: 12),
+
+                    _BigFeatureCard(
+                      key: const Key('home-big-adhan'),
+                      badge: salat != null
+                          ? salat.city.name
+                          : s.pick('أذان الصلاة', 'مواقيت الصلاة'),
+                      title: s.pick('Adhan', 'الأذان والصلاة'),
+                      subtitle: adhanSubtitle,
+                      buttonLabel: s.pick(
+                        'Open Prayer Times',
+                        'فتح مواقيت الصلاة',
+                      ),
+                      buttonIcon: Icons.mosque_rounded,
+                      gradientColors: const [
+                        Color(0xFF0F766E),
+                        Color(0xFF0A3837),
+                        Color(0xFF061E1D),
+                      ],
+                      buttonColor: const Color(0xFF2DD4BF),
+                      buttonTextColor: const Color(0xFF042220),
+                      icon: Icons.notifications_active_rounded,
+                      selected: false,
+                      onCardTap: () => _openSalat(context),
+                      onButtonTap: () => _openSalat(context),
+                    ),
+                    const SizedBox(height: 12),
+
+                    _BigFeatureCard(
+                      key: const Key('home-big-quran-read'),
+                      badge: s.pick('المصحف المرتل', 'قراءة واستماع'),
+                      title: s.pick('Quran Read', 'قراءة القرآن'),
+                      subtitle: s.pick(
+                        'Read & Listen • Word-by-Word Highlight',
+                        'اقرأ واستمع معاً • تظليل كلمة بكلمة',
+                      ),
+                      buttonLabel: s.pick(
+                        'Read & Listen Now',
+                        'اقرأ واستمع الآن',
+                      ),
+                      buttonIcon: Icons.auto_stories_rounded,
+                      gradientColors: const [
+                        Color(0xFF1A5E4B),
+                        Color(0xFF15362E),
+                        Color(0xFF0A1B17),
+                      ],
+                      buttonColor: AppTheme.goldSoft,
+                      buttonTextColor: const Color(0xFF1A1304),
+                      imageAsset: 'assets/images/quran_bg_haramain.jpg',
+                      icon: Icons.auto_stories_rounded,
+                      selected: false,
+                      onCardTap: () => _openQuranReader(context),
+                      onButtonTap: () => _openQuranReader(context),
+                    ),
+
+                    const SizedBox(height: 14),
+
                     // Smooth animated sliding segmented filter bar
-                    _AnimatedFilterBar(
-                      selected: _filter,
-                      onChanged: (next) => _setFilter(next),
+                    KeyedSubtree(
+                      key: _sectionsAnchorKey,
+                      child: _AnimatedFilterBar(
+                        selected: _filter,
+                        onChanged: (next) => _setFilter(next),
+                      ),
                     ),
 
                     if (showContinue) ...[
@@ -800,147 +951,61 @@ class _CompactLoginCard extends StatelessWidget {
   }
 }
 
-class _CategoryHeroCard extends StatelessWidget {
-  const _CategoryHeroCard({
-    required this.title,
-    required this.topLabel,
-    required this.gradientColors,
-    required this.imageAsset,
+class _TopQuickChip extends StatelessWidget {
+  const _TopQuickChip({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.accent,
     required this.selected,
     required this.onTap,
-    this.onQuickPlay,
   });
 
-  final String title;
-  final String topLabel;
-  final List<Color> gradientColors;
-  final String imageAsset;
+  final IconData icon;
+  final String label;
+  final Color accent;
   final bool selected;
   final VoidCallback onTap;
-  final VoidCallback? onQuickPlay;
 
   @override
   Widget build(BuildContext context) {
     final p = AppTheme.palette(context);
-    final decodeW = (MediaQuery.sizeOf(context).width *
-            0.40 *
-            MediaQuery.devicePixelRatioOf(context))
-        .round()
-        .clamp(180, 480);
 
     return AnimatedPressButton(
-      scaleDown: 0.96,
+      scaleDown: 0.94,
       haptic: true,
       onTap: onTap,
       child: AnimatedContainer(
         duration: AppTheme.fastMotion,
         curve: AppTheme.smoothCurve,
-        height: 110,
+        height: 44,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: gradientColors,
-          ),
+          color: selected
+              ? accent.withValues(alpha: p.isDark ? 0.24 : 0.16)
+              : p.glassFill,
+          borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: selected
-                ? (p.isDark ? p.goldSoft : p.emerald)
-                : (p.isDark
-                      ? Colors.white.withValues(alpha: 0.14)
-                      : Colors.white.withValues(alpha: 0.5)),
-            width: selected ? 2.2 : 1,
+                ? accent.withValues(alpha: 0.85)
+                : p.glassBorder,
+            width: selected ? 1.5 : 1,
           ),
-          boxShadow: [
-            BoxShadow(
-              color: gradientColors.first.withValues(
-                alpha: selected ? 0.36 : (p.isDark ? 0.16 : 0.20),
-              ),
-              blurRadius: selected ? 16 : 10,
-              offset: const Offset(0, 5),
-            ),
-          ],
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(17),
-          child: Stack(
-            fit: StackFit.expand,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Image.asset(
-                imageAsset,
-                fit: BoxFit.cover,
-                alignment: Alignment.center,
-                cacheWidth: decodeW,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      gradientColors.first.withValues(alpha: 0.52),
-                      Colors.black.withValues(alpha: 0.74),
-                    ],
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 10, 10, 11),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            topLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppTheme.goldSoft,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        if (onQuickPlay != null) ...[
-                          const SizedBox(width: 4),
-                          AnimatedPressButton(
-                            scaleDown: 0.88,
-                            haptic: true,
-                            onTap: onQuickPlay,
-                            child: Container(
-                              width: 26,
-                              height: 26,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.94),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.play_arrow_rounded,
-                                color: Color(0xFF04130D),
-                                size: 17,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const Spacer(),
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14.5,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                  ],
+              Icon(icon, size: 16, color: accent),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                maxLines: 1,
+                style: TextStyle(
+                  color: p.textPrimary,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
                 ),
               ),
             ],
@@ -951,69 +1016,121 @@ class _CategoryHeroCard extends StatelessWidget {
   }
 }
 
-class _AdhanHeroCard extends StatelessWidget {
-  const _AdhanHeroCard({
+class _BigFeatureCard extends StatelessWidget {
+  const _BigFeatureCard({
+    super.key,
+    required this.badge,
     required this.title,
     required this.subtitle,
-    required this.onTap,
+    required this.buttonLabel,
+    required this.buttonIcon,
+    required this.gradientColors,
+    required this.buttonColor,
+    required this.buttonTextColor,
+    required this.icon,
+    required this.selected,
+    required this.onCardTap,
+    required this.onButtonTap,
+    this.imageAsset,
   });
 
+  final String badge;
   final String title;
   final String subtitle;
-  final VoidCallback onTap;
+  final String buttonLabel;
+  final IconData buttonIcon;
+  final List<Color> gradientColors;
+  final Color buttonColor;
+  final Color buttonTextColor;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onCardTap;
+  final VoidCallback onButtonTap;
+  final String? imageAsset;
 
   @override
   Widget build(BuildContext context) {
     final p = AppTheme.palette(context);
+    final decodeW = (MediaQuery.sizeOf(context).width *
+            MediaQuery.devicePixelRatioOf(context))
+        .round()
+        .clamp(320, 900);
 
     return AnimatedPressButton(
-      scaleDown: 0.96,
+      scaleDown: 0.985,
       haptic: true,
-      onTap: onTap,
-      child: Container(
-        height: 110,
+      onTap: onCardTap,
+      child: AnimatedContainer(
+        duration: AppTheme.fastMotion,
+        curve: AppTheme.smoothCurve,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          gradient: const LinearGradient(
+          borderRadius: BorderRadius.circular(24),
+          gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              Color(0xFF0F766E),
-              Color(0xFF0A3231),
-              Color(0xFF071E1D),
-            ],
+            colors: gradientColors,
           ),
           border: Border.all(
-            color: p.gold.withValues(alpha: p.isDark ? 0.45 : 0.6),
-            width: 1,
+            color: selected
+                ? (p.isDark ? p.goldSoft : p.emerald)
+                : (p.isDark
+                      ? Colors.white.withValues(alpha: 0.16)
+                      : Colors.white.withValues(alpha: 0.55)),
+            width: selected ? 2.2 : 1.1,
           ),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF0F766E).withValues(
-                alpha: p.isDark ? 0.22 : 0.24,
+              color: gradientColors.first.withValues(
+                alpha: selected ? 0.36 : (p.isDark ? 0.22 : 0.20),
               ),
-              blurRadius: 12,
-              offset: const Offset(0, 5),
+              blurRadius: selected ? 20 : 14,
+              offset: const Offset(0, 7),
             ),
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(17),
+          borderRadius: BorderRadius.circular(23),
           child: Stack(
-            fit: StackFit.expand,
             children: [
-              // Subtle warm gold radial glow behind mosque icon
+              if (imageAsset != null)
+                Positioned.fill(
+                  child: Image.asset(
+                    imageAsset!,
+                    fit: BoxFit.cover,
+                    alignment: Alignment.center,
+                    cacheWidth: decodeW,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [
+                        gradientColors.first.withValues(
+                          alpha: imageAsset != null ? 0.62 : 0.85,
+                        ),
+                        gradientColors.last.withValues(
+                          alpha: imageAsset != null ? 0.88 : 0.96,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
               Positioned(
-                top: -22,
-                right: -18,
+                top: -28,
+                right: -22,
                 child: Container(
-                  width: 72,
-                  height: 72,
+                  width: 112,
+                  height: 112,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        AppTheme.gold.withValues(alpha: 0.28),
+                        AppTheme.gold.withValues(alpha: 0.26),
                         Colors.transparent,
                       ],
                     ),
@@ -1021,48 +1138,117 @@ class _AdhanHeroCard extends StatelessWidget {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(10, 10, 10, 11),
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      width: 28,
-                      height: 28,
-                      decoration: BoxDecoration(
-                        color: AppTheme.gold.withValues(alpha: 0.22),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: AppTheme.goldSoft.withValues(alpha: 0.45),
-                          width: 0.8,
+                    Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(13),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.22),
+                            ),
+                          ),
+                          child: Icon(icon, color: AppTheme.goldSoft, size: 22),
                         ),
-                      ),
-                      child: const Icon(
-                        Icons.mosque_rounded,
-                        color: AppTheme.goldSoft,
-                        size: 16,
-                      ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                badge,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AppTheme.goldSoft,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.4,
+                                  height: 1.1,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    const Spacer(),
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14.5,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    const SizedBox(height: 1),
+                    const SizedBox(height: 8),
                     Text(
                       subtitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppTheme.goldSoft,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w700,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.84),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    // Big full-width CTA button inside each big card
+                    AnimatedPressButton(
+                      scaleDown: 0.96,
+                      haptic: true,
+                      onTap: onButtonTap,
+                      child: Semantics(
+                        button: true,
+                        label: buttonLabel,
+                        child: Container(
+                          width: double.infinity,
+                          height: 48,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            color: buttonColor,
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.24),
+                                blurRadius: 12,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                buttonIcon,
+                                color: buttonTextColor,
+                                size: 22,
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  buttonLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: buttonTextColor,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 15,
+                                    letterSpacing: -0.1,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ],

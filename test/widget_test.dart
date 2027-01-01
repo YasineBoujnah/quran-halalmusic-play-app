@@ -5,6 +5,7 @@ import 'package:quran_app/core/config/auth_config.dart';
 import 'package:quran_app/core/l10n/app_strings.dart';
 import 'package:quran_app/main.dart';
 import 'package:quran_app/screens/onboarding_screen.dart';
+import 'package:quran_app/screens/quran_reader_screen.dart';
 import 'package:quran_app/screens/salat_screen.dart';
 import 'package:quran_app/services/ad_service.dart';
 import 'package:quran_app/services/audio_player_service.dart';
@@ -223,11 +224,20 @@ void main() {
 
       await _pumpAppReady(tester, deps);
 
-      // Streamlined Home screen: top Subscribe pill, compact login card, Quran & Halal cards
+      // Redesigned Home screen: top 4 small quick buttons + 4 big vertical showcase cards
       expect(find.text('Subscribe'), findsOneWidget);
       expect(find.text('Sign in to Sakinah'), findsOneWidget);
-      expect(find.text('Quran'), findsOneWidget);
+      expect(find.byKey(const Key('home-quick-quran')), findsOneWidget);
+      expect(find.byKey(const Key('home-quick-halal')), findsOneWidget);
+      expect(find.byKey(const Key('home-quick-adhan')), findsOneWidget);
+      expect(find.byKey(const Key('home-quick-read')), findsOneWidget);
+      expect(find.byKey(const Key('home-big-quran')), findsOneWidget);
+      expect(find.byKey(const Key('home-big-halal')), findsOneWidget);
+      expect(find.byKey(const Key('home-big-adhan')), findsOneWidget);
+      expect(find.byKey(const Key('home-big-quran-read')), findsOneWidget);
+      expect(find.text('Quran'), findsWidgets);
       expect(find.text('Halal Music'), findsWidgets);
+      expect(find.text('Quran Read'), findsOneWidget);
 
       // Open Subscription page from top button & verify real Google Play subscription UI
       await tester.tap(find.text('Subscribe'));
@@ -267,7 +277,13 @@ void main() {
       expect(find.text('Sign in to Sakinah'), findsNothing);
       expect(find.text('Salam, Yassine'), findsOneWidget);
 
-      // Open Yasser Al-Dosari reciter page
+      // Open Yasser Al-Dosari reciter page (scroll past the 4 big vertical feature cards)
+      await tester.scrollUntilVisible(
+        find.text('Yasser Al-Dosari'),
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Reciters'), findsWidgets);
       await tester.tap(find.text('Yasser Al-Dosari').first);
       await tester.pumpAndSettle();
@@ -423,11 +439,21 @@ void main() {
         TextDirection.ltr,
       );
 
-      // Tap Home Adhan hero card -> opens SalatScreen with prayer schedule
-      await tester.tap(find.text('Adhan').first);
+      // Tap Home Adhan quick button -> opens SalatScreen with prayer schedule
+      await tester.tap(find.byKey(const Key('home-quick-adhan')));
       await tester.pumpAndSettle();
       expect(find.byType(SalatScreen), findsOneWidget);
       expect(find.textContaining('Fajr'), findsWidgets);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
+      await tester.pumpAndSettle();
+
+      // Tap Home Quran Read quick button -> opens QuranReaderScreen
+      await tester.tap(find.byKey(const Key('home-quick-read')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byType(QuranReaderScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
