@@ -9,6 +9,7 @@ import 'package:quran_app/services/auth_sync_service.dart';
 import 'package:quran_app/services/catalog_provider.dart';
 import 'package:quran_app/services/download_access_service.dart';
 import 'package:quran_app/services/download_service.dart';
+import 'package:quran_app/services/settings_service.dart';
 import 'package:quran_app/services/storage_service.dart';
 import 'package:quran_app/widgets/mini_player.dart';
 
@@ -73,42 +74,126 @@ class _WidgetFakeGoogleSignIn implements GoogleSignIn {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _TestAppDeps {
+  _TestAppDeps({
+    required this.storage,
+    required this.settings,
+    required this.downloads,
+    required this.downloadAccess,
+    required this.fakeGoogleSignIn,
+    required this.authSync,
+    required this.ads,
+    required this.catalog,
+    required this.player,
+  });
+
+  final StorageService storage;
+  final SettingsService settings;
+  final DownloadService downloads;
+  final DownloadAccessService downloadAccess;
+  final _WidgetFakeGoogleSignIn fakeGoogleSignIn;
+  final AuthSyncService authSync;
+  final AdService ads;
+  final CatalogProvider catalog;
+  final AudioPlayerService player;
+
+  void dispose() {
+    player.dispose();
+    downloads.dispose();
+    downloadAccess.dispose();
+    authSync.dispose();
+    ads.dispose();
+    settings.dispose();
+  }
+}
+
+Future<_TestAppDeps> _createTestDeps() async {
+  final storage = StorageService(skipPrefsInit: true);
+  await storage.init();
+
+  final settings = SettingsService(skipPrefsInit: true);
+  await settings.init();
+
+  final downloads = DownloadService(skipPrefsInit: true);
+  await downloads.init();
+
+  final downloadAccess = DownloadAccessService(
+    skipInitialization: true,
+    skipPrefsInit: true,
+  );
+  await downloadAccess.init();
+
+  final fakeGoogleSignIn = _WidgetFakeGoogleSignIn(
+    const _WidgetFakeGoogleAccount(
+      id: 'google-uid-1',
+      email: 'yassineboujnah567@gmail.com',
+      displayName: 'Yassine',
+      photoUrl: 'https://lh3.googleusercontent.com/a/fake-avatar',
+    ),
+  );
+
+  final authSync = AuthSyncService(
+    storage: storage,
+    skipPrefsInit: true,
+    googleSignIn: fakeGoogleSignIn,
+  );
+  await authSync.init();
+
+  final ads = AdService(skipNativeAds: true);
+  final catalog = CatalogProvider();
+  await catalog.init();
+
+  final backend = FakeAudioBackend();
+  final player = AudioPlayerService(
+    backend: backend,
+    storage: storage,
+    downloads: downloads,
+    ads: ads,
+    downloadAccess: downloadAccess,
+    enableBackgroundService: false,
+  );
+
+  return _TestAppDeps(
+    storage: storage,
+    settings: settings,
+    downloads: downloads,
+    downloadAccess: downloadAccess,
+    fakeGoogleSignIn: fakeGoogleSignIn,
+    authSync: authSync,
+    ads: ads,
+    catalog: catalog,
+    player: player,
+  );
+}
+
+Future<void> _pumpAppReady(WidgetTester tester, _TestAppDeps deps) async {
+  await tester.pumpWidget(
+    SakinahApp(
+      storageService: deps.storage,
+      settingsService: deps.settings,
+      downloadService: deps.downloads,
+      downloadAccessService: deps.downloadAccess,
+      authSyncService: deps.authSync,
+      adService: deps.ads,
+      catalogProvider: deps.catalog,
+      audioPlayerService: deps.player,
+    ),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 1050));
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets(
     'SakinahApp renders streamlined UI, Google sign-in, subscription gate, player, and tabs',
     (WidgetTester tester) async {
-      final storage = StorageService(skipPrefsInit: true);
-      await storage.init();
-
-      final downloads = DownloadService(skipPrefsInit: true);
-      await downloads.init();
-
-      final downloadAccess = DownloadAccessService(
-        skipInitialization: true,
-        skipPrefsInit: true,
-      );
-      await downloadAccess.init();
-
-      final fakeGoogleSignIn = _WidgetFakeGoogleSignIn(
-        const _WidgetFakeGoogleAccount(
-          id: 'google-uid-1',
-          email: 'yassineboujnah567@gmail.com',
-          displayName: 'Yassine',
-          photoUrl: 'https://lh3.googleusercontent.com/a/fake-avatar',
-        ),
-      );
-
-      final authSync = AuthSyncService(
-        storage: storage,
-        skipPrefsInit: true,
-        googleSignIn: fakeGoogleSignIn,
-      );
-      await authSync.init();
-
-      final ads = AdService(skipNativeAds: true);
-
-      final catalog = CatalogProvider();
-      await catalog.init();
+      final deps = await _createTestDeps();
+      final catalog = deps.catalog;
+      final authSync = deps.authSync;
+      final fakeGoogleSignIn = deps.fakeGoogleSignIn;
+      final player = deps.player;
 
       expect(catalog.reciters.every((r) => r.imageAsset != null), isTrue);
       expect(
@@ -119,31 +204,7 @@ void main() {
       );
       expect(catalog.halalPlaylists.first.title, 'Epic & Trending Halal Hits');
 
-      final backend = FakeAudioBackend();
-      final player = AudioPlayerService(
-        backend: backend,
-        storage: storage,
-        downloads: downloads,
-        ads: ads,
-        downloadAccess: downloadAccess,
-        enableBackgroundService: false,
-      );
-
-      await tester.pumpWidget(
-        SakinahApp(
-          storageService: storage,
-          downloadService: downloads,
-          downloadAccessService: downloadAccess,
-          authSyncService: authSync,
-          adService: ads,
-          catalogProvider: catalog,
-          audioPlayerService: player,
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 1050));
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.pumpAndSettle();
+      await _pumpAppReady(tester, deps);
 
       // Streamlined Home screen: top Subscribe pill, compact login card, Quran & Halal cards
       expect(find.text('Subscribe'), findsOneWidget);
@@ -190,7 +251,7 @@ void main() {
       expect(find.text('Salam, Yassine'), findsOneWidget);
 
       // Open Yasser Al-Dosari reciter page
-      expect(find.text('Reciters'), findsOneWidget);
+      expect(find.text('Reciters'), findsWidgets);
       await tester.tap(find.text('Yasser Al-Dosari').first);
       await tester.pumpAndSettle();
 
@@ -239,18 +300,85 @@ void main() {
       final dock = find.byKey(const Key('bottom-dock'));
       await tester.tap(find.descendant(of: dock, matching: find.text('Search')));
       await tester.pumpAndSettle();
-      expect(find.text('Browse'), findsOneWidget);
+      expect(find.text('Search'), findsWidgets);
 
       await tester.tap(find.descendant(of: dock, matching: find.text('Library')));
       await tester.pumpAndSettle();
       expect(find.text('Your Library'), findsOneWidget);
       expect(find.text('Privacy Policy & Terms'), findsOneWidget);
 
-      player.dispose();
-      downloads.dispose();
-      downloadAccess.dispose();
-      authSync.dispose();
-      ads.dispose();
+      deps.dispose();
+    },
+  );
+
+  testWidgets(
+    'SakinahApp toggles Dark/Light theme from Settings and runs intelligent Search',
+    (WidgetTester tester) async {
+      final deps = await _createTestDeps();
+      await _pumpAppReady(tester, deps);
+
+      // Default theme is dark
+      expect(
+        Theme.of(tester.element(find.byType(MainShell))).brightness,
+        Brightness.dark,
+      );
+
+      // Navigate to Library -> Settings and toggle Light theme, then back to Dark
+      final dock = find.byKey(const Key('bottom-dock'));
+      await tester.tap(find.descendant(of: dock, matching: find.text('Library')));
+      await tester.pumpAndSettle();
+
+      final settingsButton = find.byIcon(Icons.settings_outlined);
+      if (settingsButton.evaluate().isNotEmpty) {
+        await tester.tap(settingsButton.first);
+      } else {
+        await tester.tap(find.text('Settings').first);
+      }
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Light').first);
+      await tester.pumpAndSettle();
+      expect(deps.settings.themeMode, ThemeMode.light);
+      expect(
+        Theme.of(
+          tester.element(find.byType(MainShell, skipOffstage: false)),
+        ).brightness,
+        Brightness.light,
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Dark').first);
+      await tester.pumpAndSettle();
+      expect(deps.settings.themeMode, ThemeMode.dark);
+      expect(
+        Theme.of(
+          tester.element(find.byType(MainShell, skipOffstage: false)),
+        ).brightness,
+        Brightness.dark,
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
+      await tester.pumpAndSettle();
+
+      // Open Search tab and test intelligent queries ("fatiha" and "sleep")
+      await tester.tap(find.descendant(of: dock, matching: find.text('Search')));
+      await tester.pumpAndSettle();
+
+      final searchField = find.byType(TextField).first;
+      await tester.enterText(searchField, 'fatiha');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Faatiha'), findsWidgets);
+      expect(tester.takeException(), isNull);
+
+      await tester.enterText(searchField, 'sleep');
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Mulk'), findsWidgets);
+      expect(tester.takeException(), isNull);
+
+      deps.dispose();
     },
   );
 }

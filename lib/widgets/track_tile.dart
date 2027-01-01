@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../core/theme/app_theme.dart';
@@ -10,8 +9,10 @@ import '../services/download_access_service.dart';
 import '../services/download_service.dart';
 import '../services/storage_service.dart';
 import 'artwork_tile.dart';
+import 'glass_surface.dart';
 
-/// Clean, low-clutter track row with scoped selectors (zero audio-tick rebuilds).
+/// Clean, theme-aware track row with tactile micro-bounce and scoped selectors
+/// (zero audio-tick rebuilds).
 class TrackTile extends StatelessWidget {
   const TrackTile({
     super.key,
@@ -29,10 +30,11 @@ class TrackTile extends StatelessWidget {
   void _openTrackActions(BuildContext context) {
     final player = context.read<AudioPlayerService>();
     final storage = context.read<StorageService>();
+    final p = AppTheme.palette(context);
 
     showModalBottomSheet<void>(
       context: context,
-      backgroundColor: AppTheme.surface,
+      backgroundColor: p.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -40,6 +42,7 @@ class TrackTile extends StatelessWidget {
         final liked = ctx.select<StorageService, bool>(
           (s) => s.isLiked(track.id),
         );
+        final sheetP = AppTheme.palette(ctx);
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
@@ -50,7 +53,7 @@ class TrackTile extends StatelessWidget {
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppTheme.divider,
+                    color: sheetP.divider,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -73,8 +76,8 @@ class TrackTile extends StatelessWidget {
                             track.title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppTheme.textPrimary,
+                            style: TextStyle(
+                              color: sheetP.textPrimary,
                               fontWeight: FontWeight.w700,
                               fontSize: 15,
                             ),
@@ -83,8 +86,8 @@ class TrackTile extends StatelessWidget {
                             track.artist,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AppTheme.textSecondary,
+                            style: TextStyle(
+                              color: sheetP.textSecondary,
                               fontSize: 12.5,
                             ),
                           ),
@@ -94,23 +97,32 @@ class TrackTile extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 10),
-                const Divider(height: 1),
+                Divider(height: 1, color: sheetP.divider),
                 ListTile(
                   leading: Icon(
                     liked
                         ? Icons.favorite_rounded
                         : Icons.favorite_border_rounded,
-                    color: liked ? AppTheme.emerald : AppTheme.textPrimary,
+                    color: liked ? sheetP.emerald : sheetP.textPrimary,
                   ),
-                  title: Text(liked ? 'Remove from Liked' : 'Like'),
+                  title: Text(
+                    liked ? 'Remove from Liked' : 'Like',
+                    style: TextStyle(color: sheetP.textPrimary),
+                  ),
                   onTap: () {
                     storage.toggleLike(track);
                     Navigator.pop(ctx);
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.queue_music_rounded),
-                  title: const Text('Add to Queue'),
+                  leading: Icon(
+                    Icons.queue_music_rounded,
+                    color: sheetP.textPrimary,
+                  ),
+                  title: Text(
+                    'Add to Queue',
+                    style: TextStyle(color: sheetP.textPrimary),
+                  ),
                   onTap: () {
                     player.addToQueue(track);
                     Navigator.pop(ctx);
@@ -120,8 +132,14 @@ class TrackTile extends StatelessWidget {
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.playlist_add_rounded),
-                  title: const Text('Add to Playlist'),
+                  leading: Icon(
+                    Icons.playlist_add_rounded,
+                    color: sheetP.textPrimary,
+                  ),
+                  title: Text(
+                    'Add to Playlist',
+                    style: TextStyle(color: sheetP.textPrimary),
+                  ),
                   onTap: () {
                     Navigator.pop(ctx);
                     showAddToPlaylistDialog(context, track);
@@ -137,13 +155,14 @@ class TrackTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
     final playState = context.select<
       AudioPlayerService,
       ({bool isCurrent, bool isPlaying})
     >(
-      (p) => (
-        isCurrent: p.currentTrack?.id == track.id,
-        isPlaying: p.currentTrack?.id == track.id && p.isPlaying,
+      (s) => (
+        isCurrent: s.currentTrack?.id == track.id,
+        isPlaying: s.currentTrack?.id == track.id && s.isPlaying,
       ),
     );
     final isCompleted = context.select<StorageService, bool>(
@@ -166,185 +185,184 @@ class TrackTile extends StatelessWidget {
 
     final isCurrent = playState.isCurrent;
     final isPlaying = playState.isPlaying;
+    final accentGold = p.isDark ? p.goldSoft : p.gold;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Material(
-        color: isCurrent
-            ? AppTheme.emerald.withValues(alpha: 0.1)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          onTap: () {
-            HapticFeedback.selectionClick();
-            onTap();
-          },
-          onLongPress: () => _openTrackActions(context),
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            child: Row(
-              children: [
-                if (indexNumber != null)
-                  SizedBox(
-                    width: 28,
-                    child: Center(
-                      child: isPlaying
-                          ? const Icon(
-                              Icons.graphic_eq_rounded,
-                              color: AppTheme.emerald,
-                              size: 19,
-                            )
-                          : Text(
-                              '$indexNumber',
-                              style: TextStyle(
-                                color: isCurrent
-                                    ? AppTheme.emerald
-                                    : AppTheme.textMuted,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12.5,
-                              ),
-                            ),
-                    ),
-                  ),
-                if (showArtwork) ...[
-                  ArtworkTile(
-                    kind: track.kind,
-                    accentColor: track.accentColor,
-                    imageAsset: track.imageAsset,
-                    size: 46,
-                    borderRadius: 10,
-                    isPlaying: isPlaying,
-                  ),
-                  const SizedBox(width: 12),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              track.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: isCurrent
-                                    ? AppTheme.emerald
-                                    : AppTheme.textPrimary,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14.5,
-                              ),
+      padding: const EdgeInsets.symmetric(vertical: 2.5),
+      child: AnimatedPressButton(
+        scaleDown: 0.982,
+        haptic: true,
+        onTap: onTap,
+        onLongPress: () => _openTrackActions(context),
+        child: AnimatedContainer(
+          duration: AppTheme.fastMotion,
+          curve: AppTheme.smoothCurve,
+          decoration: BoxDecoration(
+            color: isCurrent
+                ? p.emerald.withValues(alpha: p.isDark ? 0.13 : 0.10)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+            border: isCurrent
+                ? Border.all(color: p.emerald.withValues(alpha: 0.28))
+                : null,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          child: Row(
+            children: [
+              if (indexNumber != null)
+                SizedBox(
+                  width: 28,
+                  child: Center(
+                    child: isPlaying
+                        ? Icon(
+                            Icons.graphic_eq_rounded,
+                            color: p.emerald,
+                            size: 19,
+                          )
+                        : Text(
+                            '$indexNumber',
+                            style: TextStyle(
+                              color: isCurrent ? p.emerald : p.textMuted,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 12.5,
                             ),
                           ),
-                          if (isCompleted) ...[
-                            const SizedBox(width: 6),
-                            const Icon(
-                              Icons.check_circle_rounded,
-                              color: AppTheme.emerald,
-                              size: 15,
-                            ),
-                          ],
-                          if (track.arabicTitle != null &&
-                              track.arabicTitle!.isNotEmpty) ...[
-                            const SizedBox(width: 8),
-                            Text(
-                              track.arabicTitle!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: AppTheme.goldSoft,
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        track.artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: AppTheme.textSecondary,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
                   ),
                 ),
-                if (dlState.supported)
-                  if (dlState.downloading)
-                    IconButton(
-                      tooltip: 'Cancel download',
-                      onPressed: () =>
-                          context.read<DownloadService>().cancelDownload(
-                            track.id,
-                          ),
-                      icon: SizedBox(
-                        width: 19,
-                        height: 19,
-                        child: CircularProgressIndicator(
-                          value: dlState.progress > 0 ? dlState.progress : null,
-                          strokeWidth: 2,
-                          color: AppTheme.emerald,
-                        ),
-                      ),
-                    )
-                  else
-                    IconButton(
-                      tooltip: dlState.downloaded
-                          ? 'Remove offline download'
-                          : hasSub
-                          ? 'Download'
-                          : 'Subscribe to download',
-                      icon: Icon(
-                        dlState.downloaded
-                            ? Icons.download_done_rounded
-                            : Icons.download_for_offline_outlined,
-                        color: dlState.downloaded
-                            ? AppTheme.emerald
-                            : hasSub
-                            ? AppTheme.textMuted
-                            : AppTheme.goldSoft,
-                        size: 20,
-                      ),
-                      onPressed: () async {
-                        final downloads = context.read<DownloadService>();
-                        if (dlState.downloaded) {
-                          await downloads.deleteDownload(track.id);
-                        } else if (!hasSub) {
-                          await openDownloadSubscriptionPrompt(
-                            context,
-                            trackTitle: track.title,
-                          );
-                        } else {
-                          final ok = await downloads.downloadTrack(track);
-                          if (!ok && context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  downloads.lastError ?? 'Download failed.',
-                                ),
-                              ),
-                            );
-                          }
-                        }
-                      },
-                    ),
-                IconButton(
-                  tooltip: 'More',
-                  icon: const Icon(
-                    Icons.more_horiz_rounded,
-                    color: AppTheme.textMuted,
-                    size: 20,
-                  ),
-                  onPressed: () => _openTrackActions(context),
+              if (showArtwork) ...[
+                ArtworkTile(
+                  kind: track.kind,
+                  accentColor: track.accentColor,
+                  imageAsset: track.imageAsset,
+                  size: 46,
+                  borderRadius: 10,
+                  isPlaying: isPlaying,
                 ),
+                const SizedBox(width: 12),
               ],
-            ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            track.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: isCurrent ? p.emerald : p.textPrimary,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14.5,
+                            ),
+                          ),
+                        ),
+                        if (isCompleted) ...[
+                          const SizedBox(width: 6),
+                          Icon(
+                            Icons.check_circle_rounded,
+                            color: p.emerald,
+                            size: 15,
+                          ),
+                        ],
+                        if (track.arabicTitle != null &&
+                            track.arabicTitle!.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          Text(
+                            track.arabicTitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: accentGold,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      track.artist,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: p.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (dlState.supported)
+                if (dlState.downloading)
+                  IconButton(
+                    tooltip: 'Cancel download',
+                    onPressed: () => context
+                        .read<DownloadService>()
+                        .cancelDownload(track.id),
+                    icon: SizedBox(
+                      width: 19,
+                      height: 19,
+                      child: CircularProgressIndicator(
+                        value: dlState.progress > 0 ? dlState.progress : null,
+                        strokeWidth: 2,
+                        color: p.emerald,
+                      ),
+                    ),
+                  )
+                else
+                  IconButton(
+                    tooltip: dlState.downloaded
+                        ? 'Remove offline download'
+                        : hasSub
+                        ? 'Download'
+                        : 'Subscribe to download',
+                    icon: Icon(
+                      dlState.downloaded
+                          ? Icons.download_done_rounded
+                          : Icons.download_for_offline_outlined,
+                      color: dlState.downloaded
+                          ? p.emerald
+                          : hasSub
+                          ? p.textMuted
+                          : accentGold,
+                      size: 20,
+                    ),
+                    onPressed: () async {
+                      final downloads = context.read<DownloadService>();
+                      if (dlState.downloaded) {
+                        await downloads.deleteDownload(track.id);
+                      } else if (!hasSub) {
+                        await openDownloadSubscriptionPrompt(
+                          context,
+                          trackTitle: track.title,
+                        );
+                      } else {
+                        final ok = await downloads.downloadTrack(track);
+                        if (!ok && context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                downloads.lastError ?? 'Download failed.',
+                              ),
+                            ),
+                          );
+                        }
+                      }
+                    },
+                  ),
+              IconButton(
+                tooltip: 'More',
+                icon: Icon(
+                  Icons.more_horiz_rounded,
+                  color: p.textMuted,
+                  size: 20,
+                ),
+                onPressed: () => _openTrackActions(context),
+              ),
+            ],
           ),
         ),
       ),
@@ -359,15 +377,17 @@ Future<void> showAddToPlaylistDialog(
 ) async {
   final storage = context.read<StorageService>();
   final controller = TextEditingController();
+  final outerP = AppTheme.palette(context);
 
   await showModalBottomSheet<void>(
     context: context,
-    backgroundColor: AppTheme.surface,
+    backgroundColor: outerP.surface,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (ctx) {
+      final p = AppTheme.palette(ctx);
       return Padding(
         padding: EdgeInsets.only(
           left: 20,
@@ -383,7 +403,9 @@ Future<void> showAddToPlaylistDialog(
               children: [
                 Text(
                   'Save to Playlist',
-                  style: Theme.of(ctx).textTheme.titleLarge,
+                  style: Theme.of(ctx).textTheme.titleLarge?.copyWith(
+                    color: p.textPrimary,
+                  ),
                 ),
                 const SizedBox(height: 14),
                 Row(
@@ -391,13 +413,23 @@ Future<void> showAddToPlaylistDialog(
                     Expanded(
                       child: TextField(
                         controller: controller,
+                        style: TextStyle(color: p.textPrimary),
                         decoration: InputDecoration(
                           hintText: 'New playlist name...',
+                          hintStyle: TextStyle(color: p.textMuted),
                           filled: true,
-                          fillColor: AppTheme.surfaceElevated,
+                          fillColor: p.surfaceElevated,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide.none,
+                            borderSide: BorderSide(color: p.glassBorder),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: p.glassBorder),
+                          ),
+                          focusedBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide(color: p.emerald),
                           ),
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 14,
@@ -409,8 +441,8 @@ Future<void> showAddToPlaylistDialog(
                     const SizedBox(width: 10),
                     FilledButton(
                       style: FilledButton.styleFrom(
-                        backgroundColor: AppTheme.emerald,
-                        foregroundColor: Colors.black,
+                        backgroundColor: p.emerald,
+                        foregroundColor: p.onAccent,
                       ),
                       onPressed: () async {
                         final created = await storage.createPlaylist(
@@ -446,22 +478,28 @@ Future<void> showAddToPlaylistDialog(
                             width: 40,
                             height: 40,
                             decoration: BoxDecoration(
-                              color: AppTheme.surfaceHighlight,
+                              color: p.surfaceHighlight,
                               borderRadius: BorderRadius.circular(10),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.library_music_rounded,
-                              color: AppTheme.emerald,
+                              color: p.emerald,
                               size: 20,
                             ),
                           ),
-                          title: Text(pl.name),
-                          subtitle: Text('${pl.trackIds.length} tracks'),
+                          title: Text(
+                            pl.name,
+                            style: TextStyle(color: p.textPrimary),
+                          ),
+                          subtitle: Text(
+                            '${pl.trackIds.length} tracks',
+                            style: TextStyle(color: p.textSecondary),
+                          ),
                           trailing: Icon(
                             alreadyAdded
                                 ? Icons.check_circle_rounded
                                 : Icons.add_circle_outline_rounded,
-                            color: alreadyAdded ? AppTheme.emerald : null,
+                            color: alreadyAdded ? p.emerald : p.textMuted,
                           ),
                           onTap: () async {
                             await storage.addTrackToPlaylist(pl.id, track.id);

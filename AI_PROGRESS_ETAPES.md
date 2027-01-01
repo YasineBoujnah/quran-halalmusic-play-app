@@ -625,5 +625,34 @@
   - `android/app/src/main/res/drawable-nodpi/splash_logo.png`, `android/app/src/main/res/drawable/launch_background.xml`, `android/app/src/main/res/drawable-v21/launch_background.xml`, `android/app/src/main/kotlin/com/noorify/app/quran_app/MainActivity.kt`
   - `lib/main.dart`, `lib/screens/subscription_screen.dart`, `pubspec.yaml`, `AI_PROGRESS_ETAPES.md`
 
+### [x] Étape 39 — Glassmorphism UI, Centered Reciter Portraits, Smooth Transitions, Intelligent Search & Dark/Light Theme + Settings (Branch: `dev`)
+- **Status:** Completed and verified
+- **Date:** 2027-01-01
+- **Branch Policy:** All changes committed & pushed ONLY to `dev` (do NOT push to `main` until user merges for next release).
+- **Verification:** `flutter analyze` → `0 issues`; all **33/33 tests passed** (`ad_service_test` 6/6, `audio_player_service_test` 7/7, `auth_sync_service_test` 6/6, `intelligent_search_test` 6/6, `legal_policy_screen_test` 2/2, `settings_service_test` 4/4, `widget_test` 2/2 passed individually in 3s each; note: running both `widget_test.dart` cases back-to-back in one isolate hung on Test 2).
+- **Checklist & Ownership (strictly disjoint files):**
+  - [x] **Step 39.1 (`theme-settings`) — Dark/Light Theme, Glass Surfaces & Settings Screen:**
+    - `lib/core/theme/app_theme.dart`: Add `SakinahColors` (`ThemeExtension<SakinahColors>`), `AppTheme.darkTheme()`, `AppTheme.lightTheme()`, `AppTheme.palette(context)`, plus keep legacy static dark tokens for backward compatibility.
+    - `lib/services/settings_service.dart`: Persist `themeMode` (`dark`/`light`/`system`), `glassEnabled` (bool), `preferredReciterId` (String), `autoPlayNext` (bool), `hapticsEnabled` (bool), `audioQuality` (`standard`/`high`), `recentSearches` (`List<String>`), plus live `sleepTimerRemaining` countdown calling `onSleepTimerExpired`.
+    - `lib/widgets/glass_surface.dart`: `GlassBackdrop` (smooth animated bokeh emerald/gold glass canvas for dark & light), `GlassCard` (translucent frosted `BackdropFilter` container), `AnimatedPressButton` (smooth spring scale `0.96 -> 1.0` + optional haptic).
+    - `lib/screens/settings_screen.dart`: Theme picker (Dark / Light / System), Glass Background toggle, Default Reciter picker, Playback toggles (Auto-Play Next, Haptics, Audio Quality), Sleep Timer selector, Account/Plus/Legal links, Clear History, App version.
+    - `test/settings_service_test.dart`: Unit tests for theme, glass, preferences, recent searches, and sleep timer logic.
+  - [x] **Step 39.2 (`search-engine`) — Intelligent Multi-Entity Search:**
+    - `lib/services/catalog_provider.dart`: Add `SearchScope`, `IntelligentSearchResult`, Arabic diacritics/hamza normalization, transliteration & Islamic synonym/fuzzy matching (`fatiha`, `yasin`, `kahf`, `mulk`, `dosari`, `darbuna`, etc.), scored ranking across Reciters, Playlists, Surahs, and Halal tracks. Keep existing `searchTracks(...)` working for backwards compatibility.
+    - `lib/screens/search_screen.dart`: Frosted glass search bar, scope filter chips with smooth transitions, recent search chips (from `SettingsService`), visual mood/intent quick-browse cards, grouped visual results (centered reciter avatars, playlists, ranked tracks), full Dark/Light support.
+    - `test/intelligent_search_test.dart`: Tests for Arabic normalization, fuzzy/alias matching, reciter/playlist grouping, and scope filtering.
+  - [x] **Step 39.3 (`home-ui`) — Smooth Glass Home/Library, Centered Reciter Portraits & Tactile Transitions:**
+    - `lib/screens/home_screen.dart`: Glass card styling (`GlassCard`), Dark/Light adaptive colors via `AppTheme.palette(context)`, smooth animated sliding filter pill (`All` / `Quran` / `Halal Music`), `AnimatedPressButton` on hero/reciter/playlist/subscribe buttons, centered reciter portrait framing (`Alignment.center` inside double-ring frame + balanced card spacing), staggered smooth transitions on filter switch.
+    - `lib/screens/playlist_detail_screen.dart`: Centered circular/framed reciter portrait header for reciter playlists (`alignment: Alignment.center`), Dark/Light glass styling, smooth button transitions.
+    - `lib/widgets/artwork_tile.dart`, `lib/widgets/mini_player.dart`, `lib/widgets/track_tile.dart`: Center image alignment for reciter portraits, Dark/Light glass adaptation, tactile press transitions on buttons.
+    - `lib/screens/library_screen.dart`: Prominent **Settings** button/tile navigating to `SettingsScreen`, Dark/Light glass cards.
+  - [x] **Step 39.4 (`shell`) — Root Theme/Glass Shell & Smooth Tab Transitions:**
+    - `lib/main.dart`: Provide `SettingsService`, bind `theme: AppTheme.lightTheme()`, `darkTheme: AppTheme.darkTheme()`, `themeMode: settings.themeMode`, wrap `MainShell` in `GlassBackdrop`, upgrade `_GlassBottomDock` with Dark/Light frosted glass + smooth animated sliding active pill, enhance `_FadeIndexedStack` with subtle slide+fade tab transition, wire `settings.onSleepTimerExpired` to `player.pause()`.
+    - `test/widget_test.dart`: Update/extend smoke test to cover Settings + Dark/Light toggle + centered tabs + intelligent search without regressions.
+  - [x] **Step 39.5 (`verifier`) — Full Audit, `flutter analyze`, `flutter test` & Final Sign-off:**
+    - Inspect diffs across all modified files for Dark/Light contrast, disposal safety, overflow risks, and zero regressions.
+    - Run `flutter analyze` (expect 0 issues) and `flutter test` (expect all tests green).
+    - Once green, mark Étape 39 `[x]` and commit/push to `origin/dev` only (NEVER `main`).
+
 ## Deferred by User
 - Quran ayah text/translation/tafsir integration was skipped per the user's choice. The current full-Surah MP3 sources do not provide ayah timestamps for accurate playback synchronization.

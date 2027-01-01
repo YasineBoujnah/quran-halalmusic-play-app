@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../models/audio_models.dart';
 
-/// Performance-optimized artwork card with device-pixel downsampling and crisp scrim.
+/// Performance-optimized, theme-aware artwork card with device-pixel
+/// downsampling, centered framing for portraits & covers, and crisp scrim.
 class ArtworkTile extends StatelessWidget {
   const ArtworkTile({
     super.key,
@@ -36,12 +37,13 @@ class ArtworkTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final decodedPx = (size * dpr).round().clamp(64, 720);
     final darkShade =
         secondaryColor ??
         Color.lerp(accentColor, Colors.black, 0.68) ??
-        AppTheme.surface;
+        p.surface;
 
     return RepaintBoundary(
       child: Container(
@@ -55,9 +57,22 @@ class ArtworkTile extends StatelessWidget {
             colors: [accentColor.withValues(alpha: 0.88), darkShade],
           ),
           border: Border.all(
-            color: Colors.white.withValues(alpha: 0.1),
-            width: 0.8,
+            color: p.isDark
+                ? Colors.white.withValues(alpha: 0.12)
+                : p.glassBorder,
+            width: 0.9,
           ),
+          boxShadow: size >= 72
+              ? [
+                  BoxShadow(
+                    color: p.isDark
+                        ? Colors.black.withValues(alpha: 0.34)
+                        : accentColor.withValues(alpha: 0.16),
+                    blurRadius: size >= 110 ? 18 : 10,
+                    offset: const Offset(0, 6),
+                  ),
+                ]
+              : null,
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(borderRadius),
@@ -68,7 +83,7 @@ class ArtworkTile extends StatelessWidget {
               Image.asset(
                 _resolvedAsset,
                 fit: BoxFit.cover,
-                alignment: Alignment.topCenter,
+                alignment: Alignment.center,
                 cacheWidth: decodedPx,
                 filterQuality: FilterQuality.medium,
                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
@@ -79,9 +94,9 @@ class ArtworkTile extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      Colors.black.withValues(alpha: 0.08),
+                      Colors.black.withValues(alpha: 0.06),
                       Colors.black.withValues(
-                        alpha: size >= 110 ? 0.56 : 0.22,
+                        alpha: size >= 110 ? 0.52 : 0.18,
                       ),
                     ],
                   ),
@@ -115,10 +130,10 @@ class ArtworkTile extends StatelessWidget {
               if (isPlaying)
                 ColoredBox(
                   color: Colors.black.withValues(alpha: 0.42),
-                  child: const Center(
+                  child: Center(
                     child: Icon(
                       Icons.graphic_eq_rounded,
-                      color: AppTheme.emerald,
+                      color: p.emerald,
                       size: 24,
                     ),
                   ),

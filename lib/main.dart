@@ -15,8 +15,10 @@ import 'services/auth_sync_service.dart';
 import 'services/catalog_provider.dart';
 import 'services/download_access_service.dart';
 import 'services/download_service.dart';
+import 'services/settings_service.dart';
 import 'services/storage_service.dart';
 import 'widgets/ad_break_overlay.dart';
+import 'widgets/glass_surface.dart';
 import 'widgets/mini_player.dart';
 
 void main() {
@@ -46,6 +48,7 @@ class SakinahApp extends StatefulWidget {
     this.downloadAccessService,
     this.authSyncService,
     this.adService,
+    this.settingsService,
   });
 
   final CatalogProvider? catalogProvider;
@@ -55,6 +58,7 @@ class SakinahApp extends StatefulWidget {
   final DownloadAccessService? downloadAccessService;
   final AuthSyncService? authSyncService;
   final AdService? adService;
+  final SettingsService? settingsService;
 
   @override
   State<SakinahApp> createState() => _SakinahAppState();
@@ -64,6 +68,7 @@ class _SakinahAppState extends State<SakinahApp> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   late final StorageService _storage;
+  late final SettingsService _settings;
   late final DownloadService _downloads;
   late final DownloadAccessService _downloadAccess;
   late final AuthSyncService _authSync;
@@ -72,6 +77,7 @@ class _SakinahAppState extends State<SakinahApp> {
   late final AudioPlayerService _player;
 
   late final bool _ownsStorage;
+  late final bool _ownsSettings;
   late final bool _ownsDownloads;
   late final bool _ownsDownloadAccess;
   late final bool _ownsAuthSync;
@@ -87,6 +93,7 @@ class _SakinahAppState extends State<SakinahApp> {
   void initState() {
     super.initState();
     _ownsStorage = widget.storageService == null;
+    _ownsSettings = widget.settingsService == null;
     _ownsDownloads = widget.downloadService == null;
     _ownsDownloadAccess = widget.downloadAccessService == null;
     _ownsAuthSync = widget.authSyncService == null;
@@ -95,6 +102,7 @@ class _SakinahAppState extends State<SakinahApp> {
     _ownsPlayer = widget.audioPlayerService == null;
 
     _storage = widget.storageService ?? StorageService();
+    _settings = widget.settingsService ?? SettingsService();
     _downloadAccess = widget.downloadAccessService ?? DownloadAccessService();
     _downloads =
         widget.downloadService ?? DownloadService(access: _downloadAccess);
@@ -109,8 +117,16 @@ class _SakinahAppState extends State<SakinahApp> {
           ads: _ads,
           downloadAccess: _downloadAccess,
         );
+    _settings.onSleepTimerExpired = _handleSleepTimerExpired;
     _initializeApp();
     _authSync.addListener(_onAuthChanged);
+  }
+
+  void _handleSleepTimerExpired() {
+    if (!mounted) return;
+    if (_player.isPlaying) {
+      unawaited(_player.togglePlayPause());
+    }
   }
 
   void _onAuthChanged() {
@@ -145,8 +161,8 @@ class _SakinahAppState extends State<SakinahApp> {
   }
 
   Future<void> _initializeApp() async {
-    // Critical path for instant first interactive paint
-    await Future.wait([_storage.init(), _catalog.init()]);
+    // Critical path for instant first interactive paint (includes saved theme)
+    await Future.wait([_storage.init(), _catalog.init(), _settings.init()]);
     await Future.wait([_downloads.init(), _authSync.init()]);
     await _player.restoreLastSession();
 
@@ -193,12 +209,16 @@ class _SakinahAppState extends State<SakinahApp> {
   @override
   void dispose() {
     _authSync.removeListener(_onAuthChanged);
+    if (_settings.onSleepTimerExpired == _handleSleepTimerExpired) {
+      _settings.onSleepTimerExpired = null;
+    }
     if (_ownsPlayer) _player.dispose();
     if (_ownsCatalog) _catalog.dispose();
     if (_ownsAds) _ads.dispose();
     if (_ownsAuthSync) _authSync.dispose();
     if (_ownsDownloads) _downloads.dispose();
     if (_ownsDownloadAccess) _downloadAccess.dispose();
+    if (_ownsSettings) _settings.dispose();
     if (_ownsStorage) _storage.dispose();
     super.dispose();
   }
@@ -208,6 +228,7 @@ class _SakinahAppState extends State<SakinahApp> {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider<StorageService>.value(value: _storage),
+        ChangeNotifierProvider<SettingsService>.value(value: _settings),
         ChangeNotifierProvider<DownloadService>.value(value: _downloads),
         ChangeNotifierProvider<DownloadAccessService>.value(
           value: _downloadAccess,
@@ -217,30 +238,52 @@ class _SakinahAppState extends State<SakinahApp> {
         ChangeNotifierProvider<CatalogProvider>.value(value: _catalog),
         ChangeNotifierProvider<AudioPlayerService>.value(value: _player),
       ],
-      child: MaterialApp(
-        navigatorKey: _navigatorKey,
-        title: 'Sakinah • Quran & Halal Audio',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.darkTheme(),
-        builder: (context, child) => AdBreakListener(
+      child: Consumer<SettingsService>(
+        builder: (context, settings, _) => MaterialApp(
           navigatorKey: _navigatorKey,
-          child: Stack(
-            children: [
-              child ?? const SizedBox.shrink(),
-              if (_hideSplashMounted)
-                IgnorePointer(
-                  ignoring: !_showSplash,
-                  child: AnimatedOpacity(
-                    opacity: _showSplash ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 360),
-                    curve: Curves.easeOutCubic,
-                    child: const _SakinahLaunchOverlay(),
-                  ),
+          title: 'Sakinah • Quran & Halal Audio',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.lightTheme(),
+          darkTheme: AppTheme.darkTheme(),
+          themeMode: settings.themeMode,
+          themeAnimationDuration: const Duration(milliseconds: 280),
+          themeAnimationCurve: AppTheme.smoothCurve,
+          builder: (context, child) {
+            final isDark = Theme.of(context).brightness == Brightness.dark;
+            final palette = AppTheme.palette(context);
+            final overlayStyle = SystemUiOverlayStyle(
+              statusBarColor: Colors.transparent,
+              statusBarIconBrightness:
+                  isDark ? Brightness.light : Brightness.dark,
+              statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+              systemNavigationBarColor: palette.background,
+              systemNavigationBarIconBrightness:
+                  isDark ? Brightness.light : Brightness.dark,
+            );
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: overlayStyle,
+              child: AdBreakListener(
+                navigatorKey: _navigatorKey,
+                child: Stack(
+                  children: [
+                    child ?? const SizedBox.shrink(),
+                    if (_hideSplashMounted)
+                      IgnorePointer(
+                        ignoring: !_showSplash,
+                        child: AnimatedOpacity(
+                          opacity: _showSplash ? 1.0 : 0.0,
+                          duration: const Duration(milliseconds: 360),
+                          curve: Curves.easeOutCubic,
+                          child: const _SakinahLaunchOverlay(),
+                        ),
+                      ),
+                  ],
                 ),
-            ],
-          ),
+              ),
+            );
+          },
+          home: const MainShell(),
         ),
-        home: const MainShell(),
       ),
     );
   }
@@ -333,7 +376,8 @@ class _SakinahLaunchOverlay extends StatelessWidget {
   }
 }
 
-/// Minimal floating-dock navigation shell with smooth tab fade and MiniPlayer.
+/// Minimal floating-dock navigation shell with glass backdrop, smooth tab
+/// transitions, sliding pill indicator, and MiniPlayer.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -352,41 +396,53 @@ class _MainShellState extends State<MainShell> {
 
   void _selectTab(int idx) {
     if (_tabIndex == idx) return;
-    HapticFeedback.selectionClick();
+    if (context.read<SettingsService>().hapticsEnabled) {
+      HapticFeedback.selectionClick();
+    }
     setState(() => _tabIndex = idx);
   }
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppTheme.palette(context);
+    final glassEnabled = context.select<SettingsService, bool>(
+      (s) => s.glassEnabled,
+    );
+
     return Scaffold(
-      backgroundColor: AppTheme.background,
+      backgroundColor: palette.background,
       extendBody: true,
-      body: Stack(
-        children: [
-          _FadeIndexedStack(index: _tabIndex, children: _pages),
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const MiniPlayer(),
-                _GlassBottomDock(
-                  key: const Key('bottom-dock'),
-                  currentIndex: _tabIndex,
-                  onTap: _selectTab,
-                ),
-              ],
+      body: GlassBackdrop(
+        enabled: glassEnabled,
+        child: Stack(
+          children: [
+            _FadeIndexedStack(index: _tabIndex, children: _pages),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const MiniPlayer(),
+                  _GlassBottomDock(
+                    key: const Key('bottom-dock'),
+                    currentIndex: _tabIndex,
+                    glassEnabled: glassEnabled,
+                    onTap: _selectTab,
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Preserves scroll position across tabs while animating opacity smoothly.
+/// Preserves scroll position across tabs while animating opacity and a subtle
+/// directional slide smoothly.
 class _FadeIndexedStack extends StatelessWidget {
   const _FadeIndexedStack({
     required this.index,
@@ -410,7 +466,17 @@ class _FadeIndexedStack extends StatelessWidget {
                 opacity: i == index ? 1.0 : 0.0,
                 duration: AppTheme.fastMotion,
                 curve: AppTheme.smoothCurve,
-                child: TickerMode(enabled: i == index, child: children[i]),
+                child: AnimatedSlide(
+                  offset: i == index
+                      ? Offset.zero
+                      : Offset(i < index ? -0.03 : 0.03, 0.012),
+                  duration: AppTheme.fastMotion,
+                  curve: AppTheme.smoothCurve,
+                  child: TickerMode(
+                    enabled: i == index,
+                    child: RepaintBoundary(child: children[i]),
+                  ),
+                ),
               ),
             ),
           ),
@@ -423,57 +489,125 @@ class _GlassBottomDock extends StatelessWidget {
   const _GlassBottomDock({
     super.key,
     required this.currentIndex,
+    required this.glassEnabled,
     required this.onTap,
   });
 
   final int currentIndex;
+  final bool glassEnabled;
   final ValueChanged<int> onTap;
+
+  static const _tabs = [
+    (
+      label: 'Home',
+      icon: Icons.home_outlined,
+      activeIcon: Icons.home_rounded,
+    ),
+    (
+      label: 'Search',
+      icon: Icons.search_rounded,
+      activeIcon: Icons.search_rounded,
+    ),
+    (
+      label: 'Library',
+      icon: Icons.library_music_outlined,
+      activeIcon: Icons.library_music_rounded,
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppTheme.palette(context);
     final bottomInset = MediaQuery.paddingOf(context).bottom;
-    return RepaintBoundary(
-      child: ClipRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: Container(
-            padding: EdgeInsets.fromLTRB(16, 8, 16, bottomInset > 0 ? bottomInset : 10),
-            decoration: BoxDecoration(
-              color: const Color(0xFF0A100E).withValues(alpha: 0.88),
-              border: Border(
-                top: BorderSide(
-                  color: Colors.white.withValues(alpha: 0.06),
+    final clampedIndex = currentIndex.clamp(0, _tabs.length - 1);
+    final pillAlignment = Alignment(
+      -1.0 + (2.0 * clampedIndex / (_tabs.length - 1)),
+      0,
+    );
+
+    final dockSurface = Container(
+      padding: EdgeInsets.fromLTRB(
+        14,
+        8,
+        14,
+        bottomInset > 0 ? bottomInset : 10,
+      ),
+      decoration: BoxDecoration(
+        color: glassEnabled
+            ? palette.navBarFill
+            : palette.surface.withValues(alpha: 0.96),
+        border: Border(
+          top: BorderSide(color: palette.glassBorder),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: palette.isDark
+                ? Colors.black.withValues(alpha: 0.35)
+                : const Color(0xFF0E2A21).withValues(alpha: 0.08),
+            blurRadius: 20,
+            offset: const Offset(0, -4),
+          ),
+        ],
+      ),
+      child: SizedBox(
+        height: 44,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            AnimatedAlign(
+              alignment: pillAlignment,
+              duration: const Duration(milliseconds: 240),
+              curve: AppTheme.smoothCurve,
+              child: FractionallySizedBox(
+                widthFactor: 1 / _tabs.length,
+                heightFactor: 1,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: AnimatedContainer(
+                    duration: AppTheme.fastMotion,
+                    curve: AppTheme.smoothCurve,
+                    decoration: BoxDecoration(
+                      color: palette.emerald.withValues(
+                        alpha: palette.isDark ? 0.16 : 0.13,
+                      ),
+                      borderRadius: BorderRadius.circular(22),
+                      border: Border.all(
+                        color: palette.emerald.withValues(
+                          alpha: palette.isDark ? 0.28 : 0.22,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceAround,
+            Row(
               children: [
-                _DockItem(
-                  label: 'Home',
-                  icon: Icons.home_outlined,
-                  activeIcon: Icons.home_rounded,
-                  selected: currentIndex == 0,
-                  onTap: () => onTap(0),
-                ),
-                _DockItem(
-                  label: 'Search',
-                  icon: Icons.search_rounded,
-                  activeIcon: Icons.search_rounded,
-                  selected: currentIndex == 1,
-                  onTap: () => onTap(1),
-                ),
-                _DockItem(
-                  label: 'Library',
-                  icon: Icons.library_music_outlined,
-                  activeIcon: Icons.library_music_rounded,
-                  selected: currentIndex == 2,
-                  onTap: () => onTap(2),
-                ),
+                for (var i = 0; i < _tabs.length; i++)
+                  Expanded(
+                    child: _DockItem(
+                      label: _tabs[i].label,
+                      icon: _tabs[i].icon,
+                      activeIcon: _tabs[i].activeIcon,
+                      selected: clampedIndex == i,
+                      onTap: () => onTap(i),
+                    ),
+                  ),
               ],
             ),
-          ),
+          ],
         ),
+      ),
+    );
+
+    return RepaintBoundary(
+      child: ClipRect(
+        child: glassEnabled
+            ? BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                child: dockSurface,
+              )
+            : dockSurface,
       ),
     );
   }
@@ -496,37 +630,65 @@ class _DockItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    final palette = AppTheme.palette(context);
+    final activeColor = palette.emerald;
+    final inactiveColor = palette.textMuted;
+
+    return AnimatedPressButton(
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: AppTheme.fastMotion,
-        curve: AppTheme.smoothCurve,
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 7),
-        decoration: BoxDecoration(
-          color: selected
-              ? AppTheme.emerald.withValues(alpha: 0.14)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              selected ? activeIcon : icon,
-              size: 22,
-              color: selected ? AppTheme.emerald : AppTheme.textMuted,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                color: selected ? AppTheme.emerald : AppTheme.textMuted,
-                fontSize: 12.5,
-                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+      scaleDown: 0.94,
+      haptic: false,
+      child: SizedBox(
+        height: 44,
+        child: Center(
+          child: AnimatedScale(
+            scale: selected ? 1.03 : 0.96,
+            duration: AppTheme.fastMotion,
+            curve: AppTheme.smoothCurve,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedSwitcher(
+                    duration: AppTheme.fastMotion,
+                    switchInCurve: AppTheme.smoothCurve,
+                    switchOutCurve: AppTheme.smoothCurve,
+                    transitionBuilder: (child, animation) => ScaleTransition(
+                      scale: animation,
+                      child: FadeTransition(opacity: animation, child: child),
+                    ),
+                    child: Icon(
+                      selected ? activeIcon : icon,
+                      key: ValueKey<bool>(selected),
+                      size: 21,
+                      color: selected ? activeColor : inactiveColor,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: AnimatedDefaultTextStyle(
+                      duration: AppTheme.fastMotion,
+                      curve: AppTheme.smoothCurve,
+                      style: TextStyle(
+                        color: selected ? activeColor : inactiveColor,
+                        fontSize: 12.5,
+                        fontWeight: selected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                      ),
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
