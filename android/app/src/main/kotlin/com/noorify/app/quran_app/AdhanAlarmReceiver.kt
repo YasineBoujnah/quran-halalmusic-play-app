@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.media.Ringtone
@@ -15,7 +16,9 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -41,6 +44,72 @@ object AdhanPlayer {
 
     @Volatile
     private var activeNotificationId: Int = -1
+
+    @Volatile
+    private var playbackStartedElapsedMs: Long = 0L
+
+    @Volatile
+    private var hardwareStopContext: Context? = null
+
+    @Volatile
+    private var hardwareStopReceiver: BroadcastReceiver? = null
+
+    private const val ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
+
+    @Synchronized
+    private fun registerHardwareStopReceiver(context: Context) {
+        unregisterHardwareStopReceiver()
+        val appCtx = context.applicationContext
+        playbackStartedElapsedMs = SystemClock.elapsedRealtime()
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context?, intent: Intent?) {
+                val action = intent?.action ?: return
+                val elapsed = SystemClock.elapsedRealtime() - playbackStartedElapsedMs
+                if (action == Intent.ACTION_SCREEN_OFF) {
+                    if (elapsed >= 1_000L) {
+                        stop(appCtx, activeNotificationId)
+                    }
+                } else if (action == ACTION_VOLUME_CHANGED) {
+                    if (elapsed >= 600L) {
+                        val prev = intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)
+                        val curr = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
+                        if (prev == -1 || curr == -1 || prev != curr) {
+                            stop(appCtx, activeNotificationId)
+                        }
+                    }
+                }
+            }
+        }
+        try {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(ACTION_VOLUME_CHANGED)
+            }
+            ContextCompat.registerReceiver(
+                appCtx,
+                receiver,
+                filter,
+                ContextCompat.RECEIVER_EXPORTED
+            )
+            hardwareStopReceiver = receiver
+            hardwareStopContext = appCtx
+        } catch (_: Exception) {
+        }
+    }
+
+    @Synchronized
+    private fun unregisterHardwareStopReceiver() {
+        val ctx = hardwareStopContext
+        val rec = hardwareStopReceiver
+        hardwareStopContext = null
+        hardwareStopReceiver = null
+        if (ctx != null && rec != null) {
+            try {
+                ctx.unregisterReceiver(rec)
+            } catch (_: Exception) {
+            }
+        }
+    }
 
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -152,6 +221,7 @@ object AdhanPlayer {
     fun playAdhanAudio(context: Context) {
         stopAudioOnly()
         val appContext = context.applicationContext
+        registerHardwareStopReceiver(appContext)
         Thread {
             val cachedFile = File(appContext.filesDir, ADHAN_FILE)
             try {
@@ -174,11 +244,17 @@ object AdhanPlayer {
                     setDataSource(appContext, uri)
                     setOnCompletionListener { mp ->
                         mp.release()
-                        if (mediaPlayer === mp) mediaPlayer = null
+                        if (mediaPlayer === mp) {
+                            mediaPlayer = null
+                            unregisterHardwareStopReceiver()
+                        }
                     }
                     setOnErrorListener { mp, _, _ ->
                         mp.release()
-                        if (mediaPlayer === mp) mediaPlayer = null
+                        if (mediaPlayer === mp) {
+                            mediaPlayer = null
+                            unregisterHardwareStopReceiver()
+                        }
                         true
                     }
                     prepare()
@@ -226,6 +302,7 @@ object AdhanPlayer {
 
     private fun playSystemTone(context: Context, isPreAlert: Boolean) {
         stopAudioOnly()
+        registerHardwareStopReceiver(context)
         try {
             val ringtone = RingtoneManager.getRingtone(context, defaultRingtoneUri(isPreAlert))
             if (ringtone != null) {
@@ -266,6 +343,7 @@ object AdhanPlayer {
     }
 
     fun stop(context: Context? = null, notificationId: Int = -1) {
+        unregisterHardwareStopReceiver()
         stopAudioOnly()
         if (context != null) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

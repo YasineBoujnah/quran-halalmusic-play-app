@@ -170,8 +170,42 @@ void main() {
     );
     expect(data.isOfflineFallback, isTrue);
     expect(data.verses.length, 7);
+    expect(data.timings.length, 7);
     expect(data.verses.first.words.first.textUthmani, 'بِسْمِ');
+    expect(
+      data.findActivePosition(3500),
+      const SyncedPosition(verseNumber: 2, wordPosition: 1),
+    );
   });
+
+  test(
+    'QuranReaderService persists and restores exact Surah, verse, scroll & audio bookmark',
+    () async {
+      final service = QuranReaderService(
+        httpClient: _mockQuranComClient(),
+        skipPrefs: true,
+      );
+      await service.saveBookmark(
+        const ReaderBookmark(
+          surahNumber: 2,
+          reciterId: 'mishary-alafasy',
+          verseNumber: 17,
+          scrollOffset: 640.5,
+          positionMs: 227800,
+          fontSize: 30.0,
+          syncOffsetMs: 100,
+        ),
+      );
+      final restored = await service.loadBookmark();
+      expect(restored.surahNumber, 2);
+      expect(restored.reciterId, 'mishary-alafasy');
+      expect(restored.verseNumber, 17);
+      expect(restored.scrollOffset, 640.5);
+      expect(restored.positionMs, 227800);
+      expect(restored.fontSize, 30.0);
+      expect(restored.syncOffsetMs, 100);
+    },
+  );
 
   testWidgets(
     'QuranReaderScreen highlights active words and lets user switch reciter',

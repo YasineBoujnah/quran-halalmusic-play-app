@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -5,11 +7,14 @@ import 'package:provider/provider.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_theme.dart';
 import '../models/audio_models.dart';
+import '../models/quran_reader_models.dart';
 import '../services/audio_player_service.dart';
 import '../services/auth_sync_service.dart';
 import '../services/catalog_provider.dart';
 import '../services/download_access_service.dart';
+import '../services/quran_reader_service.dart';
 import '../services/salat_service.dart';
+import '../services/settings_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/artwork_tile.dart';
 import '../widgets/glass_surface.dart';
@@ -38,6 +43,15 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   HomeFilter _filter = HomeFilter.all;
   final GlobalKey _sectionsAnchorKey = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    // Warm saved Quran Read bookmark so the Home card displays the user's resume Surah/Ayah.
+    if (QuranReaderService.bookmarkNotifier.value == null) {
+      QuranReaderService().loadBookmark();
+    }
+  }
 
   void _scrollToSections() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -104,6 +118,27 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  SettingsService? _maybeSettings(BuildContext context) {
+    try {
+      return Provider.of<SettingsService>(context);
+    } on ProviderNotFoundException {
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String _formatCountdown(DateTime target, AppStrings s) {
+    final diff = target.difference(DateTime.now());
+    if (diff.isNegative) return '';
+    final hrs = diff.inHours;
+    final mins = diff.inMinutes.remainder(60);
+    if (hrs > 0) {
+      return s.pick('in ${hrs}h ${mins}m', 'بعد $hrsس $minsد');
+    }
+    return s.pick('in ${mins}m', 'بعد $mins دقيقة');
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = AppTheme.palette(context);
@@ -122,6 +157,7 @@ class _HomeScreenState extends State<HomeScreen> {
       (a) => a.hasSubscription,
     );
     final salat = _maybeSalat(context);
+    final settings = _maybeSettings(context);
     final nextPrayer = salat?.nextPrayer;
 
     final showQuran = _filter == HomeFilter.all || _filter == HomeFilter.quran;
@@ -136,48 +172,51 @@ class _HomeScreenState extends State<HomeScreen> {
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final logoCachePx = (40 * dpr).round().clamp(64, 160);
 
+    final countdown =
+        nextPrayer != null ? _formatCountdown(nextPrayer.prayerTime, s) : '';
     final adhanSubtitle = nextPrayer != null
-        ? '${s.pick(nextPrayer.prayer.nameEn, nextPrayer.prayer.nameAr)} ${nextPrayer.formattedPrayerTime}'
-        : s.pick('Prayer Times', 'مواقيت الصلاة');
+        ? '${s.pick(nextPrayer.prayer.nameEn, nextPrayer.prayer.nameAr)} ${nextPrayer.formattedPrayerTime}${countdown.isNotEmpty ? " • $countdown" : ""}'
+        : s.pick('Prayer Times & Live Adhan', 'مواقيت الصلاة والأذان');
 
-    return ColoredBox(
-      color: Colors.transparent,
-      child: CustomScrollView(
-        physics: const BouncingScrollPhysics(
-          parent: AlwaysScrollableScrollPhysics(),
-        ),
-        slivers: [
-          SliverToBoxAdapter(
-            child: SafeArea(
-              bottom: false,
+    // SafeArea at the top guarantees scrolled content NEVER collides with the status bar.
+    return SafeArea(
+      bottom: false,
+      child: ColoredBox(
+        color: Colors.transparent,
+        child: CustomScrollView(
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
+          slivers: [
+            SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
+                padding: const EdgeInsets.fromLTRB(18, 12, 18, 6),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Minimal header: icon + greeting on left, Plus + Avatar on right
+                    // Minimal luxury header: icon + greeting on left, Theme + Plus + Avatar on right
                     Row(
                       children: [
                         Container(
                           width: 38,
                           height: 38,
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(11),
+                            borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: p.gold.withValues(alpha: 0.45),
+                              color: p.gold.withValues(alpha: 0.50),
                             ),
                             boxShadow: [
                               BoxShadow(
                                 color: p.emerald.withValues(
-                                  alpha: p.isDark ? 0.18 : 0.12,
+                                  alpha: p.isDark ? 0.22 : 0.14,
                                 ),
-                                blurRadius: 10,
+                                blurRadius: 12,
                                 offset: const Offset(0, 3),
                               ),
                             ],
                           ),
                           child: ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(11),
                             child: Image.asset(
                               'assets/images/app_icon.png',
                               fit: BoxFit.cover,
@@ -207,42 +246,47 @@ class _HomeScreenState extends State<HomeScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context).textTheme.headlineMedium
-                                ?.copyWith(fontSize: 21, color: p.textPrimary),
+                                ?.copyWith(fontSize: 20.5, color: p.textPrimary),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        AnimatedPressButton(
-                          scaleDown: 0.94,
-                          haptic: true,
-                          onTap: () {
-                            Navigator.of(context).push(
-                              AppTheme.smoothRoute<void>(const SalatScreen()),
-                            );
-                          },
-                          child: Tooltip(
-                            message: s.pick(
-                              'Salat & Adhan',
-                              'الصلاة والأذان',
-                            ),
-                            child: Container(
-                              width: 36,
-                              height: 36,
-                              decoration: BoxDecoration(
-                                color: p.glassFill,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: p.emerald.withValues(alpha: 0.45),
+                        const SizedBox(width: 6),
+                        if (settings != null) ...[
+                          AnimatedPressButton(
+                            scaleDown: 0.92,
+                            haptic: true,
+                            onTap: () {
+                              settings.setThemeMode(
+                                p.isDark ? ThemeMode.light : ThemeMode.dark,
+                              );
+                            },
+                            child: Tooltip(
+                              message: p.isDark
+                                  ? s.pick('Light Mode', 'الوضع الفاتح')
+                                  : s.pick('Dark Mode', 'الوضع الداكن'),
+                              child: Container(
+                                width: 36,
+                                height: 36,
+                                decoration: BoxDecoration(
+                                  color: p.glassFill,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: p.isDark
+                                        ? Colors.white.withValues(alpha: 0.16)
+                                        : p.emerald.withValues(alpha: 0.22),
+                                  ),
+                                ),
+                                child: Icon(
+                                  p.isDark
+                                      ? Icons.light_mode_rounded
+                                      : Icons.dark_mode_rounded,
+                                  size: 18,
+                                  color: p.isDark ? p.goldSoft : p.emerald,
                                 ),
                               ),
-                              child: Icon(
-                                Icons.mosque_rounded,
-                                size: 18,
-                                color: p.emerald,
-                              ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
+                          const SizedBox(width: 7),
+                        ],
                         AnimatedPressButton(
                           scaleDown: 0.94,
                           haptic: true,
@@ -261,9 +305,19 @@ class _HomeScreenState extends State<HomeScreen> {
                                 vertical: 8,
                               ),
                               decoration: BoxDecoration(
+                                gradient: hasSub
+                                    ? null
+                                    : const LinearGradient(
+                                        begin: Alignment.topLeft,
+                                        end: Alignment.bottomRight,
+                                        colors: [
+                                          Color(0xFFF3DDA2),
+                                          Color(0xFFD5A94E),
+                                        ],
+                                      ),
                                 color: hasSub
                                     ? p.emerald.withValues(alpha: 0.16)
-                                    : p.gold,
+                                    : null,
                                 borderRadius: BorderRadius.circular(20),
                                 border: hasSub
                                     ? Border.all(
@@ -310,7 +364,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 7),
                         AnimatedPressButton(
                           scaleDown: 0.92,
                           haptic: true,
@@ -335,7 +389,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
 
                     // Compact 1-tap Sign-In glass card when signed out
                     if (!authSync.isSignedIn) ...[
@@ -346,11 +400,30 @@ class _HomeScreenState extends State<HomeScreen> {
                           );
                         },
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
                     ],
+                  ],
+                ),
+              ),
+            ),
 
-                    // Top 4 compact quick-action buttons: Quran, Halal Music, Adhan, Quran Read
-                    Row(
+            // Pinned frosted-glass 4-button quick bar cleanly beneath status bar
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: _QuickNavHeaderDelegate(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 10),
+                  child: GlassCard(
+                    borderRadius: 20,
+                    blur: 18,
+                    fillColor: p.isDark
+                        ? const Color(0xB80C1713)
+                        : const Color(0xD9FFFFFF),
+                    borderColor: p.isDark
+                        ? Colors.white.withValues(alpha: 0.14)
+                        : const Color(0xFF0E2A21).withValues(alpha: 0.08),
+                    padding: const EdgeInsets.all(5),
+                    child: Row(
                       children: [
                         Expanded(
                           child: _TopQuickChip(
@@ -365,7 +438,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             },
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 5),
                         Expanded(
                           child: _TopQuickChip(
                             key: const Key('home-quick-halal'),
@@ -382,7 +455,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             },
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 5),
                         Expanded(
                           child: _TopQuickChip(
                             key: const Key('home-quick-adhan'),
@@ -393,23 +466,31 @@ class _HomeScreenState extends State<HomeScreen> {
                             onTap: () => _openSalat(context),
                           ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 5),
                         Expanded(
                           child: _TopQuickChip(
                             key: const Key('home-quick-read'),
                             icon: Icons.auto_stories_rounded,
                             label: s.pick('Read', 'قراءة'),
-                            accent: p.goldSoft,
+                            accent: p.isDark ? p.goldSoft : const Color(0xFFB48625),
                             selected: false,
                             onTap: () => _openQuranReader(context),
                           ),
                         ),
                       ],
                     ),
+                  ),
+                ),
+              ),
+            ),
 
-                    const SizedBox(height: 14),
-
-                    // Vertical showcase of 4 big feature cards, each with a big CTA button inside
+            // 4 Big Liquid-Glass Vertical Showcase Cards + filter bar + resume pill
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 4, 18, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     _BigFeatureCard(
                       key: const Key('home-big-quran'),
                       badge: s.pick('القرآن الكريم', 'تلاوات مختارة'),
@@ -420,13 +501,19 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       buttonLabel: s.pick('Listen to Quran', 'استمع للقرآن'),
                       buttonIcon: Icons.play_arrow_rounded,
-                      gradientColors: const [
-                        Color(0xFF149569),
-                        Color(0xFF073A2A),
-                        Color(0xFF041D15),
+                      accentColor: const Color(0xFF10B981),
+                      darkGradient: const [
+                        Color(0xFF11543E),
+                        Color(0xFF07251B),
                       ],
-                      buttonColor: p.emerald,
-                      buttonTextColor: p.onAccent,
+                      lightGradient: const [
+                        Color(0xFFE5F6EE),
+                        Color(0xFFF6FCF9),
+                      ],
+                      buttonGradient: const [
+                        Color(0xFF22C58B),
+                        Color(0xFF0D9468),
+                      ],
                       imageAsset: 'assets/images/quran_cover.jpg',
                       icon: Icons.graphic_eq_rounded,
                       selected: _filter == HomeFilter.quran,
@@ -444,7 +531,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               player.playPlaylist(catalog.quranPlaylists.first);
                             },
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
 
                     _BigFeatureCard(
                       key: const Key('home-big-halal'),
@@ -456,13 +543,19 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                       buttonLabel: s.pick('Play Halal Music', 'تشغيل الأناشيد'),
                       buttonIcon: Icons.play_arrow_rounded,
-                      gradientColors: const [
-                        Color(0xFFC5993E),
-                        Color(0xFF5A4110),
-                        Color(0xFF281C06),
+                      accentColor: const Color(0xFFD9A640),
+                      darkGradient: const [
+                        Color(0xFF5D4314),
+                        Color(0xFF211706),
                       ],
-                      buttonColor: AppTheme.gold,
-                      buttonTextColor: const Color(0xFF1A1304),
+                      lightGradient: const [
+                        Color(0xFFFAF1DC),
+                        Color(0xFFFFFBF2),
+                      ],
+                      buttonGradient: const [
+                        Color(0xFFE5BF6A),
+                        Color(0xFFB8861E),
+                      ],
                       imageAsset: 'assets/images/halal_music_cover.jpg',
                       icon: Icons.music_note_rounded,
                       selected: _filter == HomeFilter.halalMusic,
@@ -480,7 +573,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               player.playPlaylist(catalog.halalPlaylists.first);
                             },
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
 
                     _BigFeatureCard(
                       key: const Key('home-big-adhan'),
@@ -494,48 +587,91 @@ class _HomeScreenState extends State<HomeScreen> {
                         'فتح مواقيت الصلاة',
                       ),
                       buttonIcon: Icons.mosque_rounded,
-                      gradientColors: const [
-                        Color(0xFF0F766E),
-                        Color(0xFF0A3837),
-                        Color(0xFF061E1D),
+                      accentColor: const Color(0xFF14B8A6),
+                      darkGradient: const [
+                        Color(0xFF0E4D4A),
+                        Color(0xFF061E1E),
                       ],
-                      buttonColor: const Color(0xFF2DD4BF),
-                      buttonTextColor: const Color(0xFF042220),
+                      lightGradient: const [
+                        Color(0xFFE1F5F3),
+                        Color(0xFFF3FBFA),
+                      ],
+                      buttonGradient: const [
+                        Color(0xFF14B8A6),
+                        Color(0xFF0D7A72),
+                      ],
+                      imageAsset: 'assets/images/quran_bg_haramain.jpg',
                       icon: Icons.notifications_active_rounded,
                       selected: false,
                       onCardTap: () => _openSalat(context),
                       onButtonTap: () => _openSalat(context),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 14),
 
-                    _BigFeatureCard(
-                      key: const Key('home-big-quran-read'),
-                      badge: s.pick('المصحف المرتل', 'قراءة واستماع'),
-                      title: s.pick('Quran Read', 'قراءة القرآن'),
-                      subtitle: s.pick(
-                        'Read & Listen • Word-by-Word Highlight',
-                        'اقرأ واستمع معاً • تظليل كلمة بكلمة',
-                      ),
-                      buttonLabel: s.pick(
-                        'Read & Listen Now',
-                        'اقرأ واستمع الآن',
-                      ),
-                      buttonIcon: Icons.auto_stories_rounded,
-                      gradientColors: const [
-                        Color(0xFF1A5E4B),
-                        Color(0xFF15362E),
-                        Color(0xFF0A1B17),
-                      ],
-                      buttonColor: AppTheme.goldSoft,
-                      buttonTextColor: const Color(0xFF1A1304),
-                      imageAsset: 'assets/images/quran_bg_haramain.jpg',
-                      icon: Icons.auto_stories_rounded,
-                      selected: false,
-                      onCardTap: () => _openQuranReader(context),
-                      onButtonTap: () => _openQuranReader(context),
+                    ValueListenableBuilder<ReaderBookmark?>(
+                      valueListenable: QuranReaderService.bookmarkNotifier,
+                      builder: (context, bookmark, _) {
+                        var readSubtitle = s.pick(
+                          'Read & Listen • Word-by-Word Highlight',
+                          'اقرأ واستمع معاً • تظليل كلمة بكلمة',
+                        );
+                        if (bookmark != null &&
+                            (bookmark.surahNumber > 1 ||
+                                bookmark.verseNumber > 1 ||
+                                bookmark.positionMs > 0)) {
+                          SurahInfo? matched;
+                          for (final item in catalog.surahs) {
+                            if (item.number == bookmark.surahNumber) {
+                              matched = item;
+                              break;
+                            }
+                          }
+                          final surahLabel = matched != null
+                              ? (s.isArabic
+                                    ? matched.arabicName
+                                    : matched.englishName)
+                              : s.pick(
+                                  'Surah ${bookmark.surahNumber}',
+                                  'سورة ${bookmark.surahNumber}',
+                                );
+                          readSubtitle = s.pick(
+                            'Continue $surahLabel • Ayah ${bookmark.verseNumber}',
+                            'متابعة $surahLabel • آية ${toArabicIndicNumber(bookmark.verseNumber)}',
+                          );
+                        }
+                        return _BigFeatureCard(
+                          key: const Key('home-big-quran-read'),
+                          badge: s.pick('المصحف المرتل', 'قراءة واستماع'),
+                          title: s.pick('Quran Read', 'قراءة القرآن'),
+                          subtitle: readSubtitle,
+                          buttonLabel: s.pick(
+                            'Read & Listen Now',
+                            'اقرأ واستمع الآن',
+                          ),
+                          buttonIcon: Icons.auto_stories_rounded,
+                          accentColor: const Color(0xFF22C58B),
+                          darkGradient: const [
+                            Color(0xFF14473B),
+                            Color(0xFF0A1D19),
+                          ],
+                          lightGradient: const [
+                            Color(0xFFE9F4EC),
+                            Color(0xFFFDFBF3),
+                          ],
+                          buttonGradient: const [
+                            Color(0xFFE7C778),
+                            Color(0xFFC2922E),
+                          ],
+                          imageAsset: 'assets/images/quran_bg_nature.jpg',
+                          icon: Icons.auto_stories_rounded,
+                          selected: false,
+                          onCardTap: () => _openQuranReader(context),
+                          onButtonTap: () => _openQuranReader(context),
+                        );
+                      },
                     ),
 
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 16),
 
                     // Smooth animated sliding segmented filter bar
                     KeyedSubtree(
@@ -561,7 +697,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-          ),
 
           // Smooth animated body sections with Fade + gentle vertical Slide
           SliverToBoxAdapter(
@@ -780,8 +915,33 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
+    ),
     );
   }
+}
+
+class _QuickNavHeaderDelegate extends SliverPersistentHeaderDelegate {
+  const _QuickNavHeaderDelegate({required this.child});
+
+  final Widget child;
+
+  @override
+  double get minExtent => 66;
+
+  @override
+  double get maxExtent => 66;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    return SizedBox.expand(child: child);
+  }
+
+  @override
+  bool shouldRebuild(covariant _QuickNavHeaderDelegate oldDelegate) => true;
 }
 
 class _AnimatedFilterBar extends StatelessWidget {
@@ -978,18 +1138,20 @@ class _TopQuickChip extends StatelessWidget {
       child: AnimatedContainer(
         duration: AppTheme.fastMotion,
         curve: AppTheme.smoothCurve,
-        height: 44,
+        height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 6),
         decoration: BoxDecoration(
           color: selected
               ? accent.withValues(alpha: p.isDark ? 0.24 : 0.16)
-              : p.glassFill,
+              : (p.isDark
+                    ? Colors.white.withValues(alpha: 0.05)
+                    : const Color(0xFF0E2A21).withValues(alpha: 0.04)),
           borderRadius: BorderRadius.circular(14),
           border: Border.all(
             color: selected
-                ? accent.withValues(alpha: 0.85)
-                : p.glassBorder,
-            width: selected ? 1.5 : 1,
+                ? accent.withValues(alpha: 0.78)
+                : Colors.transparent,
+            width: 1.2,
           ),
         ),
         child: FittedBox(
@@ -997,13 +1159,13 @@ class _TopQuickChip extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 16, color: accent),
+              Icon(icon, size: 15.5, color: accent),
               const SizedBox(width: 5),
               Text(
                 label,
                 maxLines: 1,
                 style: TextStyle(
-                  color: p.textPrimary,
+                  color: selected ? (p.isDark ? Colors.white : p.textPrimary) : p.textPrimary,
                   fontWeight: FontWeight.w700,
                   fontSize: 12,
                 ),
@@ -1016,6 +1178,9 @@ class _TopQuickChip extends StatelessWidget {
   }
 }
 
+/// Luxury Liquid-Glass showcase card with dual-mode Dark OLED & sunlit Light
+/// porcelain-glass craftsmanship, specular top refraction border, scenic
+/// photography backdrop, and a luminous full-width CTA pill button inside.
 class _BigFeatureCard extends StatelessWidget {
   const _BigFeatureCard({
     super.key,
@@ -1024,9 +1189,10 @@ class _BigFeatureCard extends StatelessWidget {
     required this.subtitle,
     required this.buttonLabel,
     required this.buttonIcon,
-    required this.gradientColors,
-    required this.buttonColor,
-    required this.buttonTextColor,
+    required this.accentColor,
+    required this.darkGradient,
+    required this.lightGradient,
+    required this.buttonGradient,
     required this.icon,
     required this.selected,
     required this.onCardTap,
@@ -1039,22 +1205,293 @@ class _BigFeatureCard extends StatelessWidget {
   final String subtitle;
   final String buttonLabel;
   final IconData buttonIcon;
-  final List<Color> gradientColors;
-  final Color buttonColor;
-  final Color buttonTextColor;
+  final Color accentColor;
+  final List<Color> darkGradient;
+  final List<Color> lightGradient;
+  final List<Color> buttonGradient;
   final IconData icon;
   final bool selected;
   final VoidCallback onCardTap;
   final VoidCallback onButtonTap;
   final String? imageAsset;
 
+  bool _isGlassEnabled(BuildContext context) {
+    try {
+      return Provider.of<SettingsService>(context).glassEnabled;
+    } on ProviderNotFoundException {
+      return true;
+    } catch (_) {
+      return true;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = AppTheme.palette(context);
+    final isDark = p.isDark;
+    final glassOn = _isGlassEnabled(context);
     final decodeW = (MediaQuery.sizeOf(context).width *
             MediaQuery.devicePixelRatioOf(context))
         .round()
         .clamp(320, 900);
+
+    final titleColor = isDark ? const Color(0xFFF6FAF8) : const Color(0xFF0C221B);
+    final subtitleColor = isDark
+        ? Colors.white.withValues(alpha: 0.78)
+        : const Color(0xFF39534A);
+    final badgeColor = isDark ? AppTheme.goldSoft : accentColor;
+    final borderColor = selected
+        ? (isDark ? AppTheme.goldSoft : accentColor)
+        : (isDark
+              ? Colors.white.withValues(alpha: 0.18)
+              : accentColor.withValues(alpha: 0.24));
+
+    Widget content = Stack(
+      children: [
+        if (imageAsset != null)
+          Positioned.fill(
+            child: Opacity(
+              opacity: isDark ? 0.42 : 0.16,
+              child: Image.asset(
+                imageAsset!,
+                fit: BoxFit.cover,
+                alignment: Alignment.center,
+                cacheWidth: decodeW,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
+            ),
+          ),
+        // Frosted glass tint & atmospheric gradient overlay
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: isDark
+                    ? [
+                        darkGradient.first.withValues(alpha: 0.66),
+                        darkGradient.last.withValues(alpha: 0.84),
+                      ]
+                    : [
+                        lightGradient.first.withValues(alpha: 0.82),
+                        lightGradient.last.withValues(alpha: 0.90),
+                      ],
+              ),
+            ),
+          ),
+        ),
+        // Specular top-edge liquid-glass sheen
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 54,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.white.withValues(alpha: isDark ? 0.13 : 0.55),
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        // Ambient accent orb glow inside corner
+        Positioned(
+          top: -32,
+          right: -24,
+          child: IgnorePointer(
+            child: Container(
+              width: 132,
+              height: 132,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: RadialGradient(
+                  colors: [
+                    accentColor.withValues(alpha: isDark ? 0.30 : 0.20),
+                    Colors.transparent,
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.12)
+                          : accentColor.withValues(alpha: 0.13),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.22)
+                            : accentColor.withValues(alpha: 0.28),
+                      ),
+                    ),
+                    child: Icon(
+                      icon,
+                      color: isDark ? AppTheme.goldSoft : accentColor,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.10)
+                                : accentColor.withValues(alpha: 0.11),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Text(
+                            badge,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: badgeColor,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: titleColor,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                            height: 1.1,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 9),
+              Text(
+                subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: subtitleColor,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 14),
+              // Big luminous glass-gradient CTA button inside each card
+              AnimatedPressButton(
+                scaleDown: 0.96,
+                haptic: true,
+                onTap: onButtonTap,
+                child: Semantics(
+                  button: true,
+                  label: buttonLabel,
+                  child: Container(
+                    width: double.infinity,
+                    height: 48,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: buttonGradient,
+                      ),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.28),
+                        width: 1,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: buttonGradient.last.withValues(
+                            alpha: isDark ? 0.36 : 0.26,
+                          ),
+                          blurRadius: 14,
+                          offset: const Offset(0, 5),
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          buttonIcon,
+                          color: const Color(0xFF071510),
+                          size: 21,
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            buttonLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFF071510),
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                              letterSpacing: -0.1,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Container(
+                          width: 22,
+                          height: 22,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF071510).withValues(alpha: 0.14),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.arrow_forward_rounded,
+                            color: Color(0xFF071510),
+                            size: 13.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    if (glassOn) {
+      content = BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: content,
+      );
+    }
 
     return AnimatedPressButton(
       scaleDown: 0.985,
@@ -1064,198 +1501,24 @@ class _BigFeatureCard extends StatelessWidget {
         duration: AppTheme.fastMotion,
         curve: AppTheme.smoothCurve,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: gradientColors,
-          ),
+          borderRadius: BorderRadius.circular(26),
           border: Border.all(
-            color: selected
-                ? (p.isDark ? p.goldSoft : p.emerald)
-                : (p.isDark
-                      ? Colors.white.withValues(alpha: 0.16)
-                      : Colors.white.withValues(alpha: 0.55)),
-            width: selected ? 2.2 : 1.1,
+            color: borderColor,
+            width: selected ? 2.0 : 1.15,
           ),
           boxShadow: [
             BoxShadow(
-              color: gradientColors.first.withValues(
-                alpha: selected ? 0.36 : (p.isDark ? 0.22 : 0.20),
+              color: (isDark ? Colors.black : accentColor).withValues(
+                alpha: isDark ? 0.36 : 0.12,
               ),
-              blurRadius: selected ? 20 : 14,
-              offset: const Offset(0, 7),
+              blurRadius: isDark ? 20 : 18,
+              offset: const Offset(0, 8),
             ),
           ],
         ),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(23),
-          child: Stack(
-            children: [
-              if (imageAsset != null)
-                Positioned.fill(
-                  child: Image.asset(
-                    imageAsset!,
-                    fit: BoxFit.cover,
-                    alignment: Alignment.center,
-                    cacheWidth: decodeW,
-                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                  ),
-                ),
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [
-                        gradientColors.first.withValues(
-                          alpha: imageAsset != null ? 0.62 : 0.85,
-                        ),
-                        gradientColors.last.withValues(
-                          alpha: imageAsset != null ? 0.88 : 0.96,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: -28,
-                right: -22,
-                child: Container(
-                  width: 112,
-                  height: 112,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [
-                        AppTheme.gold.withValues(alpha: 0.26),
-                        Colors.transparent,
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(13),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.22),
-                            ),
-                          ),
-                          child: Icon(icon, color: AppTheme.goldSoft, size: 22),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                badge,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: AppTheme.goldSoft,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.4,
-                                  height: 1.1,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.84),
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    // Big full-width CTA button inside each big card
-                    AnimatedPressButton(
-                      scaleDown: 0.96,
-                      haptic: true,
-                      onTap: onButtonTap,
-                      child: Semantics(
-                        button: true,
-                        label: buttonLabel,
-                        child: Container(
-                          width: double.infinity,
-                          height: 48,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          decoration: BoxDecoration(
-                            color: buttonColor,
-                            borderRadius: BorderRadius.circular(16),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.24),
-                                blurRadius: 12,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                buttonIcon,
-                                color: buttonTextColor,
-                                size: 22,
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  buttonLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: buttonTextColor,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 15,
-                                    letterSpacing: -0.1,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          borderRadius: BorderRadius.circular(25),
+          child: content,
         ),
       ),
     );

@@ -21,6 +21,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
@@ -68,6 +69,9 @@ class AdhanRingActivity : Activity() {
     }
 
     private var receiverRegistered = false
+    private var screenOffRegistered = false
+    private var createdElapsedMs: Long = 0L
+
     private val dismissReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == AdhanPlayer.ACTION_DISMISS_UI) {
@@ -76,9 +80,21 @@ class AdhanRingActivity : Activity() {
         }
     }
 
+    private val screenOffReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                // Physical Power/Shut button pressed while Adhan screen is visible -> silence immediately.
+                if (SystemClock.elapsedRealtime() - createdElapsedMs >= 1_000L) {
+                    silenceAndDismiss()
+                }
+            }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         super.onCreate(savedInstanceState)
+        createdElapsedMs = SystemClock.elapsedRealtime()
 
         configureLockScreenWindow()
         extractIntentExtras(intent)
@@ -95,22 +111,50 @@ class AdhanRingActivity : Activity() {
         )
         receiverRegistered = true
 
+        val screenOffFilter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        ContextCompat.registerReceiver(
+            this,
+            screenOffReceiver,
+            screenOffFilter,
+            ContextCompat.RECEIVER_EXPORTED
+        )
+        screenOffRegistered = true
+
         clockHandler.post(clockRunnable)
         rippleView.startAnimations()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        createdElapsedMs = SystemClock.elapsedRealtime()
         setIntent(intent)
         extractIntentExtras(intent)
         applyTexts()
         updateClockAndDate()
     }
 
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        val isStopKey = code == KeyEvent.KEYCODE_VOLUME_UP ||
+            code == KeyEvent.KEYCODE_VOLUME_DOWN ||
+            code == KeyEvent.KEYCODE_VOLUME_MUTE ||
+            code == KeyEvent.KEYCODE_POWER ||
+            code == KeyEvent.KEYCODE_HEADSETHOOK ||
+            code == KeyEvent.KEYCODE_MEDIA_STOP
+        if (isStopKey) {
+            if (event.action == KeyEvent.ACTION_DOWN) {
+                silenceAndDismiss()
+            }
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
             keyCode == KeyEvent.KEYCODE_VOLUME_DOWN ||
-            keyCode == KeyEvent.KEYCODE_VOLUME_MUTE
+            keyCode == KeyEvent.KEYCODE_VOLUME_MUTE ||
+            keyCode == KeyEvent.KEYCODE_BACK
         ) {
             silenceAndDismiss()
             return true
@@ -129,6 +173,13 @@ class AdhanRingActivity : Activity() {
             } catch (_: Exception) {
             }
             receiverRegistered = false
+        }
+        if (screenOffRegistered) {
+            try {
+                unregisterReceiver(screenOffReceiver)
+            } catch (_: Exception) {
+            }
+            screenOffRegistered = false
         }
         super.onDestroy()
     }
@@ -342,9 +393,9 @@ class AdhanRingActivity : Activity() {
         subtitleView.text = secondarySubtitle
         silenceButton.text = if (isArabic) "إيقاف الأذان" else "Silence"
         hintView.text = if (isArabic) {
-            "أو اضغط على زر الصوت للإيقاف"
+            "أو اضغط زر الصوت أو زر الإغلاق لإيقاف الأذان"
         } else {
-            "Or press Volume button to silence"
+            "Or press Volume or Power button to silence"
         }
     }
 

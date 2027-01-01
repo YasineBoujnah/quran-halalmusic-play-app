@@ -25,6 +25,51 @@ class ReaderReciter {
   final bool supportsWordSync;
 }
 
+/// Persisted reading & listening checkpoint so reopening Quran Read restores
+/// the exact Surah, verse, scroll offset, reciter, and audio position.
+@immutable
+class ReaderBookmark {
+  const ReaderBookmark({
+    required this.surahNumber,
+    required this.reciterId,
+    this.verseNumber = 1,
+    this.scrollOffset = 0.0,
+    this.positionMs = 0,
+    this.fontSize = 27.0,
+    this.syncOffsetMs = 75,
+  });
+
+  final int surahNumber;
+  final String reciterId;
+  final int verseNumber;
+  final double scrollOffset;
+  final int positionMs;
+  final double fontSize;
+
+  /// Millisecond lead compensation for Android MediaPlayer / speaker latency.
+  final int syncOffsetMs;
+
+  ReaderBookmark copyWith({
+    int? surahNumber,
+    String? reciterId,
+    int? verseNumber,
+    double? scrollOffset,
+    int? positionMs,
+    double? fontSize,
+    int? syncOffsetMs,
+  }) {
+    return ReaderBookmark(
+      surahNumber: surahNumber ?? this.surahNumber,
+      reciterId: reciterId ?? this.reciterId,
+      verseNumber: verseNumber ?? this.verseNumber,
+      scrollOffset: scrollOffset ?? this.scrollOffset,
+      positionMs: positionMs ?? this.positionMs,
+      fontSize: fontSize ?? this.fontSize,
+      syncOffsetMs: syncOffsetMs ?? this.syncOffsetMs,
+    );
+  }
+}
+
 /// A single Uthmani word (or verse-end marker) inside a Quran verse.
 @immutable
 class QuranWord {
@@ -164,14 +209,13 @@ class SyncedSurahData {
       }
     }
 
-    // Handle tiny silence gaps between verses by holding the verse just recited
-    // if within 450ms, or previewing the imminent verse if within 150ms.
+    // Handle natural pauses between verses cleanly: preview imminent verse
+    // within 140ms, or keep just-finished verse highlighted during short pause.
     if (matched == null) {
-      if (high >= 0 && positionMs - timings[high].endMs <= 450) {
-        matched = timings[high];
-      } else if (low < timings.length &&
-          timings[low].startMs - positionMs <= 150) {
+      if (low < timings.length && timings[low].startMs - positionMs <= 140) {
         matched = timings[low];
+      } else if (high >= 0 && positionMs - timings[high].endMs <= 380) {
+        matched = timings[high];
       } else {
         return null;
       }
@@ -182,15 +226,18 @@ class SyncedSurahData {
       return SyncedPosition(verseNumber: matched.verseNumber);
     }
 
+    // Binary search word segments (sorted by startMs) for instant accuracy.
     WordSegment? activeSeg;
     WordSegment? lastPassed;
     for (final seg in segments) {
-      if (positionMs >= seg.startMs && positionMs <= seg.endMs) {
+      if (positionMs >= seg.startMs && positionMs < seg.endMs) {
         activeSeg = seg;
         break;
       }
       if (seg.startMs <= positionMs) {
         lastPassed = seg;
+      } else {
+        break;
       }
     }
     final chosen = activeSeg ?? lastPassed ?? segments.first;

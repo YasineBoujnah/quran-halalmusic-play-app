@@ -148,65 +148,78 @@ class _BokehBackdropPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
 
-    // Smooth atmospheric base gradient
+    // Smooth atmospheric base gradient (velvet obsidian-emerald dark / luminous alabaster-jade light)
     final baseGradient = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: palette.isDark
           ? [
-              Color.lerp(palette.background, palette.orbPrimary, 0.14)!,
-              palette.background,
-              Color.lerp(palette.background, palette.orbTertiary, 0.10)!,
+              const Color(0xFF0A1D17),
+              const Color(0xFF050C0A),
+              const Color(0xFF08191B),
             ]
           : [
-              Color.lerp(palette.background, palette.orbPrimary, 0.18)!,
-              palette.background,
-              Color.lerp(palette.background, palette.orbSecondary, 0.12)!,
+              const Color(0xFFE7F4EE),
+              const Color(0xFFF6FAF8),
+              const Color(0xFFFBF5E7),
             ],
-      stops: const [0.0, 0.52, 1.0],
+      stops: const [0.0, 0.50, 1.0],
     );
     canvas.drawRect(rect, Paint()..shader = baseGradient.createShader(rect));
 
     final maxDim = math.max(size.width, size.height);
     final isDark = palette.isDark;
 
-    // Orb 1: Primary emerald bokeh (top-left drift)
+    // Orb 1: Luminous emerald aurora (top-left drift)
     final orb1Center = Offset(
-      size.width * (0.18 + 0.08 * math.sin(phase)),
-      size.height * (0.12 + 0.05 * math.cos(phase)),
+      size.width * (0.16 + 0.08 * math.sin(phase)),
+      size.height * (0.10 + 0.05 * math.cos(phase)),
     );
     _drawOrb(
       canvas,
       center: orb1Center,
-      radius: maxDim * 0.48,
+      radius: maxDim * 0.52,
       color: palette.orbPrimary,
-      alpha: isDark ? 0.24 : 0.28,
+      alpha: isDark ? 0.30 : 0.34,
     );
 
-    // Orb 2: Warm champagne gold bokeh (right-mid drift)
+    // Orb 2: Warm champagne gold nebula (upper-right drift)
     final orb2Center = Offset(
-      size.width * (0.88 + 0.06 * math.cos(phase + 1.2)),
-      size.height * (0.34 + 0.07 * math.sin(phase * 0.9 + 0.6)),
+      size.width * (0.90 + 0.06 * math.cos(phase + 1.2)),
+      size.height * (0.30 + 0.07 * math.sin(phase * 0.9 + 0.6)),
     );
     _drawOrb(
       canvas,
       center: orb2Center,
-      radius: maxDim * 0.42,
+      radius: maxDim * 0.44,
       color: palette.orbSecondary,
-      alpha: isDark ? 0.15 : 0.24,
+      alpha: isDark ? 0.20 : 0.30,
     );
 
-    // Orb 3: Serene teal bokeh (bottom-left drift)
+    // Orb 3: Serene Haramain teal depth (lower-left drift)
     final orb3Center = Offset(
-      size.width * (0.28 + 0.09 * math.sin(phase + 2.6)),
-      size.height * (0.84 + 0.05 * math.cos(phase + 1.9)),
+      size.width * (0.20 + 0.09 * math.sin(phase + 2.6)),
+      size.height * (0.76 + 0.05 * math.cos(phase + 1.9)),
     );
     _drawOrb(
       canvas,
       center: orb3Center,
-      radius: maxDim * 0.50,
+      radius: maxDim * 0.52,
       color: palette.orbTertiary,
-      alpha: isDark ? 0.18 : 0.22,
+      alpha: isDark ? 0.24 : 0.24,
+    );
+
+    // Orb 4: Soft emerald-gold glow (bottom-right balance)
+    final orb4Center = Offset(
+      size.width * (0.85 + 0.05 * math.cos(phase + 3.4)),
+      size.height * (0.90 + 0.04 * math.sin(phase + 2.1)),
+    );
+    _drawOrb(
+      canvas,
+      center: orb4Center,
+      radius: maxDim * 0.38,
+      color: isDark ? palette.emerald : palette.orbPrimary,
+      alpha: isDark ? 0.14 : 0.20,
     );
   }
 

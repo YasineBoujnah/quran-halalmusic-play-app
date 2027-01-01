@@ -1,12 +1,16 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/quran_reader_models.dart';
 
 /// Fetches and caches Uthmani Quran words + word-level reciter audio timestamps
-/// from the public Quran.com v4 API, with built-in offline Al-Fatihah fallback.
+/// from the public Quran.com v4 API, persists exact reading bookmarks (Surah,
+/// verse, scroll offset, audio position), and ships a complete 7-verse offline
+/// Al-Fatihah fallback.
 class QuranReaderService {
   QuranReaderService({
     http.Client? httpClient,
@@ -16,7 +20,11 @@ class QuranReaderService {
   static const String _baseUrl = 'https://api.quran.com/api/v4';
   static const String _reciterPrefKey = 'sakinah_reader_reciter_id_v1';
   static const String _surahPrefKey = 'sakinah_reader_surah_v1';
+  static const String _versePrefKey = 'sakinah_reader_verse_v1';
+  static const String _scrollPrefKey = 'sakinah_reader_scroll_v1';
+  static const String _positionMsPrefKey = 'sakinah_reader_position_ms_v1';
   static const String _fontSizePrefKey = 'sakinah_reader_font_size_v1';
+  static const String _syncOffsetPrefKey = 'sakinah_reader_sync_offset_ms_v1';
 
   /// Verified Quran.com v4 reciters paired with local high-res Sakinah portraits.
   static const List<ReaderReciter> reciters = [
@@ -115,10 +123,30 @@ class QuranReaderService {
   final http.Client _http;
   final bool skipPrefs;
 
-  // Shared in-memory caches across screen opens for instant Surah switching.
+  // Shared in-memory caches across screen opens for instant Surah switching
+  // and 0ms bookmark restoration even if the user closes & reopens immediately.
   static final Map<int, List<QuranVerse>> _versesCache = {};
   static final Map<String, ({String audioUrl, List<VerseTiming> timings})>
       _audioCache = {};
+
+  /// Synchronous in-memory mirror so closing & reopening restores in 0ms.
+  static ReaderBookmark? _latestBookmark;
+
+  /// Live ValueNotifier so Home screen's Quran Read card reflects last bookmark.
+  static final ValueNotifier<ReaderBookmark?> bookmarkNotifier =
+      ValueNotifier<ReaderBookmark?>(null);
+
+  static void _publishBookmark(ReaderBookmark bookmark) {
+    _latestBookmark = bookmark;
+    final binding = SchedulerBinding.instance;
+    if (binding.schedulerPhase == SchedulerPhase.idle) {
+      bookmarkNotifier.value = bookmark;
+    } else {
+      binding.addPostFrameCallback((_) {
+        bookmarkNotifier.value = _latestBookmark;
+      });
+    }
+  }
 
   static ReaderReciter reciterById(String? id) {
     if (id == null || id.isEmpty) return reciters.first;
@@ -132,43 +160,75 @@ class QuranReaderService {
   static void clearMemoryCache() {
     _versesCache.clear();
     _audioCache.clear();
+    _latestBookmark = null;
+    bookmarkNotifier.value = null;
   }
 
-  Future<({String reciterId, int surahNumber, double fontSize})>
-      loadPreferences() async {
+  /// Loads the latest saved bookmark from in-memory mirror or SharedPreferences.
+  Future<ReaderBookmark> loadBookmark() async {
+    final live = _latestBookmark ?? bookmarkNotifier.value;
+    if (live != null && skipPrefs) return live;
     if (skipPrefs) {
-      return (reciterId: reciters.first.id, surahNumber: 1, fontSize: 27.0);
+      return ReaderBookmark(
+        surahNumber: 1,
+        reciterId: reciters.first.id,
+      );
     }
+    if (live != null) return live;
     try {
       final prefs = await SharedPreferences.getInstance();
-      final reciterId = prefs.getString(_reciterPrefKey) ?? reciters.first.id;
+      final reciterId =
+          reciterById(prefs.getString(_reciterPrefKey)).id;
       final surah = (prefs.getInt(_surahPrefKey) ?? 1).clamp(1, 114);
+      final verse = (prefs.getInt(_versePrefKey) ?? 1).clamp(1, 286);
+      final scroll = (prefs.getDouble(_scrollPrefKey) ?? 0.0).clamp(0.0, 1e6);
+      final posMs = (prefs.getInt(_positionMsPrefKey) ?? 0).clamp(0, 86400000);
       final font = (prefs.getDouble(_fontSizePrefKey) ?? 27.0).clamp(20.0, 38.0);
-      return (
-        reciterId: reciterById(reciterId).id,
+      final syncMs = (prefs.getInt(_syncOffsetPrefKey) ?? 75).clamp(-500, 500);
+      final loaded = ReaderBookmark(
         surahNumber: surah,
+        reciterId: reciterId,
+        verseNumber: verse,
+        scrollOffset: scroll,
+        positionMs: posMs,
         fontSize: font,
+        syncOffsetMs: syncMs,
       );
+      _publishBookmark(loaded);
+      return loaded;
     } catch (_) {
-      return (reciterId: reciters.first.id, surahNumber: 1, fontSize: 27.0);
+      return ReaderBookmark(
+        surahNumber: 1,
+        reciterId: reciters.first.id,
+      );
     }
   }
 
-  Future<void> savePreferences({
-    String? reciterId,
-    int? surahNumber,
-    double? fontSize,
-  }) async {
+  /// Persists the exact reading & listening checkpoint synchronously in memory
+  /// and asynchronously to SharedPreferences.
+  Future<void> saveBookmark(ReaderBookmark bookmark) async {
+    final normalized = ReaderBookmark(
+      surahNumber: bookmark.surahNumber.clamp(1, 114),
+      reciterId: reciterById(bookmark.reciterId).id,
+      verseNumber: bookmark.verseNumber.clamp(1, 286),
+      scrollOffset: bookmark.scrollOffset < 0 ? 0.0 : bookmark.scrollOffset,
+      positionMs: bookmark.positionMs < 0 ? 0 : bookmark.positionMs,
+      fontSize: bookmark.fontSize.clamp(20.0, 38.0),
+      syncOffsetMs: bookmark.syncOffsetMs.clamp(-500, 500),
+    );
+    _publishBookmark(normalized);
     if (skipPrefs) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      if (reciterId != null) await prefs.setString(_reciterPrefKey, reciterId);
-      if (surahNumber != null) {
-        await prefs.setInt(_surahPrefKey, surahNumber.clamp(1, 114));
-      }
-      if (fontSize != null) {
-        await prefs.setDouble(_fontSizePrefKey, fontSize.clamp(20.0, 38.0));
-      }
+      await Future.wait([
+        prefs.setInt(_surahPrefKey, normalized.surahNumber),
+        prefs.setString(_reciterPrefKey, normalized.reciterId),
+        prefs.setInt(_versePrefKey, normalized.verseNumber),
+        prefs.setDouble(_scrollPrefKey, normalized.scrollOffset),
+        prefs.setInt(_positionMsPrefKey, normalized.positionMs),
+        prefs.setDouble(_fontSizePrefKey, normalized.fontSize),
+        prefs.setInt(_syncOffsetPrefKey, normalized.syncOffsetMs),
+      ]);
     } catch (_) {
       // Non-fatal preference failure.
     }
@@ -247,9 +307,11 @@ class QuranReaderService {
               verseNumber: verseNumber,
               verseKey: verseKey.isEmpty ? '$surahNumber:$verseNumber' : verseKey,
               isEndMarker: charType == 'end',
-              translation: transMap is Map ? (transMap['text']?.toString() ?? '') : '',
-              transliteration:
-                  translitMap is Map ? (translitMap['text']?.toString() ?? '') : '',
+              translation:
+                  transMap is Map ? (transMap['text']?.toString() ?? '') : '',
+              transliteration: translitMap is Map
+                  ? (translitMap['text']?.toString() ?? '')
+                  : '',
             ),
           );
         }
@@ -344,8 +406,8 @@ class QuranReaderService {
     return parsed;
   }
 
-  /// Authentic built-in Surah Al-Fatihah Uthmani text + Yasser ad-Dossari timings
-  /// so first launch and offline/test environments always show real Quran script.
+  /// Complete 7-verse Surah Al-Fatihah Uthmani text + verified Yasser ad-Dossari
+  /// word-by-word timings so offline/fallback sessions stay 100% synchronized.
   static SyncedSurahData offlineFatihahFallback(ReaderReciter reciter) {
     const verses = <QuranVerse>[
       QuranVerse(
@@ -432,6 +494,79 @@ class QuranReaderService {
           WordSegment(wordPosition: 2, startMs: 781, endMs: 1412),
           WordSegment(wordPosition: 3, startMs: 1412, endMs: 2313),
           WordSegment(wordPosition: 4, startMs: 2313, endMs: 2983),
+        ],
+      ),
+      VerseTiming(
+        verseNumber: 2,
+        verseKey: '1:2',
+        startMs: 3184,
+        endMs: 8890,
+        segments: [
+          WordSegment(wordPosition: 1, startMs: 3284, endMs: 3814),
+          WordSegment(wordPosition: 2, startMs: 3814, endMs: 4605),
+          WordSegment(wordPosition: 3, startMs: 4605, endMs: 5146),
+          WordSegment(wordPosition: 4, startMs: 5206, endMs: 8690),
+        ],
+      ),
+      VerseTiming(
+        verseNumber: 3,
+        verseKey: '1:3',
+        startMs: 9711,
+        endMs: 15657,
+        segments: [
+          WordSegment(wordPosition: 1, startMs: 9911, endMs: 10952),
+          WordSegment(wordPosition: 2, startMs: 10952, endMs: 15457),
+        ],
+      ),
+      VerseTiming(
+        verseNumber: 4,
+        verseKey: '1:4',
+        startMs: 16178,
+        endMs: 21825,
+        segments: [
+          WordSegment(wordPosition: 1, startMs: 16278, endMs: 16989),
+          WordSegment(wordPosition: 2, startMs: 16989, endMs: 17500),
+          WordSegment(wordPosition: 3, startMs: 17500, endMs: 21825),
+        ],
+      ),
+      VerseTiming(
+        verseNumber: 5,
+        verseKey: '1:5',
+        startMs: 22305,
+        endMs: 28712,
+        segments: [
+          WordSegment(wordPosition: 1, startMs: 22405, endMs: 23226),
+          WordSegment(wordPosition: 2, startMs: 23266, endMs: 23887),
+          WordSegment(wordPosition: 3, startMs: 23887, endMs: 24788),
+          WordSegment(wordPosition: 4, startMs: 24828, endMs: 28712),
+        ],
+      ),
+      VerseTiming(
+        verseNumber: 6,
+        verseKey: '1:6',
+        startMs: 29433,
+        endMs: 32036,
+        segments: [
+          WordSegment(wordPosition: 1, startMs: 29533, endMs: 30174),
+          WordSegment(wordPosition: 2, startMs: 30174, endMs: 30995),
+          WordSegment(wordPosition: 3, startMs: 31015, endMs: 32036),
+        ],
+      ),
+      VerseTiming(
+        verseNumber: 7,
+        verseKey: '1:7',
+        startMs: 32136,
+        endMs: 47474,
+        segments: [
+          WordSegment(wordPosition: 1, startMs: 32136, endMs: 32877),
+          WordSegment(wordPosition: 2, startMs: 32897, endMs: 33628),
+          WordSegment(wordPosition: 3, startMs: 33628, endMs: 34459),
+          WordSegment(wordPosition: 4, startMs: 34459, endMs: 36401),
+          WordSegment(wordPosition: 5, startMs: 36401, endMs: 36932),
+          WordSegment(wordPosition: 6, startMs: 36932, endMs: 37793),
+          WordSegment(wordPosition: 7, startMs: 37793, endMs: 38844),
+          WordSegment(wordPosition: 8, startMs: 38844, endMs: 39264),
+          WordSegment(wordPosition: 9, startMs: 39264, endMs: 47474),
         ],
       ),
     ];

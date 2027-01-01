@@ -14,9 +14,9 @@ import '../services/catalog_provider.dart';
 import '../services/quran_reader_service.dart';
 import '../widgets/glass_surface.dart';
 
-/// Immersive Mushaf-style Quran Reader with real-time synchronized word-by-word
-/// golden highlighting, hold-to-inspect word meanings, and a floating bottom
-/// reciter & playback bar with instant reciter switching.
+/// Immersive Mushaf-style Quran Reader with high-frequency (35ms) interpolated
+/// word-by-word golden highlighting, exact Surah/page/audio resume persistence,
+/// hold-to-inspect word meanings, and an instant bottom reciter switcher.
 class QuranReaderScreen extends StatefulWidget {
   const QuranReaderScreen({
     super.key,
@@ -43,15 +43,25 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   final List<StreamSubscription<dynamic>> _subs = [];
   final ScrollController _scrollController = ScrollController();
   final Map<int, GlobalKey> _verseKeys = {};
+  final Stopwatch _playbackClock = Stopwatch();
 
   final ValueNotifier<Duration> _positionNotifier = ValueNotifier(Duration.zero);
   final ValueNotifier<Duration> _durationNotifier = ValueNotifier(Duration.zero);
   final ValueNotifier<SyncedPosition?> _activePositionNotifier =
       ValueNotifier(null);
 
+  Timer? _syncTicker;
+  int _anchorAudioMs = 0;
+  int _anchorClockMs = 0;
+  int _lastPersistedSecond = -10;
+
   late ReaderReciter _reciter;
   int _surahNumber = 1;
+  int _currentVerse = 1;
+  double _savedScrollOffset = 0.0;
+  int _resumePositionMs = 0;
   double _fontSize = 27.0;
+  int _syncOffsetMs = 75;
   bool _autoScroll = true;
   bool _wordHighlightMode = true;
 
@@ -87,40 +97,111 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           _isPlaying = playing;
           if (playing) _isBuffering = false;
         });
+        if (playing) {
+          _startSyncTicker();
+        } else {
+          _stopSyncTicker();
+          _persistCurrentBookmark();
+        }
       }),
       _backend.onPlayerComplete.listen((_) {
         if (!mounted) return;
+        _stopSyncTicker();
         setState(() {
           _isPlaying = false;
           _isBuffering = false;
         });
         _activePositionNotifier.value = null;
+        _resumePositionMs = 0;
+        _persistCurrentBookmark();
       }),
     ]);
 
     _bootstrap();
   }
 
+  void _startSyncTicker() {
+    if (!_playbackClock.isRunning) {
+      _playbackClock.start();
+    }
+    _anchorClockMs = _playbackClock.elapsedMilliseconds;
+    _syncTicker?.cancel();
+    // 35ms interpolation eliminates Android audioplayers' ~200ms position step lag.
+    _syncTicker = Timer.periodic(const Duration(milliseconds: 35), (_) {
+      if (!mounted || !_isPlaying || _isBuffering) return;
+      final elapsed = _playbackClock.elapsedMilliseconds - _anchorClockMs;
+      // Cap forward interpolation to 600ms so a network stall never runs ahead.
+      final clampedDelta = elapsed.clamp(0, 600);
+      final liveMs = _anchorAudioMs + clampedDelta;
+      _updateSyncedWordHighlight(liveMs);
+    });
+  }
+
+  void _stopSyncTicker() {
+    _syncTicker?.cancel();
+    _syncTicker = null;
+  }
+
   Future<void> _bootstrap() async {
-    final prefs = await _readerService.loadPreferences();
+    final bookmark = await _readerService.loadBookmark();
     if (!mounted) return;
+
+    final useSavedSurah = widget.initialSurahNumber == null;
+    final targetSurah = useSavedSurah
+        ? bookmark.surahNumber
+        : widget.initialSurahNumber!.clamp(1, 114);
+    final sameSurahAsSaved = targetSurah == bookmark.surahNumber;
+
     setState(() {
       _reciter = widget.initialReciterId != null
           ? QuranReaderService.reciterById(widget.initialReciterId)
-          : QuranReaderService.reciterById(prefs.reciterId);
-      _surahNumber = widget.initialSurahNumber != null
-          ? widget.initialSurahNumber!.clamp(1, 114)
-          : prefs.surahNumber;
-      _fontSize = prefs.fontSize;
+          : QuranReaderService.reciterById(bookmark.reciterId);
+      _surahNumber = targetSurah;
+      _fontSize = bookmark.fontSize;
+      _syncOffsetMs = bookmark.syncOffsetMs;
+      _currentVerse = sameSurahAsSaved ? bookmark.verseNumber : 1;
+      _savedScrollOffset = sameSurahAsSaved ? bookmark.scrollOffset : 0.0;
+      _resumePositionMs = sameSurahAsSaved ? bookmark.positionMs : 0;
     });
-    await _loadSurahData();
+
+    await _loadSurahData(restoreSavedPosition: sameSurahAsSaved);
+  }
+
+  void _persistCurrentBookmark() {
+    final scroll = _scrollController.hasClients
+        ? _scrollController.offset
+        : _savedScrollOffset;
+    final activeVerse =
+        _activePositionNotifier.value?.verseNumber ?? _currentVerse;
+    final posMs = _positionNotifier.value.inMilliseconds > 0
+        ? _positionNotifier.value.inMilliseconds
+        : _resumePositionMs;
+    _savedScrollOffset = scroll;
+    _currentVerse = activeVerse;
+    _resumePositionMs = posMs;
+
+    unawaited(
+      _readerService.saveBookmark(
+        ReaderBookmark(
+          surahNumber: _surahNumber,
+          reciterId: _reciter.id,
+          verseNumber: activeVerse,
+          scrollOffset: scroll,
+          positionMs: posMs,
+          fontSize: _fontSize,
+          syncOffsetMs: _syncOffsetMs,
+        ),
+      ),
+    );
   }
 
   Future<void> _loadSurahData({
     bool autoPlay = false,
     int? seekToVerse,
+    bool restoreSavedPosition = false,
   }) async {
     final gen = ++_loadGeneration;
+    _stopSyncTicker();
     setState(() {
       _loading = true;
       _loadError = null;
@@ -128,7 +209,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       _hasLoadedAudio = false;
       _lastAutoScrolledVerse = null;
     });
-    _positionNotifier.value = Duration.zero;
+    _anchorAudioMs = restoreSavedPosition ? _resumePositionMs : 0;
+    _positionNotifier.value = Duration(milliseconds: _anchorAudioMs);
     _durationNotifier.value = Duration.zero;
     _activePositionNotifier.value = null;
 
@@ -150,16 +232,26 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         _data = loaded;
         _loading = false;
       });
-      unawaited(
-        _readerService.savePreferences(
-          reciterId: _reciter.id,
-          surahNumber: _surahNumber,
-        ),
-      );
+
+      if (restoreSavedPosition) {
+        if (_resumePositionMs > 0) {
+          _activePositionNotifier.value = loaded.findActivePosition(
+            _resumePositionMs + _syncOffsetMs,
+          );
+        } else if (_currentVerse > 1) {
+          _activePositionNotifier.value = SyncedPosition(
+            verseNumber: _currentVerse.clamp(1, loaded.verses.length),
+          );
+        }
+        _restoreScrollAfterLayout();
+      }
+
+      _persistCurrentBookmark();
+
       if (autoPlay && loaded.audioUrl.isNotEmpty) {
         final startMs = seekToVerse != null
             ? (loaded.startMsFor(seekToVerse) ?? 0)
-            : 0;
+            : _resumePositionMs;
         await _startPlayback(seekMs: startMs);
       }
     } catch (e) {
@@ -171,25 +263,54 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     }
   }
 
+  void _restoreScrollAfterLayout() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      if (_savedScrollOffset > 0) {
+        final maxExtent = _scrollController.position.maxScrollExtent;
+        final clamped = _savedScrollOffset.clamp(0.0, maxExtent);
+        _scrollController.jumpTo(clamped);
+      } else if (_currentVerse > 1) {
+        _scrollToVerse(_currentVerse, animated: false);
+      }
+    });
+  }
+
   void _onAudioPosition(Duration pos) {
     if (!mounted) return;
+    _anchorAudioMs = pos.inMilliseconds;
+    _anchorClockMs = _playbackClock.elapsedMilliseconds;
+    _resumePositionMs = _anchorAudioMs;
     _positionNotifier.value = pos;
+
+    _updateSyncedWordHighlight(_anchorAudioMs);
+
+    final sec = pos.inSeconds;
+    if ((sec - _lastPersistedSecond).abs() >= 3) {
+      _lastPersistedSecond = sec;
+      _persistCurrentBookmark();
+    }
+  }
+
+  void _updateSyncedWordHighlight(int rawPositionMs) {
     final data = _data;
     if (data == null) return;
-    final synced = data.findActivePosition(pos.inMilliseconds);
+    final adjustedMs = (rawPositionMs + _syncOffsetMs).clamp(0, 86400000);
+    final synced = data.findActivePosition(adjustedMs);
     final prev = _activePositionNotifier.value;
     if (synced != prev) {
       _activePositionNotifier.value = synced;
-      if (_autoScroll &&
-          synced != null &&
-          synced.verseNumber != _lastAutoScrolledVerse) {
-        _lastAutoScrolledVerse = synced.verseNumber;
-        _scrollToVerse(synced.verseNumber);
+      if (synced != null) {
+        _currentVerse = synced.verseNumber;
+        if (_autoScroll && synced.verseNumber != _lastAutoScrolledVerse) {
+          _lastAutoScrolledVerse = synced.verseNumber;
+          _scrollToVerse(synced.verseNumber);
+        }
       }
     }
   }
 
-  void _scrollToVerse(int verseNumber) {
+  void _scrollToVerse(int verseNumber, {bool animated = true}) {
     final key = _verseKeys[verseNumber];
     final ctx = key?.currentContext;
     if (ctx == null) return;
@@ -199,9 +320,11 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       if (currentCtx == null) return;
       Scrollable.ensureVisible(
         currentCtx,
-        duration: const Duration(milliseconds: 380),
+        duration: animated
+            ? const Duration(milliseconds: 340)
+            : Duration.zero,
         curve: Curves.easeOutCubic,
-        alignment: 0.32,
+        alignment: 0.30,
       );
     });
   }
@@ -222,6 +345,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     if (data == null || data.audioUrl.isEmpty) return;
     _pauseMainAudioIfNeeded();
     setState(() => _isBuffering = true);
+    final targetMs = seekMs ?? (_hasLoadedAudio ? null : _resumePositionMs);
     try {
       if (!_hasLoadedAudio) {
         await _backend.playUrl(data.audioUrl);
@@ -229,10 +353,13 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       } else if (!_isPlaying) {
         await _backend.resume();
       }
-      if (seekMs != null && seekMs > 0) {
-        await _backend.seek(Duration(milliseconds: seekMs));
-        _positionNotifier.value = Duration(milliseconds: seekMs);
-        _activePositionNotifier.value = data.findActivePosition(seekMs);
+      if (targetMs != null && targetMs > 0) {
+        await _backend.seek(Duration(milliseconds: targetMs));
+        _anchorAudioMs = targetMs;
+        _anchorClockMs = _playbackClock.elapsedMilliseconds;
+        _resumePositionMs = targetMs;
+        _positionNotifier.value = Duration(milliseconds: targetMs);
+        _updateSyncedWordHighlight(targetMs);
       }
     } catch (_) {
       if (mounted) {
@@ -245,6 +372,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     HapticFeedback.lightImpact();
     if (_isPlaying) {
       await _backend.pause();
+      _persistCurrentBookmark();
       return;
     }
     await _startPlayback();
@@ -256,15 +384,21 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     if (data == null) return;
     final ms = data.startMsFor(word.verseNumber, wordPosition: word.position);
     if (ms == null) return;
+    _currentVerse = word.verseNumber;
     if (_hasLoadedAudio && _isPlaying) {
       await _backend.seek(Duration(milliseconds: ms));
+      _anchorAudioMs = ms;
+      _anchorClockMs = _playbackClock.elapsedMilliseconds;
+      _resumePositionMs = ms;
       _positionNotifier.value = Duration(milliseconds: ms);
       _activePositionNotifier.value = SyncedPosition(
         verseNumber: word.verseNumber,
         wordPosition: word.position,
       );
+      _persistCurrentBookmark();
     } else {
       await _startPlayback(seekMs: ms);
+      _persistCurrentBookmark();
     }
   }
 
@@ -272,12 +406,17 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     final data = _data;
     if (data == null || data.verses.isEmpty) return;
     HapticFeedback.selectionClick();
-    final currentVerse = _activePositionNotifier.value?.verseNumber ?? 1;
+    final currentVerse =
+        _activePositionNotifier.value?.verseNumber ?? _currentVerse;
     final target = (currentVerse + delta).clamp(1, data.verses.length);
     final ms = data.startMsFor(target);
     if (ms == null) return;
+    _currentVerse = target;
     if (_hasLoadedAudio) {
       await _backend.seek(Duration(milliseconds: ms));
+      _anchorAudioMs = ms;
+      _anchorClockMs = _playbackClock.elapsedMilliseconds;
+      _resumePositionMs = ms;
       _positionNotifier.value = Duration(milliseconds: ms);
       _activePositionNotifier.value = SyncedPosition(verseNumber: target);
       _scrollToVerse(target);
@@ -285,25 +424,36 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       await _startPlayback(seekMs: ms);
       _scrollToVerse(target);
     }
+    _persistCurrentBookmark();
   }
 
   Future<void> _switchReciter(ReaderReciter next) async {
     if (next.id == _reciter.id) return;
     HapticFeedback.selectionClick();
     final wasPlaying = _isPlaying;
-    final currentVerse = _activePositionNotifier.value?.verseNumber;
+    final currentVerse =
+        _activePositionNotifier.value?.verseNumber ?? _currentVerse;
     setState(() => _reciter = next);
-    await _loadSurahData(autoPlay: wasPlaying, seekToVerse: currentVerse);
+    await _loadSurahData(
+      autoPlay: wasPlaying,
+      seekToVerse: currentVerse,
+      restoreSavedPosition: !wasPlaying,
+    );
   }
 
   Future<void> _switchSurah(int surahNumber) async {
     if (surahNumber == _surahNumber) return;
     HapticFeedback.selectionClick();
-    setState(() => _surahNumber = surahNumber.clamp(1, 114));
+    setState(() {
+      _surahNumber = surahNumber.clamp(1, 114);
+      _currentVerse = 1;
+      _savedScrollOffset = 0.0;
+      _resumePositionMs = 0;
+    });
     if (_scrollController.hasClients) {
       _scrollController.jumpTo(0);
     }
-    await _loadSurahData();
+    await _loadSurahData(restoreSavedPosition: false);
   }
 
   SurahInfo _currentSurahInfo(BuildContext context) {
@@ -460,11 +610,15 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                                         const SizedBox(height: 2),
                                         Row(
                                           children: [
-                                            Text(
-                                              s.isArabic ? r.name : r.arabicName,
-                                              style: TextStyle(
-                                                color: p.textSecondary,
-                                                fontSize: 11.5,
+                                            Flexible(
+                                              child: Text(
+                                                s.isArabic ? r.name : r.arabicName,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  color: p.textSecondary,
+                                                  fontSize: 11.5,
+                                                ),
                                               ),
                                             ),
                                             const SizedBox(width: 8),
@@ -783,7 +937,43 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                       onChanged: (v) {
                         setSheetState(() {});
                         setState(() => _fontSize = v);
-                        unawaited(_readerService.savePreferences(fontSize: v));
+                        _persistCurrentBookmark();
+                      },
+                    ),
+                    Row(
+                      children: [
+                        Text(
+                          s.pick(
+                            'Word Sync Timing',
+                            'ضبط توقيت تظليل الكلمات',
+                          ),
+                          style: TextStyle(
+                            color: p.textSecondary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const Spacer(),
+                        Text(
+                          '${_syncOffsetMs >= 0 ? "+" : ""}$_syncOffsetMs ms',
+                          style: TextStyle(
+                            color: p.emerald,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Slider(
+                      value: _syncOffsetMs.toDouble(),
+                      min: -400,
+                      max: 400,
+                      divisions: 32,
+                      activeColor: p.gold,
+                      onChanged: (v) {
+                        setSheetState(() {});
+                        setState(() => _syncOffsetMs = v.round());
+                        _updateSyncedWordHighlight(_anchorAudioMs);
+                        _persistCurrentBookmark();
                       },
                     ),
                     Material(
@@ -791,7 +981,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                       child: SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(
-                          s.pick('Auto-follow recitation', 'تمرير تلقائي مع التلاوة'),
+                          s.pick(
+                            'Auto-follow recitation',
+                            'تمرير تلقائي مع التلاوة',
+                          ),
                           style: TextStyle(
                             color: p.textPrimary,
                             fontWeight: FontWeight.w600,
@@ -841,6 +1034,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
   @override
   void dispose() {
+    _stopSyncTicker();
+    _playbackClock.stop();
+    _persistCurrentBookmark();
     for (final sub in _subs) {
       unawaited(sub.cancel());
     }
@@ -865,142 +1061,164 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     final mushafInk =
         p.isDark ? const Color(0xFFF6F6F2) : const Color(0xFF1A1610);
 
-    return Scaffold(
-      backgroundColor: readerBg,
-      body: SafeArea(
-        child: Stack(
-          children: [
-            Column(
-              children: [
-                // Top navigation & centered Surah header matching reference video
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                  child: Column(
-                    children: [
-                      Row(
-                        children: [
-                          IconButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            icon: Icon(
-                              Icons.arrow_back_rounded,
-                              color: mushafInk,
-                            ),
-                            tooltip: s.pick('Back', 'رجوع'),
-                          ),
-                          IconButton(
-                            onPressed: _openSurahPicker,
-                            icon: Icon(
-                              Icons.search_rounded,
-                              color: mushafInk,
-                            ),
-                            tooltip: s.pick('Search Surah', 'البحث عن سورة'),
-                          ),
-                          const Spacer(),
-                          IconButton(
-                            onPressed: _openSurahPicker,
-                            icon: Icon(
-                              Icons.menu_book_rounded,
-                              color: mushafInk,
-                            ),
-                            tooltip: s.pick('Surah Index', 'فهرس السور'),
-                          ),
-                          IconButton(
-                            onPressed: _openReaderOptions,
-                            icon: Icon(
-                              Icons.pending_outlined,
-                              color: mushafInk,
-                            ),
-                            tooltip: s.pick('Reader Settings', 'إعدادات القراءة'),
-                          ),
-                        ],
-                      ),
-                      GestureDetector(
-                        onTap: _openSurahPicker,
-                        child: Column(
+    return PopScope(
+      onPopInvokedWithResult: (_, _) => _persistCurrentBookmark(),
+      child: Scaffold(
+        backgroundColor: readerBg,
+        body: SafeArea(
+          child: Stack(
+            children: [
+              Column(
+                children: [
+                  // Top navigation & centered Surah header
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                    child: Column(
+                      children: [
+                        Row(
                           children: [
-                            Text(
-                              s.isArabic ? surah.arabicName : surah.englishName,
-                              style: TextStyle(
+                            IconButton(
+                              onPressed: () {
+                                _persistCurrentBookmark();
+                                Navigator.of(context).pop();
+                              },
+                              icon: Icon(
+                                Icons.arrow_back_rounded,
                                 color: mushafInk,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.3,
                               ),
+                              tooltip: s.pick('Back', 'رجوع'),
                             ),
-                            const SizedBox(height: 3),
-                            Text(
-                              s.pick(
-                                'Touch any word to hold it',
-                                'اضغط مطولاً على أي كلمة لعرض معناها',
+                            IconButton(
+                              onPressed: _openSurahPicker,
+                              icon: Icon(
+                                Icons.search_rounded,
+                                color: mushafInk,
                               ),
-                              style: TextStyle(
-                                color: p.textSecondary,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w500,
+                              tooltip: s.pick('Search Surah', 'البحث عن سورة'),
+                            ),
+                            const Spacer(),
+                            IconButton(
+                              onPressed: _openSurahPicker,
+                              icon: Icon(
+                                Icons.menu_book_rounded,
+                                color: mushafInk,
                               ),
+                              tooltip: s.pick('Surah Index', 'فهرس السور'),
+                            ),
+                            IconButton(
+                              onPressed: _openReaderOptions,
+                              icon: Icon(
+                                Icons.pending_outlined,
+                                color: mushafInk,
+                              ),
+                              tooltip:
+                                  s.pick('Reader Settings', 'إعدادات القراءة'),
                             ),
                           ],
                         ),
+                        GestureDetector(
+                          onTap: _openSurahPicker,
+                          child: Column(
+                            children: [
+                              Text(
+                                s.isArabic
+                                    ? surah.arabicName
+                                    : surah.englishName,
+                                style: TextStyle(
+                                  color: mushafInk,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                s.pick(
+                                  'Touch any word to hold it',
+                                  'اضغط مطولاً على أي كلمة لعرض معناها',
+                                ),
+                                style: TextStyle(
+                                  color: p.textSecondary,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Main Mushaf body with scroll persistence
+                  Expanded(
+                    child: NotificationListener<ScrollEndNotification>(
+                      onNotification: (_) {
+                        _persistCurrentBookmark();
+                        return false;
+                      },
+                      child: _buildMushafBody(
+                        p: p,
+                        s: s,
+                        mushafInk: mushafInk,
+                        highlightGold: highlightGold,
                       ),
-                    ],
+                    ),
+                  ),
+                ],
+              ),
+
+              // Floating word-inspection tooltip when user holds a word
+              if (_heldWord != null)
+                Positioned(
+                  left: 16,
+                  right: 16,
+                  bottom: 112,
+                  child: _HeldWordCard(
+                    word: _heldWord!,
+                    onPlayFromHere: () {
+                      final w = _heldWord!;
+                      setState(() => _heldWord = null);
+                      _seekToWord(w);
+                    },
+                    onClose: () => setState(() => _heldWord = null),
                   ),
                 ),
 
-                // Main Mushaf body
-                Expanded(
-                  child: _buildMushafBody(
-                    p: p,
-                    s: s,
-                    mushafInk: mushafInk,
-                    highlightGold: highlightGold,
-                  ),
-                ),
-              ],
-            ),
-
-            // Floating word-inspection tooltip when user holds a word
-            if (_heldWord != null)
+              // Floating bottom Reciter & Playback pill bar
               Positioned(
-                left: 16,
-                right: 16,
-                bottom: 112,
-                child: _HeldWordCard(
-                  word: _heldWord!,
-                  onPlayFromHere: () {
-                    final w = _heldWord!;
-                    setState(() => _heldWord = null);
-                    _seekToWord(w);
+                left: 14,
+                right: 14,
+                bottom: 12,
+                child: _ReaderPlayerBar(
+                  reciter: _reciter,
+                  isPlaying: _isPlaying,
+                  isBuffering: _isBuffering,
+                  hasWordSegments:
+                      _data?.hasWordSegments ?? _reciter.supportsWordSync,
+                  positionNotifier: _positionNotifier,
+                  durationNotifier: _durationNotifier,
+                  onTapReciter: _openReciterPicker,
+                  onTogglePlay: _togglePlayPause,
+                  onPrevious: () => _jumpRelativeVerse(-1),
+                  onNext: () => _jumpRelativeVerse(1),
+                  onSeekFraction: (frac) {
+                    final total = _durationNotifier.value.inMilliseconds;
+                    if (total <= 0) return;
+                    final ms = (total * frac).round();
+                    final target = Duration(milliseconds: ms);
+                    _backend.seek(target);
+                    _anchorAudioMs = ms;
+                    _anchorClockMs = _playbackClock.elapsedMilliseconds;
+                    _resumePositionMs = ms;
+                    _positionNotifier.value = target;
+                    _updateSyncedWordHighlight(ms);
+                    _persistCurrentBookmark();
                   },
-                  onClose: () => setState(() => _heldWord = null),
                 ),
               ),
-
-            // Floating bottom Reciter & Playback pill bar
-            Positioned(
-              left: 14,
-              right: 14,
-              bottom: 12,
-              child: _ReaderPlayerBar(
-                reciter: _reciter,
-                isPlaying: _isPlaying,
-                isBuffering: _isBuffering,
-                hasWordSegments: _data?.hasWordSegments ?? _reciter.supportsWordSync,
-                positionNotifier: _positionNotifier,
-                durationNotifier: _durationNotifier,
-                onTapReciter: _openReciterPicker,
-                onTogglePlay: _togglePlayPause,
-                onPrevious: () => _jumpRelativeVerse(-1),
-                onNext: () => _jumpRelativeVerse(1),
-                onSeekFraction: (frac) {
-                  final total = _durationNotifier.value.inMilliseconds;
-                  if (total <= 0) return;
-                  final target = Duration(milliseconds: (total * frac).round());
-                  _backend.seek(target);
-                  _positionNotifier.value = target;
-                },
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1020,7 +1238,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
             CircularProgressIndicator(color: p.emerald),
             const SizedBox(height: 14),
             Text(
-              s.pick('Loading Surah & sync timings...', 'جاري تحميل السورة والمزامنة...'),
+              s.pick(
+                'Loading Surah & sync timings...',
+                'جاري تحميل السورة والمزامنة...',
+              ),
               style: TextStyle(color: p.textSecondary, fontSize: 13.5),
             ),
           ],
@@ -1232,14 +1453,14 @@ class _InteractiveArabicWord extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
+        duration: const Duration(milliseconds: 45),
         curve: Curves.easeOut,
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
         decoration: BoxDecoration(
           color: isHeld
-              ? highlightColor.withValues(alpha: 0.22)
+              ? highlightColor.withValues(alpha: 0.24)
               : (isHighlighted
-                    ? highlightColor.withValues(alpha: 0.10)
+                    ? highlightColor.withValues(alpha: 0.14)
                     : Colors.transparent),
           borderRadius: BorderRadius.circular(8),
         ),
@@ -1412,9 +1633,6 @@ class _HeldWordCard extends StatelessWidget {
   }
 }
 
-/// Floating bottom rounded reciter + playback bar modeled on the reference
-/// screenshot & video: tappable reciter button on left to switch reciter,
-/// live timer / word-by-word subtitle, and Previous / Play-Pause / Next on right.
 class _ReaderPlayerBar extends StatelessWidget {
   const _ReaderPlayerBar({
     required this.reciter,
@@ -1486,7 +1704,6 @@ class _ReaderPlayerBar extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            // Thin top progress strip
             ValueListenableBuilder<Duration>(
               valueListenable: durationNotifier,
               builder: (_, dur, _) => ValueListenableBuilder<Duration>(
@@ -1523,7 +1740,6 @@ class _ReaderPlayerBar extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
               child: Row(
                 children: [
-                  // Tappable Reciter Selector Button
                   Expanded(
                     child: AnimatedPressButton(
                       scaleDown: 0.97,
@@ -1581,7 +1797,9 @@ class _ReaderPlayerBar extends StatelessWidget {
                                             : s.pick('Verse sync', 'آية بآية');
                                         final subtitle = dur > Duration.zero
                                             ? '${_formatDuration(pos)} ${s.pick("of", "من")} ${_formatDuration(dur)}'
-                                            : syncLabel;
+                                            : (pos > Duration.zero
+                                                  ? '${s.pick("Resume", "متابعة")} ${_formatDuration(pos)}'
+                                                  : syncLabel);
                                         return Text(
                                           subtitle,
                                           maxLines: 1,

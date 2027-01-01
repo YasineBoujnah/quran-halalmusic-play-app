@@ -749,5 +749,21 @@
   - **Tests (`test/quran_reader_service_test.dart`, `test/widget_test.dart`):**
     - Added unit & widget tests for word-by-word timing sync, Arabic-Indic numerals, offline fallback, interactive word hold & reciter switching, and the redesigned Home layout + Quran Reader navigation.
 
+### [x] Étape 45 — Precision Word-by-Word Sync, Exact Reader Page Resume, Adhan Power/Volume Silence & Liquid-Glass Home Upgrade (Branch: `dev`)
+- **Status:** Completed and verified
+- **Date:** 2027-01-01
+- **Branch Policy:** Committed & pushed ONLY to `origin/dev` (NEVER `main`).
+- **Actions Done:**
+  - **Precision Word-by-Word Sync & Exact Bookmark Resume (`lib/models/quran_reader_models.dart`, `lib/services/quran_reader_service.dart`, `lib/screens/quran_reader_screen.dart`):**
+    - Added 35ms `Stopwatch`-interpolated playback ticker anchored to `onPositionChanged` (eliminating Android `audioplayers` 200ms position step lag), snappy `45ms` gold word highlight transition, `+75ms` default audio-output lead compensation with an adjustable `-400..+400ms` **Word Sync Timing** slider in Reader Settings, and complete 7-verse offline Al-Fatihah word timings.
+    - Added `ReaderBookmark` (`surahNumber`, `reciterId`, `verseNumber`, `scrollOffset`, `positionMs`, `fontSize`, `syncOffsetMs`) synced live in memory + `SharedPreferences` on scroll, seek, pause, Surah/reciter switch, and exit (`PopScope` + `dispose`), restoring the exact same Surah, page scroll offset, highlighted verse, and audio resume position on reopen.
+  - **Adhan Hardware Power ("Shut") & Volume Button Silence (`android/.../AdhanRingActivity.kt`, `android/.../AdhanAlarmReceiver.kt`):**
+    - Overrode `dispatchKeyEvent` in `AdhanRingActivity` for Volume Up/Down/Mute/Power/Media keys and added `ACTION_SCREEN_OFF` receiver (with 1s wake-up grace window).
+    - Added dynamic `ACTION_SCREEN_OFF` + `android.media.VOLUME_CHANGED_ACTION` receiver in `AdhanPlayer` so pressing either the physical Power/Shut button or Volume buttons stops Adhan audio, cancels the notification, and closes the ringing UI whether the screen is open or notification-only.
+  - **Liquid-Glass Home UI for Dark & Light Modes (`lib/widgets/glass_surface.dart`, `lib/screens/home_screen.dart`):**
+    - Fixed status-bar overlap by wrapping `HomeScreen` in `SafeArea(bottom: false)` with a pinned frosted-glass 4-button quick bar (`Quran`, `Halal`, `Adhan`, `Read`).
+    - Upgraded `GlassBackdrop` with richer 4-orb emerald/gold/teal aurora depth for both obsidian Dark and sunlit porcelain Light modes.
+    - Rebuilt the 4 big vertical cards (`Quran`, `Halal Music`, `Adhan`, `Quran Read`) with layered frosted `BackdropFilter` glass, specular top-edge refraction sheen, dual Dark/Light palettes, scenic Masjid al-Haram twilight + live prayer countdown on Adhan, live `Continue Surah • Ayah` progress on Quran Read, and a 1-tap Dark/Light theme toggle in the Home header.
+
 ## Deferred by User
 - Optional Quran tafsir integration remains deferred; synchronized word-by-word Uthmani reading with live reciter audio is now implemented in Étape 44.
