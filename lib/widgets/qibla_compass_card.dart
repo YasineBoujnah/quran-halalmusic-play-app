@@ -119,12 +119,13 @@ class _QiblaCompassCardState extends State<QiblaCompassCard> {
 
     return GlassCard(
       borderRadius: 22,
+      blur: 0,
       borderColor: isAligned
           ? p.emerald.withValues(alpha: 0.85)
-          : p.gold.withValues(alpha: p.isDark ? 0.35 : 0.42),
+          : p.gold.withValues(alpha: p.isDark ? 0.35 : 0.45),
       fillColor: isAligned
           ? p.emerald.withValues(alpha: p.isDark ? 0.14 : 0.10)
-          : null,
+          : p.glassFill,
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

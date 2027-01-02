@@ -338,7 +338,74 @@ void main() {
         expect(second.account?.id, 'google-google-persist-1');
       },
     );
+
+    test(
+      'restoring persisted Google account on init makes zero Credential Manager calls',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final storage1 = StorageService(skipPrefsInit: true);
+        await storage1.init();
+        final spyGoogle = _SpyGoogleSignIn(
+          _FakeGoogleAccount(
+            id: 'google-no-popup-1',
+            email: 'yassineboujnah567@gmail.com',
+            displayName: 'Yassine Boujnah',
+            photoUrl: null,
+          ),
+        );
+
+        final first = AuthSyncService(
+          storage: storage1,
+          googleSignIn: spyGoogle,
+        );
+        await first.init();
+        await first.signInWithGoogle();
+        expect(spyGoogle.authenticateCalls, 1);
+
+        // Reset counters to simulate fresh cold launch with cached account
+        spyGoogle.authenticateCalls = 0;
+        spyGoogle.lightweightAuthCalls = 0;
+
+        final storage2 = StorageService(skipPrefsInit: true);
+        await storage2.init();
+        final second = AuthSyncService(
+          storage: storage2,
+          googleSignIn: spyGoogle,
+        );
+        await second.init();
+        final token = await second.refreshGoogleIdTokenSilently();
+
+        expect(second.isSignedIn, isTrue);
+        expect(second.account?.email, 'yassineboujnah567@gmail.com');
+        expect(token, isNull);
+        expect(spyGoogle.authenticateCalls, 0);
+        expect(spyGoogle.lightweightAuthCalls, 0);
+      },
+    );
   });
+}
+
+class _SpyGoogleSignIn extends _FakeGoogleSignIn {
+  _SpyGoogleSignIn(super.accountToReturn);
+
+  int authenticateCalls = 0;
+  int lightweightAuthCalls = 0;
+
+  @override
+  Future<GoogleSignInAccount> authenticate({
+    List<String> scopeHint = const <String>[],
+  }) async {
+    authenticateCalls++;
+    return super.authenticate(scopeHint: scopeHint);
+  }
+
+  @override
+  Future<GoogleSignInAccount?>? attemptLightweightAuthentication({
+    bool reportAllExceptions = false,
+  }) {
+    lightweightAuthCalls++;
+    return Future<GoogleSignInAccount?>.value(accountToReturn);
+  }
 }
 
 class _RetryingGoogleSignIn extends _FakeGoogleSignIn {

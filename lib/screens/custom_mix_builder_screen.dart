@@ -392,7 +392,8 @@ class _CustomMixBuilderScreenState extends State<CustomMixBuilderScreen> {
                                 width: 250,
                                 child: GlassCard(
                                   borderRadius: 18,
-                                  blur: 14,
+                                  blur: 0,
+                                  fillColor: p.glassFill,
                                   padding: const EdgeInsets.all(12),
                                   child: Column(
                                     crossAxisAlignment:
@@ -574,7 +575,8 @@ class _CustomMixBuilderScreenState extends State<CustomMixBuilderScreen> {
                           children: [
                             GlassCard(
                               borderRadius: 16,
-                              blur: 12,
+                              blur: 0,
+                              fillColor: p.glassFill,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
                                 vertical: 2,
@@ -696,7 +698,8 @@ class _CustomMixBuilderScreenState extends State<CustomMixBuilderScreen> {
                             // Search bar inside active tab
                             GlassCard(
                               borderRadius: 15,
-                              blur: 10,
+                              blur: 0,
+                              fillColor: p.glassFill,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 6,
                               ),
@@ -879,17 +882,18 @@ class _CustomMixBuilderScreenState extends State<CustomMixBuilderScreen> {
               ),
 
               // Sticky Bottom Glass Action Bar
-              GlassCard(
-                borderRadius: 0,
-                blur: 18,
-                padding: EdgeInsets.fromLTRB(
-                  18,
-                  12,
-                  18,
-                  bottomInset > 0 ? bottomInset : 12,
-                ),
-                borderColor: p.glassBorder,
-                child: Column(
+              RepaintBoundary(
+                child: GlassCard(
+                  borderRadius: 0,
+                  blur: 10,
+                  padding: EdgeInsets.fromLTRB(
+                    18,
+                    12,
+                    18,
+                    bottomInset > 0 ? bottomInset : 12,
+                  ),
+                  borderColor: p.glassBorder,
+                  child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Row(
@@ -993,6 +997,7 @@ class _CustomMixBuilderScreenState extends State<CustomMixBuilderScreen> {
                     ),
                   ],
                 ),
+              ),
               ),
             ],
           ),
@@ -1120,12 +1125,12 @@ class _SelectableTrackCard extends StatelessWidget {
     final p = AppTheme.palette(context);
     return GlassCard(
       borderRadius: 16,
-      blur: 10,
+      blur: 0,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       borderColor: selected ? p.emerald.withValues(alpha: 0.72) : p.glassBorder,
       fillColor: selected
           ? p.emerald.withValues(alpha: p.isDark ? 0.14 : 0.10)
-          : null,
+          : p.glassFill,
       onTap: onTap,
       child: Row(
         children: [

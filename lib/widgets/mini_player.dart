@@ -76,15 +76,14 @@ class _MiniPlayerCard extends StatelessWidget {
     final player = context.read<AudioPlayerService>();
     final p = AppTheme.palette(context);
 
-    final tintedFill =
-        Color.lerp(
-          p.glassFill,
-          track.accentColor,
-          p.isDark ? 0.16 : 0.08,
-        ) ??
-        p.glassFill;
-    final tintedBorder =
-        Color.lerp(p.glassBorder, track.accentColor, 0.24) ?? p.glassBorder;
+    final tintedFill = p.isDark
+        ? (Color.lerp(p.glassFill, track.accentColor, 0.16) ?? p.glassFill)
+        : (Color.lerp(const Color(0xF2FFFFFF), track.accentColor, 0.05) ??
+              const Color(0xF2FFFFFF));
+    final tintedBorder = p.isDark
+        ? (Color.lerp(p.glassBorder, track.accentColor, 0.24) ?? p.glassBorder)
+        : (Color.lerp(const Color(0x200D2B22), track.accentColor, 0.22) ??
+              const Color(0x200D2B22));
 
     return RepaintBoundary(
       child: Padding(
@@ -107,15 +106,15 @@ class _MiniPlayerCard extends StatelessWidget {
                 BoxShadow(
                   color: p.isDark
                       ? Colors.black.withValues(alpha: 0.44)
-                      : Colors.black.withValues(alpha: 0.10),
-                  blurRadius: 20,
-                  offset: const Offset(0, 8),
+                      : const Color(0xFF0A1F18).withValues(alpha: 0.10),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
                 ),
               ],
             ),
             child: GlassCard(
               borderRadius: 20,
-              blur: 18,
+              blur: 10,
               fillColor: tintedFill,
               borderColor: tintedBorder,
               padding: EdgeInsets.zero,

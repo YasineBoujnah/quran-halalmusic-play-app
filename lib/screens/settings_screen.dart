@@ -702,8 +702,8 @@ class SettingsScreen extends StatelessWidget {
                                 const SizedBox(height: 2),
                                 Text(
                                   s.pick(
-                                    'v1.0.4 • Quran, Halal Audio & Salat',
-                                    'الإصدار 1.0.4 • قرآن وصوتيات حلال وصلاة',
+                                    'v1.0.5 • Quran, Halal Audio & Salat',
+                                    'الإصدار 1.0.5 • قرآن وصوتيات حلال وصلاة',
                                   ),
                                   style: TextStyle(
                                     color: p.textSecondary,

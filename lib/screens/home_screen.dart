@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -242,10 +240,18 @@ class _HomeScreenState extends State<HomeScreen> {
                         Expanded(
                           child: Text(
                             authSync.isSignedIn
-                                ? s.pick(
-                                    'Salam, ${authSync.account!.displayName}',
-                                    'سلام، ${authSync.account!.displayName}',
-                                  )
+                                ? (() {
+                                    final firstName = authSync
+                                        .account!
+                                        .displayName
+                                        .trim()
+                                        .split(RegExp(r'\s+'))
+                                        .first;
+                                    return s.pick(
+                                      'Salam, $firstName',
+                                      'سلام، $firstName',
+                                    );
+                                  })()
                                 : _greeting(s),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -417,71 +423,73 @@ class _HomeScreenState extends State<HomeScreen> {
               delegate: _QuickNavHeaderDelegate(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(18, 4, 18, 10),
-                  child: GlassCard(
-                    borderRadius: 20,
-                    blur: 18,
-                    fillColor: p.isDark
-                        ? const Color(0xB80C1713)
-                        : const Color(0xD9FFFFFF),
-                    borderColor: p.isDark
-                        ? Colors.white.withValues(alpha: 0.14)
-                        : const Color(0xFF0E2A21).withValues(alpha: 0.08),
-                    padding: const EdgeInsets.all(5),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: _TopQuickChip(
-                            key: const Key('home-quick-adhan'),
-                            icon: Icons.mosque_rounded,
-                            label: s.pick('Adhan', 'الأذان'),
-                            accent: const Color(0xFF14B8A6),
-                            selected: false,
-                            onTap: () => _openSalat(context),
+                  child: RepaintBoundary(
+                    child: GlassCard(
+                      borderRadius: 20,
+                      blur: 10,
+                      fillColor: p.isDark
+                          ? const Color(0xCC0C1713)
+                          : const Color(0xE6FFFFFF),
+                      borderColor: p.isDark
+                          ? Colors.white.withValues(alpha: 0.14)
+                          : const Color(0x180D2B22),
+                      padding: const EdgeInsets.all(5),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: _TopQuickChip(
+                              key: const Key('home-quick-adhan'),
+                              icon: Icons.mosque_rounded,
+                              label: s.pick('Adhan', 'الأذان'),
+                              accent: const Color(0xFF0F9F93),
+                              selected: false,
+                              onTap: () => _openSalat(context),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: _TopQuickChip(
-                            key: const Key('home-quick-read'),
-                            icon: Icons.auto_stories_rounded,
-                            label: s.pick('Read', 'قراءة'),
-                            accent: p.isDark ? p.goldSoft : const Color(0xFFB48625),
-                            selected: false,
-                            onTap: () => _openQuranReader(context),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: _TopQuickChip(
+                              key: const Key('home-quick-read'),
+                              icon: Icons.auto_stories_rounded,
+                              label: s.pick('Read', 'قراءة'),
+                              accent: p.isDark ? p.goldSoft : const Color(0xFFA87612),
+                              selected: false,
+                              onTap: () => _openQuranReader(context),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: _TopQuickChip(
-                            key: const Key('home-quick-quran'),
-                            icon: Icons.graphic_eq_rounded,
-                            label: s.pick('Quran', 'القرآن'),
-                            accent: p.emerald,
-                            selected: _filter == HomeFilter.quran,
-                            onTap: () {
-                              _setFilter(HomeFilter.quran, toggleOff: true);
-                              _scrollToSections();
-                            },
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: _TopQuickChip(
+                              key: const Key('home-quick-quran'),
+                              icon: Icons.graphic_eq_rounded,
+                              label: s.pick('Quran', 'القرآن'),
+                              accent: p.emerald,
+                              selected: _filter == HomeFilter.quran,
+                              onTap: () {
+                                _setFilter(HomeFilter.quran, toggleOff: true);
+                                _scrollToSections();
+                              },
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 5),
-                        Expanded(
-                          child: _TopQuickChip(
-                            key: const Key('home-quick-halal'),
-                            icon: Icons.music_note_rounded,
-                            label: s.pick('Halal', 'أناشيد'),
-                            accent: p.gold,
-                            selected: _filter == HomeFilter.halalMusic,
-                            onTap: () {
-                              _setFilter(
-                                HomeFilter.halalMusic,
-                                toggleOff: true,
-                              );
-                              _scrollToSections();
-                            },
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: _TopQuickChip(
+                              key: const Key('home-quick-halal'),
+                              icon: Icons.music_note_rounded,
+                              label: s.pick('Halal', 'أناشيد'),
+                              accent: p.gold,
+                              selected: _filter == HomeFilter.halalMusic,
+                              onTap: () {
+                                _setFilter(
+                                  HomeFilter.halalMusic,
+                                  toggleOff: true,
+                                );
+                                _scrollToSections();
+                              },
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -518,9 +526,10 @@ class _HomeScreenState extends State<HomeScreen> {
                               Color(0xFFF3FBFA),
                             ],
                             buttonGradient: const [
-                              Color(0xFF14B8A6),
-                              Color(0xFF0D7A72),
+                              Color(0xFF0F9F93),
+                              Color(0xFF096862),
                             ],
+                            lightBadgeTextColor: const Color(0xFF0A6660),
                             imageAsset: 'assets/images/quran_bg_haramain.jpg',
                             icon: Icons.notifications_active_rounded,
                             selected: false,
@@ -578,9 +587,10 @@ class _HomeScreenState extends State<HomeScreen> {
                                   Color(0xFFFDFBF3),
                                 ],
                                 buttonGradient: const [
-                                  Color(0xFFE7C778),
-                                  Color(0xFFC2922E),
+                                  Color(0xFFD9A640),
+                                  Color(0xFF9F7012),
                                 ],
+                                lightBadgeTextColor: const Color(0xFF8C5F0B),
                                 imageAsset: 'assets/images/quran_bg_nature.jpg',
                                 icon: Icons.auto_stories_rounded,
                                 selected: false,
@@ -618,9 +628,10 @@ class _HomeScreenState extends State<HomeScreen> {
                               Color(0xFFF6FCF9),
                             ],
                             buttonGradient: const [
-                              Color(0xFF22C58B),
-                              Color(0xFF0D9468),
+                              Color(0xFF18A979),
+                              Color(0xFF0A704E),
                             ],
+                            lightBadgeTextColor: const Color(0xFF0A6B4B),
                             imageAsset: 'assets/images/quran_cover.jpg',
                             icon: Icons.graphic_eq_rounded,
                             selected: _filter == HomeFilter.quran,
@@ -663,9 +674,10 @@ class _HomeScreenState extends State<HomeScreen> {
                               Color(0xFFFFFBF2),
                             ],
                             buttonGradient: const [
-                              Color(0xFFE5BF6A),
-                              Color(0xFFB8861E),
+                              Color(0xFFC89226),
+                              Color(0xFF8E610B),
                             ],
+                            lightBadgeTextColor: const Color(0xFF8C5F0B),
                             imageAsset: 'assets/images/halal_music_cover.jpg',
                             icon: Icons.music_note_rounded,
                             selected: _filter == HomeFilter.halalMusic,
@@ -787,11 +799,11 @@ class _HomeScreenState extends State<HomeScreen> {
                               key: const Key('home-mix-motivation'),
                               title: s.pick('Motivation', 'تحفيز وهمة'),
                               subtitle: s.pick(
-                                '${catalog.halalMoodMixes[2].tracks.length} Focus & Rise',
+                                '${catalog.halalMoodMixes[2].tracks.length} Focus Tracks',
                                 '${catalog.halalMoodMixes[2].tracks.length} همة وطموح',
                               ),
                               icon: Icons.bolt_rounded,
-                              accent: const Color(0xFFE2C275),
+                              accent: const Color(0xFFD99B26),
                               onTap: () => _openPlaylist(
                                 context,
                                 catalog.halalMoodMixes[2],
@@ -808,7 +820,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               key: const Key('home-mix-megamix'),
                               title: s.pick('Gym Mega-Mix', 'ميكس الجيم'),
                               subtitle: s.pick(
-                                '${catalog.halalMoodMixes[3].tracks.length} Shuffled Mix',
+                                '${catalog.halalMoodMixes[3].tracks.length} Shuffled',
                                 'ميكس متواصل عشوائي',
                               ),
                               icon: Icons.shuffle_rounded,
@@ -1191,7 +1203,7 @@ class _AnimatedFilterBar extends StatelessWidget {
 
     return GlassCard(
       borderRadius: 24,
-      blur: 14,
+      blur: 0,
       padding: const EdgeInsets.all(4),
       borderColor: p.glassBorder,
       child: LayoutBuilder(
@@ -1273,9 +1285,9 @@ class _CompactLoginCard extends StatelessWidget {
 
     return GlassCard(
       borderRadius: 18,
-      blur: 14,
-      fillColor: Color.lerp(p.glassFill, p.emerald, p.isDark ? 0.14 : 0.08),
-      borderColor: p.gold.withValues(alpha: p.isDark ? 0.34 : 0.44),
+      blur: 0,
+      fillColor: Color.lerp(p.glassFill, p.emerald, p.isDark ? 0.14 : 0.06),
+      borderColor: p.gold.withValues(alpha: p.isDark ? 0.34 : 0.36),
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
       onTap: onSignInTap,
       child: Row(
@@ -1421,6 +1433,7 @@ class _BigFeatureCard extends StatelessWidget {
     required this.selected,
     required this.onCardTap,
     required this.onButtonTap,
+    this.lightBadgeTextColor,
     this.imageAsset,
   });
 
@@ -1437,45 +1450,38 @@ class _BigFeatureCard extends StatelessWidget {
   final bool selected;
   final VoidCallback onCardTap;
   final VoidCallback onButtonTap;
+  final Color? lightBadgeTextColor;
   final String? imageAsset;
-
-  bool _isGlassEnabled(BuildContext context) {
-    try {
-      return Provider.of<SettingsService>(context).glassEnabled;
-    } on ProviderNotFoundException {
-      return true;
-    } catch (_) {
-      return true;
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
     final p = AppTheme.palette(context);
     final isDark = p.isDark;
-    final glassOn = _isGlassEnabled(context);
     final decodeW = (MediaQuery.sizeOf(context).width *
             MediaQuery.devicePixelRatioOf(context))
         .round()
         .clamp(320, 900);
 
-    final titleColor = isDark ? const Color(0xFFF6FAF8) : const Color(0xFF0C221B);
+    final titleColor = isDark ? const Color(0xFFF6FAF8) : const Color(0xFF0A1F18);
     final subtitleColor = isDark
         ? Colors.white.withValues(alpha: 0.78)
-        : const Color(0xFF39534A);
-    final badgeColor = isDark ? AppTheme.goldSoft : accentColor;
+        : const Color(0xFF3A544C);
+    final badgeColor = isDark
+        ? AppTheme.goldSoft
+        : (lightBadgeTextColor ?? accentColor);
+    final ctaFg = isDark ? const Color(0xFF071510) : Colors.white;
     final borderColor = selected
         ? (isDark ? AppTheme.goldSoft : accentColor)
         : (isDark
               ? Colors.white.withValues(alpha: 0.18)
-              : accentColor.withValues(alpha: 0.24));
+              : accentColor.withValues(alpha: 0.22));
 
-    Widget content = Stack(
+    final content = Stack(
       children: [
-        if (imageAsset != null)
+        if (imageAsset != null && isDark)
           Positioned.fill(
             child: Opacity(
-              opacity: isDark ? 0.42 : 0.16,
+              opacity: 0.42,
               child: Image.asset(
                 imageAsset!,
                 fit: BoxFit.cover,
@@ -1484,8 +1490,27 @@ class _BigFeatureCard extends StatelessWidget {
                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),
             ),
+          )
+        else if (imageAsset != null)
+          Positioned(
+            right: -12,
+            bottom: -10,
+            width: 110,
+            height: 110,
+            child: IgnorePointer(
+              child: Opacity(
+                opacity: 0.055,
+                child: Image.asset(
+                  imageAsset!,
+                  fit: BoxFit.cover,
+                  alignment: Alignment.center,
+                  cacheWidth: 260,
+                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
           ),
-        // Frosted glass tint & atmospheric gradient overlay
+        // Crisp layered glass gradient overlay (no muddy photo bleed in Light mode)
         Positioned.fill(
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -1494,12 +1519,12 @@ class _BigFeatureCard extends StatelessWidget {
                 end: Alignment.bottomRight,
                 colors: isDark
                     ? [
-                        darkGradient.first.withValues(alpha: 0.66),
-                        darkGradient.last.withValues(alpha: 0.84),
+                        darkGradient.first.withValues(alpha: 0.68),
+                        darkGradient.last.withValues(alpha: 0.86),
                       ]
                     : [
-                        lightGradient.first.withValues(alpha: 0.82),
-                        lightGradient.last.withValues(alpha: 0.90),
+                        const Color(0xFFFFFFFF),
+                        lightGradient.first.withValues(alpha: 0.72),
                       ],
               ),
             ),
@@ -1510,7 +1535,7 @@ class _BigFeatureCard extends StatelessWidget {
           top: 0,
           left: 0,
           right: 0,
-          height: 54,
+          height: 52,
           child: IgnorePointer(
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -1518,7 +1543,7 @@ class _BigFeatureCard extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    Colors.white.withValues(alpha: isDark ? 0.13 : 0.55),
+                    Colors.white.withValues(alpha: isDark ? 0.13 : 0.72),
                     Colors.transparent,
                   ],
                 ),
@@ -1526,19 +1551,19 @@ class _BigFeatureCard extends StatelessWidget {
             ),
           ),
         ),
-        // Ambient accent orb glow inside corner
+        // Subtle ambient corner tint orb (kept airy & clean in Light mode)
         Positioned(
-          top: -32,
-          right: -24,
+          top: -34,
+          right: -26,
           child: IgnorePointer(
             child: Container(
-              width: 132,
-              height: 132,
+              width: 120,
+              height: 120,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    accentColor.withValues(alpha: isDark ? 0.30 : 0.20),
+                    accentColor.withValues(alpha: isDark ? 0.28 : 0.11),
                     Colors.transparent,
                   ],
                 ),
@@ -1559,17 +1584,17 @@ class _BigFeatureCard extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: isDark
                           ? Colors.white.withValues(alpha: 0.12)
-                          : accentColor.withValues(alpha: 0.14),
+                          : accentColor.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
                         color: isDark
                             ? Colors.white.withValues(alpha: 0.22)
-                            : accentColor.withValues(alpha: 0.28),
+                            : accentColor.withValues(alpha: 0.24),
                       ),
                     ),
                     child: Icon(
                       icon,
-                      color: isDark ? AppTheme.goldSoft : accentColor,
+                      color: isDark ? AppTheme.goldSoft : badgeColor,
                       size: 19,
                     ),
                   ),
@@ -1625,7 +1650,7 @@ class _BigFeatureCard extends StatelessWidget {
                 ),
               ),
               const Spacer(),
-              // Luminous glass-gradient CTA pill inside each 2x2 card
+              // Luminous gradient CTA pill inside each 2x2 card
               AnimatedPressButton(
                 scaleDown: 0.95,
                 haptic: true,
@@ -1645,13 +1670,15 @@ class _BigFeatureCard extends StatelessWidget {
                       ),
                       borderRadius: BorderRadius.circular(13),
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.28),
+                        color: Colors.white.withValues(
+                          alpha: isDark ? 0.28 : 0.20,
+                        ),
                         width: 1,
                       ),
                       boxShadow: [
                         BoxShadow(
                           color: buttonGradient.last.withValues(
-                            alpha: isDark ? 0.34 : 0.24,
+                            alpha: isDark ? 0.34 : 0.26,
                           ),
                           blurRadius: 10,
                           offset: const Offset(0, 4),
@@ -1665,15 +1692,15 @@ class _BigFeatureCard extends StatelessWidget {
                         children: [
                           Icon(
                             buttonIcon,
-                            color: const Color(0xFF071510),
+                            color: ctaFg,
                             size: 17,
                           ),
                           const SizedBox(width: 5),
                           Text(
                             buttonLabel,
                             maxLines: 1,
-                            style: const TextStyle(
-                              color: Color(0xFF071510),
+                            style: TextStyle(
+                              color: ctaFg,
                               fontWeight: FontWeight.w800,
                               fontSize: 13,
                               letterSpacing: -0.1,
@@ -1691,40 +1718,34 @@ class _BigFeatureCard extends StatelessWidget {
       ],
     );
 
-    if (glassOn) {
-      content = BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: content,
-      );
-    }
-
-    return AnimatedPressButton(
-      scaleDown: 0.97,
-      haptic: true,
-      onTap: onCardTap,
-      child: AnimatedContainer(
-        duration: AppTheme.fastMotion,
-        curve: AppTheme.smoothCurve,
-        height: 178,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(
-            color: borderColor,
-            width: selected ? 2.0 : 1.15,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: (isDark ? Colors.black : accentColor).withValues(
-                alpha: isDark ? 0.36 : 0.12,
-              ),
-              blurRadius: isDark ? 18 : 16,
-              offset: const Offset(0, 7),
+    return RepaintBoundary(
+      child: AnimatedPressButton(
+        scaleDown: 0.97,
+        haptic: true,
+        onTap: onCardTap,
+        child: AnimatedContainer(
+          duration: AppTheme.fastMotion,
+          curve: AppTheme.smoothCurve,
+          height: 178,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(
+              color: borderColor,
+              width: selected ? 2.0 : 1.15,
             ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(23),
-          child: content,
+            boxShadow: [
+              BoxShadow(
+                color: (isDark ? Colors.black : const Color(0xFF0A1F18))
+                    .withValues(alpha: isDark ? 0.34 : 0.08),
+                blurRadius: isDark ? 16 : 14,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(23),
+            child: content,
+          ),
         ),
       ),
     );
@@ -1762,34 +1783,35 @@ class _HalalMoodMixCard extends StatelessWidget {
 
     return GlassCard(
       borderRadius: 20,
-      blur: 14,
+      blur: 0,
       fillColor: isDark
           ? Color.lerp(p.glassFill, accent, 0.12)
-          : Color.lerp(const Color(0xD9FFFFFF), accent, 0.08),
-      borderColor: accent.withValues(alpha: isDark ? 0.34 : 0.28),
-      padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
+          : Color.lerp(const Color(0xF5FFFFFF), accent, 0.06),
+      borderColor: accent.withValues(alpha: isDark ? 0.34 : 0.24),
+      padding: const EdgeInsets.fromLTRB(12, 11, 10, 11),
       onTap: onTap,
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: isDark ? 0.22 : 0.16),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: accent.withValues(alpha: 0.36),
+          // Top row: compact icon badge + FULL untruncated bold title
+          Row(
+            children: [
+              Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: isDark ? 0.22 : 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: accent.withValues(alpha: 0.32),
+                  ),
+                ),
+                child: Icon(icon, color: accent, size: 17),
               ),
-            ),
-            child: Icon(icon, color: accent, size: 20),
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1797,80 +1819,88 @@ class _HalalMoodMixCard extends StatelessWidget {
                     color: p.textPrimary,
                     fontWeight: FontWeight.w800,
                     fontSize: 13.5,
+                    letterSpacing: -0.15,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          // Bottom row: concise subtitle + optional timer + play/shuffle button
+          Row(
+            children: [
+              Expanded(
+                child: Text(
                   subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: p.textSecondary,
-                    fontSize: 11,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 6),
-          if (onSleepTimer != null) ...[
-            AnimatedPressButton(
-              scaleDown: 0.88,
-              haptic: true,
-              onTap: onSleepTimer,
-              child: Tooltip(
-                message: AppStrings.of(context).pick(
-                  'Sleep Timer',
-                  'مؤقت النوم',
+              ),
+              if (onSleepTimer != null) ...[
+                const SizedBox(width: 5),
+                AnimatedPressButton(
+                  scaleDown: 0.88,
+                  haptic: true,
+                  onTap: onSleepTimer,
+                  child: Tooltip(
+                    message: AppStrings.of(context).pick(
+                      'Sleep Timer',
+                      'مؤقت النوم',
+                    ),
+                    child: Container(
+                      key: const Key('home-mix-sleep-timer'),
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: isDark ? 0.22 : 0.14),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: accent.withValues(alpha: 0.40),
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.timer_outlined,
+                        color: accent,
+                        size: 15,
+                      ),
+                    ),
+                  ),
                 ),
+              ],
+              const SizedBox(width: 6),
+              AnimatedPressButton(
+                scaleDown: 0.88,
+                haptic: true,
+                onTap: onPlay,
                 child: Container(
-                  key: const Key('home-mix-sleep-timer'),
                   width: 30,
                   height: 30,
                   decoration: BoxDecoration(
-                    color: accent.withValues(alpha: isDark ? 0.22 : 0.14),
+                    color: accent,
                     shape: BoxShape.circle,
-                    border: Border.all(
-                      color: accent.withValues(alpha: 0.42),
-                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: accent.withValues(alpha: 0.28),
+                        blurRadius: 7,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
                   ),
                   child: Icon(
-                    Icons.timer_outlined,
-                    color: accent,
-                    size: 16,
+                    isShuffleMix
+                        ? Icons.shuffle_rounded
+                        : Icons.play_arrow_rounded,
+                    color: isDark ? const Color(0xFF071510) : Colors.white,
+                    size: isShuffleMix ? 15 : 18,
                   ),
                 ),
               ),
-            ),
-            const SizedBox(width: 5),
-          ],
-          AnimatedPressButton(
-            scaleDown: 0.88,
-            haptic: true,
-            onTap: onPlay,
-            child: Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: accent,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: accent.withValues(alpha: 0.32),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: Icon(
-                isShuffleMix
-                    ? Icons.shuffle_rounded
-                    : Icons.play_arrow_rounded,
-                color: const Color(0xFF071510),
-                size: isShuffleMix ? 16 : 19,
-              ),
-            ),
+            ],
           ),
         ],
       ),
@@ -1901,11 +1931,11 @@ class _QuickToolCard extends StatelessWidget {
 
     return GlassCard(
       borderRadius: 20,
-      blur: 14,
+      blur: 0,
       fillColor: isDark
           ? Color.lerp(p.glassFill, accent, 0.10)
-          : Color.lerp(const Color(0xE0FFFFFF), accent, 0.08),
-      borderColor: accent.withValues(alpha: isDark ? 0.34 : 0.26),
+          : const Color(0xF5FFFFFF),
+      borderColor: accent.withValues(alpha: isDark ? 0.34 : 0.24),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
       onTap: onTap,
       child: Row(
@@ -1983,7 +2013,7 @@ class _ContinueListeningPill extends StatelessWidget {
 
     return GlassCard(
       borderRadius: 18,
-      blur: 14,
+      blur: 0,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       onTap: onTap,
       child: Row(
@@ -2063,7 +2093,7 @@ class _ReciterCard extends StatelessWidget {
       width: 128,
       child: GlassCard(
         borderRadius: 22,
-        blur: 14,
+        blur: 0,
         padding: const EdgeInsets.fromLTRB(10, 11, 10, 9),
         borderColor: reciter.featured
             ? p.gold.withValues(alpha: p.isDark ? 0.32 : 0.42)

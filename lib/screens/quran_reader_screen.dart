@@ -14,7 +14,7 @@ import '../services/catalog_provider.dart';
 import '../services/quran_reader_service.dart';
 import '../widgets/glass_surface.dart';
 
-/// Immersive Mushaf-style Quran Reader with high-frequency (35ms) interpolated
+/// Immersive Mushaf-style Quran Reader with smooth (50ms / 20Hz) interpolated
 /// word-by-word golden highlighting, exact Surah/page/audio resume persistence,
 /// hold-to-inspect word meanings, and an instant bottom reciter switcher.
 class QuranReaderScreen extends StatefulWidget {
@@ -35,7 +35,8 @@ class QuranReaderScreen extends StatefulWidget {
   State<QuranReaderScreen> createState() => _QuranReaderScreenState();
 }
 
-class _QuranReaderScreenState extends State<QuranReaderScreen> {
+class _QuranReaderScreenState extends State<QuranReaderScreen>
+    with WidgetsBindingObserver {
   late final QuranReaderService _readerService;
   late final AudioBackend _backend;
   late final bool _ownsBackend;
@@ -71,6 +72,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   bool _isPlaying = false;
   bool _isBuffering = false;
   bool _hasLoadedAudio = false;
+  bool _isForeground = true;
   int? _lastAutoScrolledVerse;
   QuranWord? _heldWord;
   int _loadGeneration = 0;
@@ -78,6 +80,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _readerService = widget.readerService ?? QuranReaderService();
     _ownsBackend = widget.audioBackend == null;
     _backend = widget.audioBackend ?? AudioplayersBackend();
@@ -120,15 +123,33 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     _bootstrap();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _isForeground = true;
+      if (_isPlaying && mounted) {
+        _startSyncTicker();
+      }
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _isForeground = false;
+      _stopSyncTicker();
+      _persistCurrentBookmark();
+    }
+  }
+
   void _startSyncTicker() {
+    if (!_isForeground) return;
     if (!_playbackClock.isRunning) {
       _playbackClock.start();
     }
     _anchorClockMs = _playbackClock.elapsedMilliseconds;
     _syncTicker?.cancel();
-    // 35ms interpolation eliminates Android audioplayers' ~200ms position step lag.
-    _syncTicker = Timer.periodic(const Duration(milliseconds: 35), (_) {
-      if (!mounted || !_isPlaying || _isBuffering) return;
+    // 50ms (20Hz) interpolation smoothly bridges Android audioplayers' ~200ms position ticks.
+    _syncTicker = Timer.periodic(const Duration(milliseconds: 50), (_) {
+      if (!mounted || !_isForeground || !_isPlaying || _isBuffering) return;
       final elapsed = _playbackClock.elapsedMilliseconds - _anchorClockMs;
       // Cap forward interpolation to 600ms so a network stall never runs ahead.
       final clampedDelta = elapsed.clamp(0, 600);
@@ -1034,6 +1055,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _stopSyncTicker();
     _playbackClock.stop();
     _persistCurrentBookmark();
@@ -1329,28 +1351,30 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
             final isVerseActive = activePos?.verseNumber == verse.verseNumber;
             final activeWordPos = isVerseActive ? activePos?.wordPosition : null;
 
-            return _MushafVerseBlock(
-              key: _verseKeys[verse.verseNumber],
-              verse: verse,
-              fontSize: _fontSize,
-              inkColor: mushafInk,
-              highlightColor: highlightGold,
-              isVerseActive: isVerseActive,
-              activeWordPosition:
-                  (_wordHighlightMode && data.hasWordSegments)
-                      ? activeWordPos
-                      : null,
-              highlightWholeVerse:
-                  isVerseActive &&
-                  (!_wordHighlightMode ||
-                      !data.hasWordSegments ||
-                      activeWordPos == null),
-              heldWord: _heldWord,
-              onTapWord: _seekToWord,
-              onHoldWord: (w) {
-                HapticFeedback.mediumImpact();
-                setState(() => _heldWord = w);
-              },
+            return RepaintBoundary(
+              child: _MushafVerseBlock(
+                key: _verseKeys[verse.verseNumber],
+                verse: verse,
+                fontSize: _fontSize,
+                inkColor: mushafInk,
+                highlightColor: highlightGold,
+                isVerseActive: isVerseActive,
+                activeWordPosition:
+                    (_wordHighlightMode && data.hasWordSegments)
+                        ? activeWordPos
+                        : null,
+                highlightWholeVerse:
+                    isVerseActive &&
+                    (!_wordHighlightMode ||
+                        !data.hasWordSegments ||
+                        activeWordPos == null),
+                heldWord: _heldWord,
+                onTapWord: _seekToWord,
+                onHoldWord: (w) {
+                  HapticFeedback.mediumImpact();
+                  setState(() => _heldWord = w);
+                },
+              ),
             );
           },
         );

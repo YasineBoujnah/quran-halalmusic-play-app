@@ -57,11 +57,13 @@ class _DailyVerseCardState extends State<DailyVerseCard> {
 
     return GlassCard(
       borderRadius: 24,
-      blur: 16,
+      blur: 0,
       fillColor: isDark
-          ? Color.lerp(p.glassFill, const Color(0xFF0E3A2D), 0.28)
-          : Color.lerp(const Color(0xE8FFFFFF), const Color(0xFFE8F4EE), 0.45),
-      borderColor: p.gold.withValues(alpha: isDark ? 0.36 : 0.34),
+          ? Color.lerp(p.glassFill, const Color(0xFF0E3A2D), 0.30)
+          : const Color(0xF7FFFFFF),
+      borderColor: isDark
+          ? p.gold.withValues(alpha: 0.36)
+          : const Color(0xFF0A875D).withValues(alpha: 0.18),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -8,81 +8,21 @@ import 'package:provider/provider.dart';
 import '../core/theme/app_theme.dart';
 import '../services/settings_service.dart';
 
-/// Soft luminous ambient backdrop with a smooth base gradient and 3 gently
-/// drifting radial bokeh orbs (emerald, gold, teal). Uses pure radial gradients
-/// inside a [RepaintBoundary] for silky 60fps performance without heavy blur.
-class GlassBackdrop extends StatefulWidget {
+/// Soft luminous ambient backdrop with a smooth base gradient and delicate
+/// radial bokeh orbs (emerald, gold, teal). Painted once inside a
+/// [RepaintBoundary] so scrolling content never triggers 60fps BackdropFilter
+/// invalidations across the GPU pipeline.
+class GlassBackdrop extends StatelessWidget {
   const GlassBackdrop({
     super.key,
     required this.child,
-    this.animate = true,
+    this.animate = false,
     this.enabled = true,
   });
 
   final Widget child;
   final bool animate;
   final bool enabled;
-
-  @override
-  State<GlassBackdrop> createState() => _GlassBackdropState();
-}
-
-class _GlassBackdropState extends State<GlassBackdrop>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 22),
-    );
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _syncAnimationState();
-  }
-
-  @override
-  void didUpdateWidget(covariant GlassBackdrop oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.animate != widget.animate ||
-        oldWidget.enabled != widget.enabled) {
-      _syncAnimationState();
-    }
-  }
-
-  bool get _shouldAnimate {
-    if (!widget.animate || !widget.enabled) return false;
-    final disableAnimations =
-        MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    if (disableAnimations) return false;
-    // Prevent continuous ambient drift from hanging pumpAndSettle() in widget tests.
-    final bindingType = WidgetsBinding.instance.runtimeType.toString();
-    if (bindingType.contains('TestWidgetsFlutterBinding')) return false;
-    return true;
-  }
-
-  void _syncAnimationState() {
-    if (_shouldAnimate) {
-      if (!_controller.isAnimating) {
-        _controller.repeat();
-      }
-    } else {
-      if (_controller.isAnimating) {
-        _controller.stop();
-      }
-    }
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -93,49 +33,43 @@ class _GlassBackdropState extends State<GlassBackdrop>
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (widget.enabled)
-            RepaintBoundary(
-              child: IgnorePointer(
-                child: AnimatedBuilder(
-                  animation: _controller,
-                  builder: (context, _) {
-                    return CustomPaint(
+          RepaintBoundary(
+            child: IgnorePointer(
+              child: enabled
+                  ? CustomPaint(
                       painter: _BokehBackdropPainter(
                         palette: p,
-                        phase: _controller.value * math.pi * 2,
+                        phase: 0.65,
                       ),
-                    );
-                  },
-                ),
-              ),
-            )
-          else
-            IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: p.isDark
-                        ? [
-                            const Color(0xFF0A1411),
-                            p.background,
-                            const Color(0xFF060A09),
-                          ]
-                        : [
-                            const Color(0xFFF6FAF8),
-                            p.background,
-                            const Color(0xFFEBF2EE),
-                          ],
-                  ),
-                ),
-              ),
+                    )
+                  : DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: p.isDark
+                              ? [
+                                  const Color(0xFF0A1411),
+                                  p.background,
+                                  const Color(0xFF060A09),
+                                ]
+                              : [
+                                  const Color(0xFFF6FBF8),
+                                  p.background,
+                                  const Color(0xFFFFFFFF),
+                                ],
+                        ),
+                      ),
+                    ),
             ),
-          widget.child,
+          ),
+          widgetChild(child),
         ],
       ),
     );
   }
+
+  Widget widgetChild(Widget c) => c;
 }
 
 class _BokehBackdropPainter extends CustomPainter {
@@ -148,29 +82,29 @@ class _BokehBackdropPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
 
-    // Smooth atmospheric base gradient (velvet obsidian-emerald dark / luminous alabaster-jade light)
+    // Smooth atmospheric base gradient (velvet obsidian-emerald dark / crisp porcelain-alabaster light)
     final baseGradient = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: palette.isDark
-          ? [
-              const Color(0xFF0A1D17),
-              const Color(0xFF050C0A),
-              const Color(0xFF08191B),
+          ? const [
+              Color(0xFF0A1D17),
+              Color(0xFF050C0A),
+              Color(0xFF08191B),
             ]
-          : [
-              const Color(0xFFE7F4EE),
-              const Color(0xFFF6FAF8),
-              const Color(0xFFFBF5E7),
+          : const [
+              Color(0xFFF4FAF7),
+              Color(0xFFFFFFFF),
+              Color(0xFFF6FBF8),
             ],
-      stops: const [0.0, 0.50, 1.0],
+      stops: const [0.0, 0.52, 1.0],
     );
     canvas.drawRect(rect, Paint()..shader = baseGradient.createShader(rect));
 
     final maxDim = math.max(size.width, size.height);
     final isDark = palette.isDark;
 
-    // Orb 1: Luminous emerald aurora (top-left drift)
+    // Orb 1: Luminous emerald aurora (top-left)
     final orb1Center = Offset(
       size.width * (0.16 + 0.08 * math.sin(phase)),
       size.height * (0.10 + 0.05 * math.cos(phase)),
@@ -178,25 +112,25 @@ class _BokehBackdropPainter extends CustomPainter {
     _drawOrb(
       canvas,
       center: orb1Center,
-      radius: maxDim * 0.52,
-      color: palette.orbPrimary,
-      alpha: isDark ? 0.30 : 0.34,
+      radius: maxDim * 0.50,
+      color: isDark ? palette.orbPrimary : const Color(0xFF86EFAC),
+      alpha: isDark ? 0.28 : 0.16,
     );
 
-    // Orb 2: Warm champagne gold nebula (upper-right drift)
+    // Orb 2: Warm sunlit champagne gold (upper-right)
     final orb2Center = Offset(
       size.width * (0.90 + 0.06 * math.cos(phase + 1.2)),
-      size.height * (0.30 + 0.07 * math.sin(phase * 0.9 + 0.6)),
+      size.height * (0.28 + 0.07 * math.sin(phase * 0.9 + 0.6)),
     );
     _drawOrb(
       canvas,
       center: orb2Center,
-      radius: maxDim * 0.44,
-      color: palette.orbSecondary,
-      alpha: isDark ? 0.20 : 0.30,
+      radius: maxDim * 0.42,
+      color: isDark ? palette.orbSecondary : const Color(0xFFFDE68A),
+      alpha: isDark ? 0.18 : 0.15,
     );
 
-    // Orb 3: Serene Haramain teal depth (lower-left drift)
+    // Orb 3: Serene teal depth (lower-left)
     final orb3Center = Offset(
       size.width * (0.20 + 0.09 * math.sin(phase + 2.6)),
       size.height * (0.76 + 0.05 * math.cos(phase + 1.9)),
@@ -204,12 +138,12 @@ class _BokehBackdropPainter extends CustomPainter {
     _drawOrb(
       canvas,
       center: orb3Center,
-      radius: maxDim * 0.52,
-      color: palette.orbTertiary,
-      alpha: isDark ? 0.24 : 0.24,
+      radius: maxDim * 0.48,
+      color: isDark ? palette.orbTertiary : const Color(0xFF99F6E4),
+      alpha: isDark ? 0.22 : 0.12,
     );
 
-    // Orb 4: Soft emerald-gold glow (bottom-right balance)
+    // Orb 4: Soft emerald balance (bottom-right)
     final orb4Center = Offset(
       size.width * (0.85 + 0.05 * math.cos(phase + 3.4)),
       size.height * (0.90 + 0.04 * math.sin(phase + 2.1)),
@@ -217,9 +151,9 @@ class _BokehBackdropPainter extends CustomPainter {
     _drawOrb(
       canvas,
       center: orb4Center,
-      radius: maxDim * 0.38,
-      color: isDark ? palette.emerald : palette.orbPrimary,
-      alpha: isDark ? 0.14 : 0.20,
+      radius: maxDim * 0.36,
+      color: isDark ? palette.emerald : const Color(0xFFA7F3D0),
+      alpha: isDark ? 0.12 : 0.10,
     );
   }
 
@@ -233,10 +167,10 @@ class _BokehBackdropPainter extends CustomPainter {
     final shader = RadialGradient(
       colors: [
         color.withValues(alpha: alpha),
-        color.withValues(alpha: alpha * 0.42),
+        color.withValues(alpha: alpha * 0.40),
         color.withValues(alpha: 0.0),
       ],
-      stops: const [0.0, 0.45, 1.0],
+      stops: const [0.0, 0.48, 1.0],
     ).createShader(Rect.fromCircle(center: center, radius: radius));
 
     canvas.drawCircle(center, radius, Paint()..shader = shader);
@@ -249,7 +183,8 @@ class _BokehBackdropPainter extends CustomPainter {
 }
 
 /// Frosted translucent glass card with crisp hairline border and safe fallback
-/// when [SettingsService.glassEnabled] is false or [blur] is 0.
+/// when [SettingsService.glassEnabled] is false or [blur] is 0. Active blur is
+/// capped at 10px for smooth 120fps scrolling on Android GPUs.
 class GlassCard extends StatelessWidget {
   const GlassCard({
     super.key,
@@ -285,11 +220,16 @@ class GlassCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = AppTheme.palette(context);
-    final glassOn = _isGlassEnabled(context) && blur > 0;
+    final effectiveBlur = blur.clamp(0.0, 10.0);
+    final glassOn = _isGlassEnabled(context) && effectiveBlur > 0;
     final radius = BorderRadius.circular(borderRadius);
-    final effectiveBorder = borderColor ?? p.glassBorder;
+    final effectiveBorder =
+        borderColor ?? (p.isDark ? p.glassBorder : const Color(0x180E2A21));
     final effectiveFill =
-        fillColor ?? (glassOn ? p.glassFill : p.surface);
+        fillColor ??
+        (p.isDark
+            ? (glassOn ? p.glassFill : p.surface)
+            : const Color(0xEBFFFFFF));
 
     Widget surface = Container(
       padding: padding,
@@ -305,7 +245,10 @@ class GlassCard extends StatelessWidget {
       surface = ClipRRect(
         borderRadius: radius,
         child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+          filter: ImageFilter.blur(
+            sigmaX: effectiveBlur,
+            sigmaY: effectiveBlur,
+          ),
           child: surface,
         ),
       );
@@ -319,9 +262,9 @@ class GlassCard extends StatelessWidget {
           borderRadius: radius,
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF0E2A21).withValues(alpha: 0.045),
-              blurRadius: 18,
-              offset: const Offset(0, 6),
+              color: const Color(0xFF0E2A21).withValues(alpha: 0.05),
+              blurRadius: 14,
+              offset: const Offset(0, 5),
             ),
           ],
         ),

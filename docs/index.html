@@ -7,7 +7,7 @@
   <title>Sakinah (سَكِينَة) — Quran, Halal Audio &amp; Salat for Android</title>
   <meta
     name="description"
-    content="Download Sakinah for Android — 10 famous Quran reciters (1,140 Surahs), Halal vocal nasheeds, Salat &amp; Adhan reminders (أذان الصلاة), Glass Dark/Light UI, and smart search."
+    content="Download Sakinah v1.0.5 for Android — Word-by-Word Quran Read &amp; Listen (10 reciters, 1,140 Surahs), Live Qibla Compass &amp; Full-Screen Adhan, Halal Mood Mixes, Daily Adhkar &amp; Tasbih, Daily Verse Glass Posters, Offline Mix Builder, and 120fps Liquid-Glass Dark/Light UI."
   />
   <meta name="theme-color" content="#070B0A" />
   <link rel="icon" type="image/png" href="./app-icon.png" />
@@ -30,20 +30,20 @@
     }
 
     :root[data-theme="light"] {
-      --bg: #F3F7F5;
-      --surface: rgba(255, 255, 255, 0.76);
-      --elevated: rgba(255, 255, 255, 0.92);
-      --border: rgba(14, 42, 33, 0.12);
-      --hero-bg: linear-gradient(155deg, rgba(214, 240, 229, 0.88), rgba(255, 255, 255, 0.9));
-      --qr-bg: rgba(255, 255, 255, 0.9);
-      --jade: #0E9F6E;
-      --jade-soft: #0A7B55;
-      --gold: #B88B2B;
-      --gold-soft: #966D16;
-      --ink: #0E1F1A;
-      --muted: #466159;
-      --dim: #678077;
-      --shadow: 0 20px 50px rgba(14, 42, 33, 0.1);
+      --bg: #F4FAF7;
+      --surface: rgba(255, 255, 255, 0.9);
+      --elevated: rgba(255, 255, 255, 0.96);
+      --border: rgba(13, 43, 34, 0.11);
+      --hero-bg: linear-gradient(155deg, rgba(220, 244, 234, 0.92), rgba(255, 255, 255, 0.96));
+      --qr-bg: rgba(255, 255, 255, 0.95);
+      --jade: #0A875D;
+      --jade-soft: #076B49;
+      --gold: #A87612;
+      --gold-soft: #855B0A;
+      --ink: #0A1F18;
+      --muted: #3E5950;
+      --dim: #5D776E;
+      --shadow: 0 20px 50px rgba(10, 31, 24, 0.08);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -205,12 +205,17 @@
       padding: 15px 26px;
       border-radius: 999px;
       background: linear-gradient(135deg, var(--jade), #17A874);
-      color: #05130E;
+      color: #FFFFFF;
       font-weight: 800;
       font-size: 0.98rem;
       text-decoration: none;
-      box-shadow: 0 12px 30px rgba(34, 197, 139, 0.28);
+      box-shadow: 0 12px 30px rgba(10, 135, 93, 0.28);
       transition: transform 0.15s ease, filter 0.15s ease;
+    }
+
+    :root:not([data-theme="light"]) .btn-primary {
+      color: #05130E;
+      box-shadow: 0 12px 30px rgba(34, 197, 139, 0.28);
     }
 
     .btn-primary:hover { transform: translateY(-1px); filter: brightness(1.06); }
@@ -449,11 +454,11 @@
       <div>
         <div class="pill">
           <span class="dot"></span>
-          <span id="release-pill">Official Android Release</span>
+          <span id="release-pill">Official Android Release • v1.0.5</span>
         </div>
         <h1>Quran, <span>Halal Audio</span> &amp; Salat Adhan in One App.</h1>
         <p class="lead">
-          Stream 10 iconic Quran reciters (1,140 Surahs), vocal-only Halal nasheeds, and live <strong>Salat &amp; Adhan (أذان الصلاة)</strong> reminders with a smooth frosted-glass Dark &amp; Light interface.
+          Read &amp; listen word-by-word with 10 iconic Quran reciters (1,140 Surahs), vocal-only Halal Mood Mixes, live <strong>Qibla Compass</strong>, full-screen <strong>Salat &amp; Adhan (أذان الصلاة)</strong> alarms, Daily Adhkar &amp; Tasbih, and a silky 120fps frosted-glass Dark &amp; Light UI.
         </p>
 
         <div class="cta-row">
@@ -481,7 +486,7 @@
         </div>
 
         <div class="meta-strip">
-          <span>Version: <strong id="meta-version">Latest</strong></span>
+          <span>Version: <strong id="meta-version">v1.0.5</strong></span>
           <span>Size: <strong id="meta-size">Android APK</strong></span>
           <span>Updated: <strong id="meta-date">GitHub Releases</strong></span>
           <span id="meta-downloads-wrap" style="display:none;">Downloads: <strong id="meta-downloads">0</strong></span>
@@ -522,22 +527,37 @@
       </div>
     </section>
 
-    <h2 class="section-title">What’s New in v1.0.4</h2>
+    <h2 class="section-title">What’s New in v1.0.5</h2>
     <section class="grid-3">
       <div class="card">
-        <div class="step-num">🕌</div>
-        <h3>Salat &amp; Adhan (أذان الصلاة)</h3>
-        <p>Search any city worldwide, toggle each prayer individually, choose <strong>At Adhan / 5m / 10m / 15m / 30m before</strong>, and get real Adhan alarms with a Stop button.</p>
+        <div class="step-num">📖</div>
+        <h3>Word-by-Word Quran Read &amp; Listen</h3>
+        <p>Follow along with <strong>10 reciters</strong>, real-time gold word highlighting, tap-to-seek verses, hold-for-meaning translations, and exact page resume.</p>
+      </div>
+      <div class="card">
+        <div class="step-num">🧭</div>
+        <h3>Live Qibla Compass &amp; Full-Screen Adhan</h3>
+        <p>Find Makkah instantly with a live glowing Qibla compass, GPS city auto-detect, exact <code>AlarmClock</code> Adhan timing, and lock-screen alarms silenced with Power or Volume keys.</p>
+      </div>
+      <div class="card">
+        <div class="step-num">🎧</div>
+        <h3>Halal Mood Mixes &amp; Fade-Out Sleep Timer</h3>
+        <p>Jump straight into <strong>Gym, Sleep, Motivation &amp; Mega-Mix</strong> vocal playlists with a 1-tap <strong>15m / 30m / 45m / End of Track</strong> gentle volume fade-out sleep timer.</p>
+      </div>
+      <div class="card">
+        <div class="step-num">📿</div>
+        <h3>Daily Adhkar &amp; Glass Tasbih (33 / 99 / ∞)</h3>
+        <p>Track Morning, Evening &amp; Sleep Adhkar with daily progress persistence, plus a tactile glass Tasbih counter with haptic feedback and lifetime totals.</p>
       </div>
       <div class="card">
         <div class="step-num">✨</div>
-        <h3>Glass UI &amp; Light / Dark Mode</h3>
-        <p>Frosted emerald &amp; gold glass cards, centered reciter portraits, silky tab transitions, and full Light &amp; Dark Settings across login, account, and playback.</p>
+        <h3>Daily Verse Glass Posters</h3>
+        <p>Discover an inspiring daily ayah (<strong>آية اليوم</strong>), switch between Emerald, Gold &amp; Parchment poster themes, and share directly to WhatsApp &amp; Stories.</p>
       </div>
       <div class="card">
-        <div class="step-num">🔎</div>
-        <h3>Smart Search &amp; Stay Signed In</h3>
-        <p>Search in Arabic, transliteration, Surah number, or mood (<em>sleep</em>, <em>friday</em>, <em>calm</em>). Your Google session stays signed in automatically across restarts.</p>
+        <div class="step-num">⚡</div>
+        <h3>Offline Mix Builder &amp; 120fps Liquid-Glass UI</h3>
+        <p>Combine Halal vocals and Quran Surahs into custom offline packs, switch seamlessly between <strong>Arabic RTL / English LTR</strong>, and enjoy ultra-smooth Dark &amp; Light themes.</p>
       </div>
     </section>
 

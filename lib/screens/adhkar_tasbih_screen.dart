@@ -334,6 +334,8 @@ class _AdhkarTasbihScreenState extends State<AdhkarTasbihScreen> {
 
         // Daily completion summary bar
         GlassCard(
+          blur: 0,
+          fillColor: p.glassFill,
           padding: const EdgeInsets.all(14),
           child: Column(
             children: [
@@ -479,6 +481,8 @@ class _AdhkarTasbihScreenState extends State<AdhkarTasbihScreen> {
 
           // Selected phrase glass card
           GlassCard(
+            blur: 0,
+            fillColor: p.glassFill,
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
             child: Column(
               children: [
@@ -545,34 +549,43 @@ class _AdhkarTasbihScreenState extends State<AdhkarTasbihScreen> {
             key: const Key('tasbih-orb-button'),
             scaleDown: 0.94,
             onTap: _incrementTasbih,
-            child: SizedBox(
-              width: 236,
-              height: 236,
-              child: CustomPaint(
-                painter: _TasbihRingPainter(
-                  progress: progress,
-                  completed: completed,
-                  palette: p,
-                ),
-                child: Center(
-                  child: Container(
-                    width: 194,
-                    height: 194,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        center: const Alignment(-0.25, -0.35),
-                        radius: 1.0,
-                        colors: completed
-                            ? [
-                                p.emerald.withValues(alpha: 0.34),
-                                p.surfaceElevated.withValues(alpha: 0.92),
-                              ]
-                            : [
-                                p.emerald.withValues(alpha: 0.18),
-                                p.glassFill,
-                              ],
-                      ),
+            child: RepaintBoundary(
+              child: SizedBox(
+                width: 236,
+                height: 236,
+                child: CustomPaint(
+                  painter: _TasbihRingPainter(
+                    progress: progress,
+                    completed: completed,
+                    palette: p,
+                  ),
+                  child: Center(
+                    child: Container(
+                      width: 194,
+                      height: 194,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(
+                          center: const Alignment(-0.25, -0.35),
+                          radius: 1.0,
+                          colors: completed
+                              ? [
+                                  p.emerald.withValues(
+                                    alpha: p.isDark ? 0.34 : 0.22,
+                                  ),
+                                  p.isDark
+                                      ? p.surfaceElevated.withValues(alpha: 0.92)
+                                      : p.surface.withValues(alpha: 0.98),
+                                ]
+                              : [
+                                  p.emerald.withValues(
+                                    alpha: p.isDark ? 0.18 : 0.12,
+                                  ),
+                                  p.isDark
+                                      ? p.glassFill
+                                      : p.surface.withValues(alpha: 0.98),
+                                ],
+                        ),
                       border: Border.all(
                         color: completed
                             ? p.emerald
@@ -617,6 +630,7 @@ class _AdhkarTasbihScreenState extends State<AdhkarTasbihScreen> {
                         ),
                       ],
                     ),
+                    ),
                   ),
                 ),
               ),
@@ -626,6 +640,8 @@ class _AdhkarTasbihScreenState extends State<AdhkarTasbihScreen> {
 
           // Reset & Lifetime Total bar
           GlassCard(
+            blur: 0,
+            fillColor: p.glassFill,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(
               children: [
@@ -721,6 +737,10 @@ class _DhikrCard extends StatelessWidget {
     final progress = (count / item.targetCount).clamp(0.0, 1.0);
 
     return GlassCard(
+      blur: 0,
+      fillColor: done
+          ? p.emerald.withValues(alpha: p.isDark ? 0.10 : 0.07)
+          : p.glassFill,
       onTap: onTap,
       borderColor: done ? p.emerald.withValues(alpha: 0.55) : p.glassBorder,
       padding: const EdgeInsets.all(16),

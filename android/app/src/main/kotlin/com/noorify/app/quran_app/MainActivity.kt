@@ -228,7 +228,15 @@ class MainActivity : AudioServiceActivity() {
         var gravity: FloatArray? = null
         var geomagnetic: FloatArray? = null
         var smoothedHeading: Double? = null
+        var lastEmittedHeading: Double? = null
         var lastEmitMs = 0L
+
+        fun shortestDeltaDeg(from: Double, to: Double): Double {
+            var delta = to - from
+            if (delta > 180.0) delta -= 360.0
+            if (delta < -180.0) delta += 360.0
+            return delta
+        }
 
         fun emitSmoothed(rawDegrees: Double) {
             val normalized = ((rawDegrees % 360.0) + 360.0) % 360.0
@@ -236,20 +244,23 @@ class MainActivity : AudioServiceActivity() {
             val next = if (prev == null) {
                 normalized
             } else {
-                var delta = normalized - prev
-                if (delta > 180.0) delta -= 360.0
-                if (delta < -180.0) delta += 360.0
+                val delta = shortestDeltaDeg(prev, normalized)
                 (((prev + delta * 0.18) % 360.0) + 360.0) % 360.0
             }
             smoothedHeading = next
+
             val now = System.currentTimeMillis()
-            if (now - lastEmitMs >= 32L) {
-                lastEmitMs = now
-                runOnUiThread {
-                    try {
-                        events.success(next)
-                    } catch (_: Exception) {
-                    }
+            val lastEmitted = lastEmittedHeading
+            if (lastEmitted != null) {
+                if (now - lastEmitMs < 60L) return
+                if (kotlin.math.abs(shortestDeltaDeg(lastEmitted, next)) < 0.8) return
+            }
+            lastEmitMs = now
+            lastEmittedHeading = next
+            runOnUiThread {
+                try {
+                    events.success(next)
+                } catch (_: Exception) {
                 }
             }
         }

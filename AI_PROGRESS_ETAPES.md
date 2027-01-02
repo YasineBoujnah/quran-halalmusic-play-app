@@ -808,5 +808,23 @@
     - `lib/screens/custom_mix_builder_screen.dart`, `test/custom_mix_builder_test.dart`: Saved Packs shelf (Play/Download/Delete), presets, dual Halal Vocals / Quran Surahs multi-select pickers, `Save Mix` & subscription-gated `Save & Download Offline`.
     - `lib/screens/library_screen.dart`, `lib/screens/playlist_detail_screen.dart`, `test/widget_test.dart`: added Library tool shortcuts, Playlist Sleep Timer button, and Home tool/Daily Verse assertions.
 
+### [x] Étape 49 — Sakinah v1.0.5 Release (Light Mode Polish, Zero-Popup Google Session, 120fps Performance, Website v1.0.5 & Main CI/CD)
+- **Status:** Completed, verified, and released to `main` (NO wireless phone install)
+- **Date:** 2027-01-02
+- **Verification:** `flutter analyze --no-pub` → `0 issues` (34.3s); `flutter test --no-pub --timeout=30s -r compact` → **`66/66 passed`** (19s); `admin-web` `typecheck` → `EXIT 0`; `admin-web` `test` → **`3/3 passed`**.
+- **Checklist & Ownership:**
+  - [x] **Step 49.1 (`theme-settings`) — Zero-Popup Google Startup Session & `v1.0.5+6` Bump:**
+    - `lib/services/auth_sync_service.dart`, `lib/main.dart`, `test/auth_sync_service_test.dart` (8/8 passed): stopped automatic `attemptLightweightAuthentication()` on cold launch so returning Google users stay signed in without recurring Credential Manager popups; reduced `_GlassBottomDock` blur to `sigma: 10` inside `RepaintBoundary`.
+    - `pubspec.yaml` (`1.0.5+6`), `lib/screens/settings_screen.dart` (`v1.0.5` EN/AR).
+  - [x] **Step 49.2 (`home-ui`) — Light Mode Polish, Un-Truncated Mood Mix Cards & GPU Blur Removal:**
+    - `lib/widgets/glass_surface.dart`, `lib/core/theme/app_theme.dart`, `lib/widgets/mini_player.dart`, `lib/widgets/daily_verse_card.dart`, `lib/screens/home_screen.dart`: removed 60fps `AnimationController.repeat()` loop from `GlassBackdrop`, capped `GlassCard` blur to `10` (and `blur: 0` on all scrolling cards), polished daylight Light mode palette & `_BigFeatureCard` contrast, redesigned `_HalalMoodMixCard` as a 2-row card so titles never truncate, and trimmed greeting to first name.
+  - [x] **Step 49.3 (`adhan-android`) — Performance & Stability Hardening:**
+    - `android/app/src/main/kotlin/com/noorify/app/quran_app/MainActivity.kt`: compass `EventChannel` throttled to `60ms` (~16Hz) + `>= 0.8°` delta filter.
+    - `lib/screens/quran_reader_screen.dart`, `lib/screens/adhkar_tasbih_screen.dart`, `lib/screens/custom_mix_builder_screen.dart`, `lib/widgets/qibla_compass_card.dart`: 50ms lifecycle-aware reader ticker + per-verse `RepaintBoundary`, `blur: 0` on scrolling cards, and refined Light/Dark contrast.
+  - [x] **Step 49.4 (`shell`) — Website Upgrade to `v1.0.5` & Dark/Light Widget Test Verification:**
+    - `docs/index.html`: upgraded badges/metadata/highlights to `v1.0.5`, polished Light-mode contrast, preserved Google Search Console meta tag, APK download URL, privacy/delete links, and `#theme-toggle`.
+    - `test/widget_test.dart` (4/4 passed).
+  - [x] **Step 49.5 (`verifier`) — Full Audit, `dev` → `main` FF Release & Live CI/CD Check.**
+
 ## Deferred by User
 - Optional Quran tafsir integration remains deferred; synchronized word-by-word Uthmani reading with live reciter audio is now implemented in Étape 44.

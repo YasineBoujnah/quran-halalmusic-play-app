@@ -107,12 +107,11 @@ class AuthSyncService extends ChangeNotifier {
     }
     _initialized = true;
     notifyListeners();
-    if (!kIsWeb && _account == null && googleOAuthConfigured) {
-      // Silently restore an existing Google Credential Manager session for returning users.
-      unawaited(tryRestoreGoogleSessionSilently());
-    } else if (_account != null && _account!.id.startsWith('google-')) {
-      unawaited(refreshGoogleIdTokenSilently());
-    }
+    // Never invoke Android Credential Manager's attemptLightweightAuthentication()
+    // automatically during cold launch — on devices with multiple Google accounts,
+    // it displays the "Choose an account" bottom sheet on every app start.
+    // Cached accounts loaded from SharedPreferences remain signed in locally, and
+    // interactive sign-in runs only when the user taps "Continue with Google".
   }
 
   /// Attempts a non-interactive Google Sign-In restore when no local profile is loaded.
@@ -153,14 +152,16 @@ class AuthSyncService extends ChangeNotifier {
     }
   }
 
-  /// Silently refreshes a Google ID token for an already signed-in Google user
-  /// so `/api/app/sync` can register/refresh the user in Firebase Auth without
-  /// showing a sign-in popup.
-  Future<String?> refreshGoogleIdTokenSilently() async {
+  /// Returns the cached Google ID token without triggering any Android Credential
+  /// Manager popup on startup. Pass `allowInteractivePrompt: true` only when the
+  /// user explicitly triggers an action that requires a fresh token.
+  Future<String?> refreshGoogleIdTokenSilently({
+    bool allowInteractivePrompt = false,
+  }) async {
     if (_googleIdToken != null && _googleIdToken!.isNotEmpty) {
       return _googleIdToken;
     }
-    if (kIsWeb) return null;
+    if (!allowInteractivePrompt || kIsWeb) return _googleIdToken;
     try {
       final googleSignIn = _providedGoogleSignIn ?? GoogleSignIn.instance;
       if (!_googleInitialized) {

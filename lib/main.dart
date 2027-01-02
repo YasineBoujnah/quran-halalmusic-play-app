@@ -211,8 +211,9 @@ class _SakinahAppState extends State<SakinahApp> {
     if (!mounted) return;
     final account = _authSync.account;
     if (account != null) {
-      final token = _authSync.googleIdToken ??
-          await _authSync.refreshGoogleIdTokenSilently();
+      // Use only the already-cached ID token on cold launch so Android Credential
+      // Manager never pops up the account picker automatically at startup.
+      final token = _authSync.googleIdToken;
       _lastSyncedEmail = account.email.trim().toLowerCase();
       _lastSyncedToken = token;
       unawaited(
@@ -647,7 +648,7 @@ class _GlassBottomDock extends StatelessWidget {
       child: ClipRect(
         child: glassEnabled
             ? BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
                 child: dockSurface,
               )
             : dockSurface,
