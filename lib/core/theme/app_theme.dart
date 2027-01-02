@@ -181,25 +181,25 @@ class AppTheme {
 
   /// Warm serene alabaster-sage porcelain light palette.
   static const SakinahColors light = SakinahColors(
-    background: Color(0xFFF4FAF7),
+    background: Color(0xFFF3F7F5),
     surface: Color(0xFFFFFFFF),
-    surfaceElevated: Color(0xFFEBF4EF),
-    surfaceHighlight: Color(0xFFDCEAE3),
-    glassFill: Color(0xEBFFFFFF), // Crisp pearl-white translucent glass
-    glassBorder: Color(0x180D2B22), // Delicate hairline forest border
-    emerald: Color(0xFF0A875D),
+    surfaceElevated: Color(0xFFEAF2EE),
+    surfaceHighlight: Color(0xFFDAE8E1),
+    glassFill: Color(0xF7FFFFFF), // Crisp luminous pearl-white glass
+    glassBorder: Color(0x200C2B22), // Clean hairline forest-ink border
+    emerald: Color(0xFF097D56),
     emeraldSoft: Color(0xFF10B981),
-    gold: Color(0xFFA87612),
-    goldSoft: Color(0xFFC89B3C),
-    textPrimary: Color(0xFF0A1F18),
-    textSecondary: Color(0xFF3E5950),
-    textMuted: Color(0xFF6B8179),
-    divider: Color(0xFFD7E5DE),
+    gold: Color(0xFF9A670C),
+    goldSoft: Color(0xFFC28B22),
+    textPrimary: Color(0xFF081C16),
+    textSecondary: Color(0xFF334E45),
+    textMuted: Color(0xFF546D64),
+    divider: Color(0xFFD5E3DC),
     error: Color(0xFFD64545),
-    orbPrimary: Color(0xFF86EFAC),
-    orbSecondary: Color(0xFFFDE68A),
-    orbTertiary: Color(0xFF99F6E4),
-    navBarFill: Color(0xE6FFFFFF),
+    orbPrimary: Color(0xFF6EE7B7),
+    orbSecondary: Color(0xFFFCD34D),
+    orbTertiary: Color(0xFF5EEAD4),
+    navBarFill: Color(0xF5FFFFFF),
     onAccent: Color(0xFFFFFFFF),
     isDark: false,
   );

@@ -93,9 +93,9 @@ class _BokehBackdropPainter extends CustomPainter {
               Color(0xFF08191B),
             ]
           : const [
-              Color(0xFFF4FAF7),
-              Color(0xFFFFFFFF),
-              Color(0xFFF6FBF8),
+              Color(0xFFF7FAF8),
+              Color(0xFFF2F7F4),
+              Color(0xFFEEF4F1),
             ],
       stops: const [0.0, 0.52, 1.0],
     );
@@ -112,9 +112,9 @@ class _BokehBackdropPainter extends CustomPainter {
     _drawOrb(
       canvas,
       center: orb1Center,
-      radius: maxDim * 0.50,
-      color: isDark ? palette.orbPrimary : const Color(0xFF86EFAC),
-      alpha: isDark ? 0.28 : 0.16,
+      radius: maxDim * 0.48,
+      color: isDark ? palette.orbPrimary : const Color(0xFF6EE7B7),
+      alpha: isDark ? 0.28 : 0.11,
     );
 
     // Orb 2: Warm sunlit champagne gold (upper-right)
@@ -125,9 +125,9 @@ class _BokehBackdropPainter extends CustomPainter {
     _drawOrb(
       canvas,
       center: orb2Center,
-      radius: maxDim * 0.42,
-      color: isDark ? palette.orbSecondary : const Color(0xFFFDE68A),
-      alpha: isDark ? 0.18 : 0.15,
+      radius: maxDim * 0.40,
+      color: isDark ? palette.orbSecondary : const Color(0xFFFCD34D),
+      alpha: isDark ? 0.18 : 0.09,
     );
 
     // Orb 3: Serene teal depth (lower-left)
@@ -138,9 +138,9 @@ class _BokehBackdropPainter extends CustomPainter {
     _drawOrb(
       canvas,
       center: orb3Center,
-      radius: maxDim * 0.48,
-      color: isDark ? palette.orbTertiary : const Color(0xFF99F6E4),
-      alpha: isDark ? 0.22 : 0.12,
+      radius: maxDim * 0.44,
+      color: isDark ? palette.orbTertiary : const Color(0xFF5EEAD4),
+      alpha: isDark ? 0.22 : 0.08,
     );
 
     // Orb 4: Soft emerald balance (bottom-right)
@@ -151,9 +151,9 @@ class _BokehBackdropPainter extends CustomPainter {
     _drawOrb(
       canvas,
       center: orb4Center,
-      radius: maxDim * 0.36,
-      color: isDark ? palette.emerald : const Color(0xFFA7F3D0),
-      alpha: isDark ? 0.12 : 0.10,
+      radius: maxDim * 0.34,
+      color: isDark ? palette.emerald : const Color(0xFF6EE7B7),
+      alpha: isDark ? 0.12 : 0.07,
     );
   }
 
@@ -224,12 +224,12 @@ class GlassCard extends StatelessWidget {
     final glassOn = _isGlassEnabled(context) && effectiveBlur > 0;
     final radius = BorderRadius.circular(borderRadius);
     final effectiveBorder =
-        borderColor ?? (p.isDark ? p.glassBorder : const Color(0x180E2A21));
+        borderColor ?? (p.isDark ? p.glassBorder : const Color(0x1F0C2B22));
     final effectiveFill =
         fillColor ??
         (p.isDark
             ? (glassOn ? p.glassFill : p.surface)
-            : const Color(0xEBFFFFFF));
+            : const Color(0xF7FFFFFF));
 
     Widget surface = Container(
       padding: padding,

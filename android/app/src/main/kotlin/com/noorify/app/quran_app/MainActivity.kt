@@ -2,6 +2,7 @@ package com.noorify.app.quran_app
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -120,6 +121,92 @@ class MainActivity : AudioServiceActivity() {
                                 result.error("OPEN_SETTINGS_FAILED", ex.message, null)
                             }
                         }
+                    }
+                    "canUseFullScreenIntent" -> {
+                        val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                            nm.canUseFullScreenIntent()
+                        } else {
+                            true
+                        }
+                        result.success(allowed)
+                    }
+                    "openFullScreenIntentSettings" -> {
+                        try {
+                            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                                    data = Uri.parse("package:$packageName")
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                            } else {
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.parse("package:$packageName")
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                            }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            try {
+                                val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.parse("package:$packageName")
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(fallback)
+                                result.success(true)
+                            } catch (ex: Exception) {
+                                result.error("OPEN_FSI_FAILED", ex.message, null)
+                            }
+                        }
+                    }
+                    "openLockScreenPermissionSettings" -> {
+                        // Opens Xiaomi/MIUI/HyperOS Other Permissions ("Show on Lock screen" +
+                        // "Display pop-up windows in background"), falling back to App Info on other OEMs.
+                        try {
+                            val miuiIntent = Intent("miui.intent.action.APP_PERM_EDITOR").apply {
+                                setClassName(
+                                    "com.miui.securitycenter",
+                                    "com.miui.permcenter.permissions.PermissionsEditorActivity"
+                                )
+                                putExtra("extra_pkgname", packageName)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(miuiIntent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            try {
+                                val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                    data = Uri.parse("package:$packageName")
+                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(fallback)
+                                result.success(true)
+                            } catch (ex: Exception) {
+                                result.error("OPEN_LOCK_SETTINGS_FAILED", ex.message, null)
+                            }
+                        }
+                    }
+                    "scheduleLockScreenAdhanTest" -> {
+                        val delaySeconds = call.argument<Int>("delaySeconds") ?: 5
+                        val title = call.argument<String>("title") ?: "Adhan Lock-Screen Test • أذان الصلاة"
+                        val body = call.argument<String>("body") ?: "حيّ على الصلاة"
+                        val prayerNameEn = call.argument<String>("prayerNameEn") ?: ""
+                        val prayerNameAr = call.argument<String>("prayerNameAr") ?: ""
+                        val formattedTime = call.argument<String>("formattedTime") ?: ""
+                        val cityName = call.argument<String>("cityName") ?: ""
+                        val language = call.argument<String>("language") ?: "en"
+                        AdhanPlayer.scheduleDelayedTestAlarm(
+                            context = applicationContext,
+                            delaySeconds = delaySeconds,
+                            title = title,
+                            body = body,
+                            prayerNameEn = prayerNameEn,
+                            prayerNameAr = prayerNameAr,
+                            formattedTime = formattedTime,
+                            cityName = cityName,
+                            language = language
+                        )
+                        result.success(true)
                     }
                     "areNotificationsEnabled" -> {
                         result.success(NotificationManagerCompat.from(this).areNotificationsEnabled())

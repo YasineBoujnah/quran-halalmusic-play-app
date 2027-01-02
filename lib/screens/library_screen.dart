@@ -11,6 +11,7 @@ import '../services/download_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/artwork_tile.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/share_app_sheet.dart';
 import '../widgets/user_avatar.dart';
 import 'account_sync_screen.dart';
 import 'adhkar_tasbih_screen.dart';
@@ -340,6 +341,33 @@ class LibraryScreen extends StatelessWidget {
                       AppTheme.smoothRoute<void>(const SettingsScreen()),
                     ),
                   ),
+                  Divider(
+                    height: 1,
+                    indent: 16,
+                    endIndent: 16,
+                    color: p.divider,
+                  ),
+                  _GlassListRow(
+                    key: const Key('library-share-qr-row'),
+                    leading: CircleAvatar(
+                      radius: 20,
+                      backgroundColor: p.gold.withValues(alpha: 0.16),
+                      child: Icon(
+                        Icons.qr_code_2_rounded,
+                        color: accentGold,
+                        size: 20,
+                      ),
+                    ),
+                    title: s.pick(
+                      'Share Sakinah & QR Code',
+                      'مشاركة التطبيق ورمز QR',
+                    ),
+                    subtitle: s.pick(
+                      'Download link & scannable QR card',
+                      'رابط التحميل وبطاقة QR للمشاركة',
+                    ),
+                    onTap: () => showShareAppSheet(context),
+                  ),
                 ],
               ),
             ),
@@ -643,6 +671,7 @@ class LibraryScreen extends StatelessWidget {
 
 class _GlassListRow extends StatelessWidget {
   const _GlassListRow({
+    super.key,
     required this.leading,
     required this.title,
     required this.subtitle,

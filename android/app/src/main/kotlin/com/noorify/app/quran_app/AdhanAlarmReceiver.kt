@@ -54,7 +54,53 @@ object AdhanPlayer {
     @Volatile
     private var hardwareStopReceiver: BroadcastReceiver? = null
 
+    @Volatile
+    private var screenWakeLock: PowerManager.WakeLock? = null
+
+    @Volatile
+    private var lastRingIntent: Intent? = null
+
     private const val ACTION_VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
+
+    @Synchronized
+    private fun wakeScreenBriefly(context: Context) {
+        releaseWakeLock()
+        try {
+            val pm = context.applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                ?: return
+            @Suppress("DEPRECATION")
+            val wl = pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
+                    PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                    PowerManager.ON_AFTER_RELEASE,
+                "sakinah:adhan_wake"
+            )
+            wl.setReferenceCounted(false)
+            wl.acquire(6_000L)
+            screenWakeLock = wl
+        } catch (_: Exception) {
+        }
+    }
+
+    @Synchronized
+    private fun releaseWakeLock() {
+        val wl = screenWakeLock
+        screenWakeLock = null
+        try {
+            if (wl != null && wl.isHeld) {
+                wl.release()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun isPlayingNow(): Boolean {
+        return try {
+            (mediaPlayer?.isPlaying == true) || (activeRingtone?.isPlaying == true)
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     @Synchronized
     private fun registerHardwareStopReceiver(context: Context) {
@@ -66,15 +112,24 @@ object AdhanPlayer {
                 val action = intent?.action ?: return
                 val elapsed = SystemClock.elapsedRealtime() - playbackStartedElapsedMs
                 if (action == Intent.ACTION_SCREEN_OFF) {
-                    if (elapsed >= 1_000L) {
+                    if (elapsed >= 900L) {
                         stop(appCtx, activeNotificationId)
                     }
                 } else if (action == ACTION_VOLUME_CHANGED) {
-                    if (elapsed >= 600L) {
-                        val prev = intent.getIntExtra("android.media.EXTRA_PREV_VOLUME_STREAM_VALUE", -1)
-                        val curr = intent.getIntExtra("android.media.EXTRA_VOLUME_STREAM_VALUE", -1)
-                        if (prev == -1 || curr == -1 || prev != curr) {
-                            stop(appCtx, activeNotificationId)
+                    // Stop on ANY hardware volume key press (even if already at max/min volume).
+                    if (elapsed >= 500L) {
+                        stop(appCtx, activeNotificationId)
+                    }
+                } else if (action == Intent.ACTION_USER_PRESENT) {
+                    // If OEM lock-screen rules hid AdhanRingActivity while locked, pop it open
+                    // immediately when unlocked so the user sees the large Silence button.
+                    if (isPlayingNow() && !AdhanRingActivity.isVisible) {
+                        val pendingRing = lastRingIntent
+                        if (pendingRing != null) {
+                            try {
+                                appCtx.startActivity(pendingRing)
+                            } catch (_: Exception) {
+                            }
                         }
                     }
                 }
@@ -83,6 +138,7 @@ object AdhanPlayer {
         try {
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_USER_PRESENT)
                 addAction(ACTION_VOLUME_CHANGED)
             }
             ContextCompat.registerReceiver(
@@ -124,6 +180,7 @@ object AdhanPlayer {
                     description = "Prayer time reminders and Adhan notifications"
                     enableVibration(true)
                     lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                    setBypassDnd(true)
                     setSound(null, null)
                 }
                 manager.createNotificationChannel(channel)
@@ -145,6 +202,7 @@ object AdhanPlayer {
         language: String = "en"
     ) {
         ensureChannel(context)
+        wakeScreenBriefly(context)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         val ringIntent = Intent(context, AdhanRingActivity::class.java).apply {
@@ -162,6 +220,7 @@ object AdhanPlayer {
             putExtra("cityName", cityName)
             putExtra("language", language)
         }
+        lastRingIntent = ringIntent
         val ringPending = PendingIntent.getActivity(
             context,
             notificationId + 100,
@@ -193,17 +252,18 @@ object AdhanPlayer {
             .setOngoing(true)
             .setAutoCancel(false)
             .setContentIntent(ringPending)
+            .setDeleteIntent(stopPending)
             .setFullScreenIntent(ringPending, true)
             .addAction(0, stopLabel, stopPending)
 
         activeNotificationId = notificationId
         manager.notify(notificationId, builder.build())
 
-        // Attempt direct activity launch so unlocked devices & Test Adhan open full-screen UI immediately.
+        // Attempt direct activity launch so unlocked & permitted devices open full-screen UI immediately.
         try {
             context.startActivity(ringIntent)
         } catch (_: Exception) {
-            // On locked/background Android 10+ devices, the fullScreenIntent on the notification wakes & opens it.
+            // On locked/background Android 10+ devices, fullScreenIntent + wake lock wakes & opens it.
         }
 
         if (!playAdhan) {
@@ -344,6 +404,8 @@ object AdhanPlayer {
 
     fun stop(context: Context? = null, notificationId: Int = -1) {
         unregisterHardwareStopReceiver()
+        releaseWakeLock()
+        lastRingIntent = null
         stopAudioOnly()
         if (context != null) {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -549,6 +611,37 @@ object AdhanPlayer {
             body = body,
             playAdhan = playAdhan,
             isPreAlert = isPreAlert,
+            prayerNameEn = prayerNameEn,
+            prayerNameAr = prayerNameAr,
+            formattedTime = formattedTime,
+            cityName = cityName,
+            language = language
+        )
+    }
+
+    fun scheduleDelayedTestAlarm(
+        context: Context,
+        delaySeconds: Int,
+        title: String,
+        body: String,
+        prayerNameEn: String,
+        prayerNameAr: String,
+        formattedTime: String,
+        cityName: String,
+        language: String
+    ) {
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val safeDelayMs = delaySeconds.coerceIn(2, 60) * 1_000L
+        val triggerAt = System.currentTimeMillis() + safeDelayMs
+        scheduleSingleAlarm(
+            context = context,
+            alarmManager = alarmManager,
+            id = 4195,
+            triggerAt = triggerAt,
+            title = title,
+            body = body,
+            playAdhan = true,
+            isPreAlert = false,
             prayerNameEn = prayerNameEn,
             prayerNameAr = prayerNameAr,
             formattedTime = formattedTime,

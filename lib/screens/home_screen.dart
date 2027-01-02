@@ -17,6 +17,7 @@ import '../services/storage_service.dart';
 import '../widgets/artwork_tile.dart';
 import '../widgets/daily_verse_card.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/share_app_sheet.dart';
 import '../widgets/sleep_timer_sheet.dart';
 import '../widgets/user_avatar.dart';
 import 'account_sync_screen.dart';
@@ -260,6 +261,37 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                         const SizedBox(width: 6),
+                        AnimatedPressButton(
+                          scaleDown: 0.92,
+                          haptic: true,
+                          onTap: () => showShareAppSheet(context),
+                          child: Tooltip(
+                            message: s.pick(
+                              'Share App & QR Code',
+                              'مشاركة التطبيق ورمز QR',
+                            ),
+                            child: Container(
+                              key: const Key('home-share-qr-btn'),
+                              width: 36,
+                              height: 36,
+                              decoration: BoxDecoration(
+                                color: p.glassFill,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: p.isDark
+                                      ? Colors.white.withValues(alpha: 0.16)
+                                      : p.emerald.withValues(alpha: 0.24),
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.qr_code_2_rounded,
+                                size: 18,
+                                color: p.isDark ? p.goldSoft : p.emerald,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 7),
                         if (settings != null) ...[
                           AnimatedPressButton(
                             scaleDown: 0.92,
@@ -522,14 +554,14 @@ class _HomeScreenState extends State<HomeScreen> {
                               Color(0xFF061E1E),
                             ],
                             lightGradient: const [
-                              Color(0xFFE1F5F3),
-                              Color(0xFFF3FBFA),
+                              Color(0xFFECF9F7),
+                              Color(0xFFFFFFFF),
                             ],
                             buttonGradient: const [
                               Color(0xFF0F9F93),
                               Color(0xFF096862),
                             ],
-                            lightBadgeTextColor: const Color(0xFF0A6660),
+                            lightBadgeTextColor: const Color(0xFF075E58),
                             imageAsset: 'assets/images/quran_bg_haramain.jpg',
                             icon: Icons.notifications_active_rounded,
                             selected: false,
@@ -583,14 +615,14 @@ class _HomeScreenState extends State<HomeScreen> {
                                   Color(0xFF0A1D19),
                                 ],
                                 lightGradient: const [
-                                  Color(0xFFE9F4EC),
-                                  Color(0xFFFDFBF3),
+                                  Color(0xFFFBF4E4),
+                                  Color(0xFFFFFFFF),
                                 ],
                                 buttonGradient: const [
                                   Color(0xFFD9A640),
                                   Color(0xFF9F7012),
                                 ],
-                                lightBadgeTextColor: const Color(0xFF8C5F0B),
+                                lightBadgeTextColor: const Color(0xFF7D5208),
                                 imageAsset: 'assets/images/quran_bg_nature.jpg',
                                 icon: Icons.auto_stories_rounded,
                                 selected: false,
@@ -624,14 +656,14 @@ class _HomeScreenState extends State<HomeScreen> {
                               Color(0xFF07251B),
                             ],
                             lightGradient: const [
-                              Color(0xFFE5F6EE),
-                              Color(0xFFF6FCF9),
+                              Color(0xFFEBF9F2),
+                              Color(0xFFFFFFFF),
                             ],
                             buttonGradient: const [
                               Color(0xFF18A979),
                               Color(0xFF0A704E),
                             ],
-                            lightBadgeTextColor: const Color(0xFF0A6B4B),
+                            lightBadgeTextColor: const Color(0xFF065F46),
                             imageAsset: 'assets/images/quran_cover.jpg',
                             icon: Icons.graphic_eq_rounded,
                             selected: _filter == HomeFilter.quran,
@@ -670,14 +702,14 @@ class _HomeScreenState extends State<HomeScreen> {
                               Color(0xFF211706),
                             ],
                             lightGradient: const [
-                              Color(0xFFFAF1DC),
-                              Color(0xFFFFFBF2),
+                              Color(0xFFFDF3DF),
+                              Color(0xFFFFFFFF),
                             ],
                             buttonGradient: const [
                               Color(0xFFC89226),
                               Color(0xFF8E610B),
                             ],
-                            lightBadgeTextColor: const Color(0xFF8C5F0B),
+                            lightBadgeTextColor: const Color(0xFF7D5208),
                             imageAsset: 'assets/images/halal_music_cover.jpg',
                             icon: Icons.music_note_rounded,
                             selected: _filter == HomeFilter.halalMusic,
@@ -1462,10 +1494,10 @@ class _BigFeatureCard extends StatelessWidget {
         .round()
         .clamp(320, 900);
 
-    final titleColor = isDark ? const Color(0xFFF6FAF8) : const Color(0xFF0A1F18);
+    final titleColor = isDark ? const Color(0xFFF6FAF8) : const Color(0xFF081C16);
     final subtitleColor = isDark
         ? Colors.white.withValues(alpha: 0.78)
-        : const Color(0xFF3A544C);
+        : const Color(0xFF334E45);
     final badgeColor = isDark
         ? AppTheme.goldSoft
         : (lightBadgeTextColor ?? accentColor);
@@ -1474,7 +1506,7 @@ class _BigFeatureCard extends StatelessWidget {
         ? (isDark ? AppTheme.goldSoft : accentColor)
         : (isDark
               ? Colors.white.withValues(alpha: 0.18)
-              : accentColor.withValues(alpha: 0.22));
+              : accentColor.withValues(alpha: 0.24));
 
     final content = Stack(
       children: [
@@ -1490,27 +1522,8 @@ class _BigFeatureCard extends StatelessWidget {
                 errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),
             ),
-          )
-        else if (imageAsset != null)
-          Positioned(
-            right: -12,
-            bottom: -10,
-            width: 110,
-            height: 110,
-            child: IgnorePointer(
-              child: Opacity(
-                opacity: 0.055,
-                child: Image.asset(
-                  imageAsset!,
-                  fit: BoxFit.cover,
-                  alignment: Alignment.center,
-                  cacheWidth: 260,
-                  errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                ),
-              ),
-            ),
           ),
-        // Crisp layered glass gradient overlay (no muddy photo bleed in Light mode)
+        // Crisp layered glass gradient overlay (pure luminous pearl-to-tint in Light mode)
         Positioned.fill(
           child: DecoratedBox(
             decoration: BoxDecoration(
@@ -1524,13 +1537,13 @@ class _BigFeatureCard extends StatelessWidget {
                       ]
                     : [
                         const Color(0xFFFFFFFF),
-                        lightGradient.first.withValues(alpha: 0.72),
+                        lightGradient.first,
                       ],
               ),
             ),
           ),
         ),
-        // Specular top-edge liquid-glass sheen
+        // Specular top-edge liquid-glass sheen (fade white -> white@0.0, NEVER Colors.transparent black!)
         Positioned(
           top: 0,
           left: 0,
@@ -1543,15 +1556,15 @@ class _BigFeatureCard extends StatelessWidget {
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
                   colors: [
-                    Colors.white.withValues(alpha: isDark ? 0.13 : 0.72),
-                    Colors.transparent,
+                    Colors.white.withValues(alpha: isDark ? 0.13 : 0.65),
+                    Colors.white.withValues(alpha: 0.0),
                   ],
                 ),
               ),
             ),
           ),
         ),
-        // Subtle ambient corner tint orb (kept airy & clean in Light mode)
+        // Subtle ambient corner tint orb (fade accent -> accent@0.0 to avoid dark interpolation ring)
         Positioned(
           top: -34,
           right: -26,
@@ -1563,8 +1576,8 @@ class _BigFeatureCard extends StatelessWidget {
                 shape: BoxShape.circle,
                 gradient: RadialGradient(
                   colors: [
-                    accentColor.withValues(alpha: isDark ? 0.28 : 0.11),
-                    Colors.transparent,
+                    accentColor.withValues(alpha: isDark ? 0.28 : 0.10),
+                    accentColor.withValues(alpha: 0.0),
                   ],
                 ),
               ),
@@ -1786,8 +1799,8 @@ class _HalalMoodMixCard extends StatelessWidget {
       blur: 0,
       fillColor: isDark
           ? Color.lerp(p.glassFill, accent, 0.12)
-          : Color.lerp(const Color(0xF5FFFFFF), accent, 0.06),
-      borderColor: accent.withValues(alpha: isDark ? 0.34 : 0.24),
+          : Color.lerp(const Color(0xFFFFFFFF), accent, 0.05),
+      borderColor: accent.withValues(alpha: isDark ? 0.34 : 0.26),
       padding: const EdgeInsets.fromLTRB(12, 11, 10, 11),
       onTap: onTap,
       child: Column(

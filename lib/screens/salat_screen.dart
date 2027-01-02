@@ -13,8 +13,32 @@ import '../widgets/qibla_compass_card.dart';
 /// Glassmorphism Salat & Adhan screen: pick city, toggle each prayer, choose
 /// pre-alert offset (0/5/10/15/30 min), fine-tune ±10 min, exact-alarm check,
 /// calculation method, preview full-screen Adhan, and full EN/AR localization.
-class SalatScreen extends StatelessWidget {
+class SalatScreen extends StatefulWidget {
   const SalatScreen({super.key});
+
+  @override
+  State<SalatScreen> createState() => _SalatScreenState();
+}
+
+class _SalatScreenState extends State<SalatScreen> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      context.read<SalatService>().refreshPermissions();
+    }
+  }
 
   static String _formatCountdown(Duration d) {
     final h = d.inHours.toString().padLeft(2, '0');
@@ -238,6 +262,74 @@ class SalatScreen extends StatelessWidget {
                                 ),
                               ),
                               onPressed: salat.openExactAlarmSettings,
+                              child: Text(
+                                s.pick('Enable', 'تفعيل'),
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+
+                    // Full-Screen Lock-Screen Adhan Banner (Android 14+ USE_FULL_SCREEN_INTENT)
+                    if (!salat.fullScreenIntentAllowed) ...[
+                      GlassCard(
+                        key: const Key('salat-fsi-banner'),
+                        borderRadius: 16,
+                        borderColor: p.emerald.withValues(alpha: 0.55),
+                        fillColor: p.emerald.withValues(alpha: 0.12),
+                        padding: const EdgeInsets.all(14),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.screen_lock_portrait_rounded,
+                              color: p.emerald,
+                              size: 22,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    s.pick(
+                                      'Allow Full-Screen Lock Adhan',
+                                      'السماح بظهور الأذان على شاشة القفل',
+                                    ),
+                                    style: TextStyle(
+                                      color: p.textPrimary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    s.pick(
+                                      'Lets Adhan wake your locked phone and show the Stop button.',
+                                      'يتيح إيقاظ شاشة الهاتف المغلق وعرض زر إيقاف الأذان.',
+                                    ),
+                                    style: TextStyle(
+                                      color: p.textSecondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                backgroundColor: p.emerald,
+                                foregroundColor: p.onAccent,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                              ),
+                              onPressed: salat.openFullScreenIntentSettings,
                               child: Text(
                                 s.pick('Enable', 'تفعيل'),
                                 style: const TextStyle(
@@ -666,51 +758,136 @@ class SalatScreen extends StatelessWidget {
                                 _openMethodPicker(context, salat, p, s),
                           ),
                           Divider(height: 1, color: p.divider),
+                          ListTile(
+                            key: const Key('salat-lockscreen-perms-tile'),
+                            leading: Icon(
+                              Icons.phonelink_lock_rounded,
+                              color: p.emerald,
+                            ),
+                            title: Text(
+                              s.pick(
+                                'Lock-Screen Display Permissions',
+                                'أذونات الظهور على شاشة القفل',
+                              ),
+                              style: TextStyle(
+                                color: p.textPrimary,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14.5,
+                              ),
+                            ),
+                            subtitle: Text(
+                              s.pick(
+                                'Enable "Show on Lock screen" & background pop-up (Xiaomi/Android)',
+                                'فعّل "العرض على شاشة القفل" والنوافذ المنبثقة بالخلفية',
+                              ),
+                              style: TextStyle(
+                                color: p.textSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
+                            trailing: Icon(
+                              Icons.chevron_right_rounded,
+                              color: p.textMuted,
+                            ),
+                            onTap: salat.openLockScreenPermissionSettings,
+                          ),
+                          Divider(height: 1, color: p.divider),
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-                            child: Row(
+                            child: Column(
                               children: [
-                                Expanded(
-                                  child: FilledButton.icon(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: p.emerald,
-                                      foregroundColor: p.onAccent,
-                                      padding: const EdgeInsets.symmetric(
-                                        vertical: 12,
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: FilledButton.icon(
+                                        style: FilledButton.styleFrom(
+                                          backgroundColor: p.emerald,
+                                          foregroundColor: p.onAccent,
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 12,
+                                          ),
+                                        ),
+                                        onPressed: () {
+                                          HapticFeedback.selectionClick();
+                                          salat.previewAdhan();
+                                        },
+                                        icon: const Icon(
+                                          Icons.play_arrow_rounded,
+                                          size: 20,
+                                        ),
+                                        label: Text(
+                                          s.pick('Test Adhan', 'تجربة الأذان'),
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
                                       ),
                                     ),
-                                    onPressed: () {
+                                    const SizedBox(width: 10),
+                                    OutlinedButton.icon(
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: p.textPrimary,
+                                        side: BorderSide(color: p.divider),
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 12,
+                                          horizontal: 16,
+                                        ),
+                                      ),
+                                      onPressed: salat.stopAdhan,
+                                      icon: const Icon(
+                                        Icons.stop_rounded,
+                                        size: 18,
+                                      ),
+                                      label: Text(s.pick('Stop', 'إيقاف')),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 8),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: OutlinedButton.icon(
+                                    key: const Key('salat-lockscreen-test-btn'),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: p.emerald,
+                                      side: BorderSide(
+                                        color: p.emerald.withValues(alpha: 0.45),
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 10,
+                                      ),
+                                    ),
+                                    onPressed: () async {
                                       HapticFeedback.selectionClick();
-                                      salat.previewAdhan();
+                                      await salat.scheduleLockScreenAdhanTest(
+                                        delaySeconds: 5,
+                                      );
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            s.pick(
+                                              'Lock your phone now! Adhan will wake the screen in 5s. Press Volume or Power to silence.',
+                                              'اقفل هاتفك الآن! سيظهر الأذان خلال 5 ثوانٍ. اضغط زر الصوت أو الإغلاق للإيقاف.',
+                                            ),
+                                          ),
+                                          duration: const Duration(seconds: 4),
+                                        ),
+                                      );
                                     },
                                     icon: const Icon(
-                                      Icons.play_arrow_rounded,
-                                      size: 20,
+                                      Icons.lock_clock_rounded,
+                                      size: 18,
                                     ),
                                     label: Text(
-                                      s.pick('Test Adhan', 'تجربة الأذان'),
+                                      s.pick(
+                                        'Test on Lock Screen (5s)',
+                                        'تجربة على شاشة القفل (5 ثوانٍ)',
+                                      ),
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
                                   ),
-                                ),
-                                const SizedBox(width: 10),
-                                OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: p.textPrimary,
-                                    side: BorderSide(color: p.divider),
-                                    padding: const EdgeInsets.symmetric(
-                                      vertical: 12,
-                                      horizontal: 16,
-                                    ),
-                                  ),
-                                  onPressed: salat.stopAdhan,
-                                  icon: const Icon(
-                                    Icons.stop_rounded,
-                                    size: 18,
-                                  ),
-                                  label: Text(s.pick('Stop', 'إيقاف')),
                                 ),
                               ],
                             ),

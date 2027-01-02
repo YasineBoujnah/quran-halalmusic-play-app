@@ -582,7 +582,7 @@ class _QiblaDialPainter extends CustomPainter {
         begin: Alignment.bottomCenter,
         end: Alignment.topCenter,
         colors: [
-          Colors.transparent,
+          (isAligned ? palette.emerald : palette.gold).withValues(alpha: 0.0),
           (isAligned ? palette.emerald : palette.gold).withValues(alpha: 0.22),
         ],
       ).createShader(Rect.fromLTWH(-10, -radius + 16, 20, radius - 16));

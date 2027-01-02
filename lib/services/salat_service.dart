@@ -45,6 +45,7 @@ class SalatService extends ChangeNotifier {
   bool _locatingCity = false;
   bool _notificationsEnabled = true;
   bool _exactAlarmsAllowed = true;
+  bool _fullScreenIntentAllowed = true;
   bool _usingLiveApi = false;
   bool _playAdhanSound = true;
   int _timeAdjustmentMinutes = 0;
@@ -72,6 +73,7 @@ class SalatService extends ChangeNotifier {
   String? get locationError => _locationError;
   bool get notificationsEnabled => _notificationsEnabled;
   bool get exactAlarmsAllowed => _exactAlarmsAllowed;
+  bool get fullScreenIntentAllowed => _fullScreenIntentAllowed;
   bool get usingLiveApi => _usingLiveApi;
   bool get playAdhanSound => _playAdhanSound;
   int get timeAdjustmentMinutes => _timeAdjustmentMinutes;
@@ -160,8 +162,7 @@ class SalatService extends ChangeNotifier {
 
     if (!skipPrefsInit) {
       _startClock();
-      unawaited(_checkNotificationPermission());
-      unawaited(_checkExactAlarmPermission());
+      unawaited(refreshPermissions());
       unawaited(refreshPrayerTimes());
     }
   }
@@ -741,11 +742,75 @@ class SalatService extends ChangeNotifier {
     } catch (_) {}
   }
 
+  Future<void> refreshPermissions() async {
+    await Future.wait([
+      _checkNotificationPermission(),
+      _checkExactAlarmPermission(),
+      _checkFullScreenIntentPermission(),
+    ]);
+  }
+
+  Future<void> _checkFullScreenIntentPermission() async {
+    if (kIsWeb || skipPlatformChannel) return;
+    try {
+      final allowed = await _platform.invokeMethod<bool>(
+        'canUseFullScreenIntent',
+      );
+      if (allowed != null && allowed != _fullScreenIntentAllowed) {
+        _fullScreenIntentAllowed = allowed;
+        _safeNotify();
+      }
+    } catch (_) {}
+  }
+
   Future<void> openExactAlarmSettings() async {
     if (kIsWeb || skipPlatformChannel) return;
     try {
       await _platform.invokeMethod<bool>('openExactAlarmSettings');
     } catch (_) {}
+  }
+
+  Future<void> openFullScreenIntentSettings() async {
+    if (kIsWeb || skipPlatformChannel) return;
+    try {
+      await _platform.invokeMethod<bool>('openFullScreenIntentSettings');
+    } catch (_) {}
+  }
+
+  Future<void> openLockScreenPermissionSettings() async {
+    if (kIsWeb || skipPlatformChannel) return;
+    try {
+      await _platform.invokeMethod<bool>('openLockScreenPermissionSettings');
+    } catch (_) {}
+  }
+
+  Future<bool> scheduleLockScreenAdhanTest({int delaySeconds = 5}) async {
+    if (kIsWeb || skipPlatformChannel) return false;
+    final next = nextPrayer;
+    final isArabic = _languageCode == 'ar';
+    final cityLabel = _localizedCityName;
+    final title = isArabic
+        ? 'أذان ${next.prayer.nameAr} • ${next.prayer.nameEn}'
+        : '${next.prayer.nameEn} • أذان ${next.prayer.nameAr}';
+    final body = 'حيّ على الصلاة • $cityLabel (${next.formattedPrayerTime})';
+    try {
+      final ok = await _platform.invokeMethod<bool>(
+        'scheduleLockScreenAdhanTest',
+        {
+          'delaySeconds': delaySeconds,
+          'title': title,
+          'body': body,
+          'prayerNameEn': next.prayer.nameEn,
+          'prayerNameAr': next.prayer.nameAr,
+          'formattedTime': next.formattedPrayerTime,
+          'cityName': cityLabel,
+          'language': _languageCode,
+        },
+      );
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> previewAdhan() async {

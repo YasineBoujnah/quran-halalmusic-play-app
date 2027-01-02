@@ -12,6 +12,7 @@ import '../services/download_access_service.dart';
 import '../services/settings_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/share_app_sheet.dart';
 import 'account_sync_screen.dart';
 import 'auth_screen.dart';
 import 'legal_policy_screen.dart';
@@ -654,6 +655,56 @@ class SettingsScreen extends StatelessWidget {
                       isArabic: s.isArabic,
                     ),
                     const SizedBox(height: 8),
+                    GlassCard(
+                      key: const Key('settings-share-qr-row'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      onTap: () => showShareAppSheet(context),
+                      child: Row(
+                        children: [
+                          _IconBadge(
+                            icon: Icons.qr_code_2_rounded,
+                            color: p.emerald,
+                            palette: p,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  s.pick(
+                                    'Share Download Website & QR Code',
+                                    'مشاركة موقع التحميل ورمز QR',
+                                  ),
+                                  style: TextStyle(
+                                    color: p.textPrimary,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 14.5,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  'sakinah-download.vercel.app',
+                                  style: TextStyle(
+                                    color: p.textSecondary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: p.textMuted,
+                            size: 20,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                     GlassCard(
                       padding: const EdgeInsets.all(16),
                       child: Row(

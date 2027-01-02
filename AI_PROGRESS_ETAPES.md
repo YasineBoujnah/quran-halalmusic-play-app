@@ -826,5 +826,21 @@
     - `test/widget_test.dart` (4/4 passed).
   - [x] **Step 49.5 (`verifier`) — Full Audit, `dev` → `main` FF Release & Live CI/CD Check.**
 
+### [x] Étape 50 — Light Mode Gradient & Contrast Fix, In-App Share Website + QR Code & Locked-Screen Adhan Wake/Stop Fix (Branch: `dev`)
+- **Status:** Completed and verified
+- **Date:** 2027-01-02
+- **Verification:** `flutter analyze --no-pub` → `0 issues` (8.7s); `flutter test --no-pub --timeout=30s -r compact` → **`67/67 passed`** (19s); `./gradlew :app:compileDebugKotlin` → `BUILD SUCCESSFUL`.
+- **Branch Policy:** Committed & pushed strictly to `origin/dev` (triggers `Sakinah Dev Preview APK`; NEVER pushes to `main`).
+- **Actions Done:**
+  - **Light Mode Background, Cards & Text Fix (`lib/core/theme/app_theme.dart`, `lib/widgets/glass_surface.dart`, `lib/screens/home_screen.dart`, `lib/widgets/daily_verse_card.dart`, `lib/widgets/qibla_compass_card.dart`):**
+    - Eliminated the muddy grey smudge band across the top of all 4 Home feature cards in Light Mode by replacing `Colors.transparent` (`#00000000`) stops in white/colored gradients with `Colors.white.withValues(alpha: 0.0)` and `accentColor.withValues(alpha: 0.0)` (also fixed in `DailyVerseCard` and `QiblaCompassCard`).
+    - Removed dark artwork bleed on Light Mode `_BigFeatureCard` tiles and refined `AppTheme.light` + `_BokehBackdropPainter` to a crisp alabaster-porcelain backdrop (`#F3F7F5`), pure white glass cards (`#F7FFFFFF`), clean pastel tints, and higher-contrast deep forest ink (`#081C16` / `#334E45` / `#546D64`, emerald `#097D56`, gold `#9A670C`).
+  - **In-App Share Download Website + QR Code (`assets/images/sakinah_download_qr.png`, `lib/widgets/share_app_sheet.dart`, `lib/screens/home_screen.dart`, `lib/screens/library_screen.dart`, `lib/screens/settings_screen.dart`, `test/share_app_sheet_test.dart`):**
+    - Bundled a verified 600×600 offline QR PNG for `https://sakinah-download.vercel.app` (`assets/images/sakinah_download_qr.png`, 793 bytes).
+    - Built `ShareAppSheet` with a scannable branded Sakinah QR invite card (`RepaintBoundary` 3× PNG export via existing native `com.noorify.app.quran_app/share` FileProvider channel) + 1-tap `Copy Link`, wired into Home header (`home-share-qr-btn`), Library (`library-share-qr-row`), and Settings (`settings-share-qr-row`).
+  - **Locked-Screen Adhan Wake-Up, Visibility & Stop Fix (`android/.../AdhanAlarmReceiver.kt`, `android/.../AdhanRingActivity.kt`, `android/.../MainActivity.kt`, `lib/services/salat_service.dart`, `lib/screens/salat_screen.dart`):**
+    - Added temporary `SCREEN_BRIGHT_WAKE_LOCK | ACQUIRE_CAUSES_WAKEUP | ON_AFTER_RELEASE` wake lock on alarm fire so locked screens turn on immediately; added `setDeleteIntent(stopPending)` + `setBypassDnd(true)` so swiping or tapping the lock-screen notification immediately stops Adhan; fixed hardware Volume key silence to trigger even when volume is already at max/min; added `ACTION_USER_PRESENT` fallback to pop `AdhanRingActivity` immediately on unlock if OEM lock-screen restrictions hid it.
+    - Added Android 14+ `canUseFullScreenIntent` / `openFullScreenIntentSettings` (`ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT`), Xiaomi/MIUI/HyperOS `openLockScreenPermissionSettings` (`miui.intent.action.APP_PERM_EDITOR` with App Info fallback), lifecycle-aware permission refresh on `SalatScreen`, and a **Test on Lock Screen (5s)** (`scheduleLockScreenAdhanTest`) real `AlarmClock` test button.
+
 ## Deferred by User
 - Optional Quran tafsir integration remains deferred; synchronized word-by-word Uthmani reading with live reciter audio is now implemented in Étape 44.

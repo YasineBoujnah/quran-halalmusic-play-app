@@ -42,6 +42,11 @@ import kotlin.math.min
 import kotlin.math.sin
 
 class AdhanRingActivity : Activity() {
+    companion object {
+        @Volatile
+        var isVisible: Boolean = false
+    }
+
     private var notificationId: Int = 4190
     private var language: String = "en"
     private var prayerNameEn: String = ""
@@ -84,7 +89,7 @@ class AdhanRingActivity : Activity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == Intent.ACTION_SCREEN_OFF) {
                 // Physical Power/Shut button pressed while Adhan screen is visible -> silence immediately.
-                if (SystemClock.elapsedRealtime() - createdElapsedMs >= 1_000L) {
+                if (SystemClock.elapsedRealtime() - createdElapsedMs >= 800L) {
                     silenceAndDismiss()
                 }
             }
@@ -162,7 +167,18 @@ class AdhanRingActivity : Activity() {
         return super.onKeyDown(keyCode, event)
     }
 
+    override fun onResume() {
+        super.onResume()
+        isVisible = true
+    }
+
+    override fun onPause() {
+        isVisible = false
+        super.onPause()
+    }
+
     override fun onDestroy() {
+        isVisible = false
         clockHandler.removeCallbacks(clockRunnable)
         if (::rippleView.isInitialized) {
             rippleView.stopAnimations()
@@ -193,7 +209,8 @@ class AdhanRingActivity : Activity() {
         window.addFlags(
             WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
                 WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                WindowManager.LayoutParams.FLAG_ALLOW_LOCK_WHILE_SCREEN_ON
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             @Suppress("DEPRECATION")

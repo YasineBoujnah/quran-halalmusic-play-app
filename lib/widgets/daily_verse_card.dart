@@ -670,7 +670,7 @@ class _StoryPosterArtwork extends StatelessWidget {
                     radius: 0.85,
                     colors: [
                       glowColor.withValues(alpha: 0.24),
-                      Colors.transparent,
+                      glowColor.withValues(alpha: 0.0),
                     ],
                   ),
                 ),
