@@ -781,5 +781,13 @@
   - **Tests (`test/widget_test.dart`):**
     - Verified 2×2 grid ordering (`Adhan` & `Quran Read` above `Quran` & `Halal Music`) and all 4 Halal Mood Mix cards + `catalog.halalMoodMixes`.
 
+### [x] Étape 47 — Project Graphify & Graphify Sync Skills Setup (Branch: `dev`)
+- **Status:** Completed and verified
+- **Date:** 2027-01-02
+- **Actions Done:**
+  - Verified live `graphify_graphify` MCP connection (`workspace: yassine-s-workspace-94d2ad`, `repository: YasineBoujnah/quran-halalmusic-play-app`, `status: ready`, `1,758` nodes indexed on `main`).
+  - Added project-level **Graphify** skill (`.agents/skills/graphify/SKILL.md`) for code navigation, callers/traces, impact analysis, test lookup, and memory recall.
+  - Added project-level **Graphify Sync** skill (`.agents/skills/graphify-sync/SKILL.md`) for status checks, background re-indexing, `main` vs `dev` Free-plan awareness, and safe memory updates.
+
 ## Deferred by User
 - Optional Quran tafsir integration remains deferred; synchronized word-by-word Uthmani reading with live reciter audio is now implemented in Étape 44.
