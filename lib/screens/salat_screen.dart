@@ -8,6 +8,7 @@ import '../data/salat_cities.dart';
 import '../models/salat_models.dart';
 import '../services/salat_service.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/qibla_compass_card.dart';
 
 /// Glassmorphism Salat & Adhan screen: pick city, toggle each prayer, choose
 /// pre-alert offset (0/5/10/15/30 min), fine-tune ±10 min, exact-alarm check,
@@ -476,6 +477,17 @@ class SalatScreen extends StatelessWidget {
                           ],
                         ],
                       ),
+                    ),
+                    const SizedBox(height: 18),
+
+                    // Live Qibla Compass Card
+                    QiblaCompassCard(
+                      key: const Key('salat-qibla-compass'),
+                      latitude: salat.city.latitude,
+                      longitude: salat.city.longitude,
+                      cityName: s.isArabic && salat.city.arabicName.isNotEmpty
+                          ? salat.city.arabicName
+                          : salat.city.name,
                     ),
                     const SizedBox(height: 18),
 

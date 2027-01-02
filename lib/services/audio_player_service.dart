@@ -31,8 +31,15 @@ abstract class AudioBackend {
   Future<void> dispose();
 }
 
+/// Optional capability interface for backends supporting volume fading.
+/// Kept separate from [AudioBackend] so `implements AudioBackend` test fakes
+/// remain source-compatible without needing changes.
+abstract interface class AudioVolumeControl {
+  Future<void> setVolume(double volume);
+}
+
 /// Default `audioplayers` backend supporting Android, iOS, Windows, and Web.
-class AudioplayersBackend implements AudioBackend {
+class AudioplayersBackend implements AudioBackend, AudioVolumeControl {
   AudioplayersBackend() : _player = AudioPlayer();
 
   final AudioPlayer _player;
@@ -70,6 +77,10 @@ class AudioplayersBackend implements AudioBackend {
 
   @override
   Future<void> setPlaybackRate(double rate) => _player.setPlaybackRate(rate);
+
+  @override
+  Future<void> setVolume(double volume) =>
+      _player.setVolume(volume.clamp(0.0, 1.0));
 
   @override
   Future<void> dispose() => _player.dispose();
@@ -150,6 +161,7 @@ class AudioPlayerService extends ChangeNotifier {
   Timer? _sleepTimer;
   Duration? _sleepRemaining;
   bool _stopAfterCurrent = false;
+  bool _volumeFaded = false;
 
   List<AudioTrack> get queue => List.unmodifiable(_queue);
   int get currentIndex => _currentIndex;
@@ -304,10 +316,28 @@ class AudioPlayerService extends ChangeNotifier {
     );
   }
 
+  void _setBackendVolume(double volume) {
+    final backend = _backend;
+    if (backend is AudioVolumeControl) {
+      try {
+        unawaited(
+          (backend as AudioVolumeControl).setVolume(volume.clamp(0.0, 1.0)),
+        );
+      } catch (_) {}
+    }
+  }
+
+  void _restoreVolume() {
+    if (!_volumeFaded) return;
+    _volumeFaded = false;
+    _setBackendVolume(1.0);
+  }
+
   Future<void> _startCurrent({Duration resumePosition = Duration.zero}) async {
     final track = currentTrack;
     if (track == null) return;
 
+    _restoreVolume();
     _errorMessage = null;
     _isBuffering = true;
     _position = resumePosition;
@@ -356,10 +386,12 @@ class AudioPlayerService extends ChangeNotifier {
     if (currentTrack == null) return;
     if (isPlaying) {
       await _backend.pause();
+      _restoreVolume();
       _playerState = PlayerState.paused;
     } else if (_playerState == PlayerState.paused && _restoredNeedsStart) {
       await _startCurrent(resumePosition: _position);
     } else if (_playerState == PlayerState.paused) {
+      _restoreVolume();
       await _backend.resume();
       _playerState = PlayerState.playing;
     } else {
@@ -463,11 +495,14 @@ class AudioPlayerService extends ChangeNotifier {
   }
 
   /// Sets a sleep countdown timer or stops playback after the current track.
+  /// During the final 10 seconds, volume smoothly ramps down from 1.0 to 0.1
+  /// before pausing gently and restoring volume to 1.0.
   void setSleepTimer(Duration? duration, {bool afterCurrentTrack = false}) {
     _sleepTimer?.cancel();
     _sleepTimer = null;
     _sleepRemaining = null;
     _stopAfterCurrent = afterCurrentTrack;
+    _restoreVolume();
 
     if (duration != null && duration > Duration.zero) {
       _sleepRemaining = duration;
@@ -478,10 +513,17 @@ class AudioPlayerService extends ChangeNotifier {
           _sleepTimer = null;
           _sleepRemaining = null;
           _backend.pause();
+          _restoreVolume();
           _playerState = PlayerState.paused;
           notifyListeners();
         } else {
-          _sleepRemaining = Duration(seconds: left.inSeconds - 1);
+          final nextSeconds = left.inSeconds - 1;
+          _sleepRemaining = Duration(seconds: nextSeconds);
+          if (nextSeconds <= 10) {
+            final ramped = 0.1 + 0.9 * ((nextSeconds - 1) / 9.0);
+            _volumeFaded = true;
+            _setBackendVolume(ramped);
+          }
           notifyListeners();
         }
       });

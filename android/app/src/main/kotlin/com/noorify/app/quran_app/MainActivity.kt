@@ -2,9 +2,14 @@ package com.noorify.app.quran_app
 
 import android.Manifest
 import android.app.AlarmManager
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -18,13 +23,19 @@ import android.provider.Settings
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AudioServiceActivity() {
     private val channelName = "com.noorify.app.quran_app/platform"
+    private val compassChannelName = "com.noorify.app.quran_app/compass"
+    private val shareChannelName = "com.noorify.app.quran_app/share"
+
     private var pendingNotifResult: MethodChannel.Result? = null
     private var pendingLocResult: MethodChannel.Result? = null
     private val notifReqCode = 4199
@@ -35,9 +46,14 @@ class MainActivity : AudioServiceActivity() {
     private var activeLocationListener: LocationListener? = null
     private var activeLocationTimeout: Runnable? = null
 
+    private var compassSensorManager: SensorManager? = null
+    private var activeCompassListener: SensorEventListener? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         AdhanPlayer.ensureChannel(this)
+
+        // 1. Core platform channel (Adhan alarms, permissions, GPS location, URL launcher).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -159,6 +175,180 @@ class MainActivity : AudioServiceActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        // 2. Live Qibla compass EventChannel (pure Android SensorManager, zero extra dependencies).
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, compassChannelName)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    if (events == null) return
+                    startCompassListener(events)
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    stopCompassListener()
+                }
+            })
+
+        // 3. Native Android image share MethodChannel (FileProvider + ACTION_SEND chooser).
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, shareChannelName)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "shareImageFile" -> {
+                        val filePath = call.argument<String>("filePath")
+                        val text = call.argument<String>("text")
+                        val subject = call.argument<String>("subject")
+                        result.success(shareImageFile(filePath, text, subject))
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun startCompassListener(events: EventChannel.EventSink) {
+        stopCompassListener()
+        val sm = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        if (sm == null) {
+            events.success(null)
+            events.endOfStream()
+            return
+        }
+
+        val rotationVector = sm.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
+        val accelerometer = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val magnetometer = sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)
+
+        if (rotationVector == null && (accelerometer == null || magnetometer == null)) {
+            events.success(null)
+            events.endOfStream()
+            return
+        }
+
+        val rotationMatrix = FloatArray(9)
+        val orientation = FloatArray(3)
+        var gravity: FloatArray? = null
+        var geomagnetic: FloatArray? = null
+        var smoothedHeading: Double? = null
+        var lastEmitMs = 0L
+
+        fun emitSmoothed(rawDegrees: Double) {
+            val normalized = ((rawDegrees % 360.0) + 360.0) % 360.0
+            val prev = smoothedHeading
+            val next = if (prev == null) {
+                normalized
+            } else {
+                var delta = normalized - prev
+                if (delta > 180.0) delta -= 360.0
+                if (delta < -180.0) delta += 360.0
+                (((prev + delta * 0.18) % 360.0) + 360.0) % 360.0
+            }
+            smoothedHeading = next
+            val now = System.currentTimeMillis()
+            if (now - lastEmitMs >= 32L) {
+                lastEmitMs = now
+                runOnUiThread {
+                    try {
+                        events.success(next)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent?) {
+                if (event == null) return
+                when (event.sensor.type) {
+                    Sensor.TYPE_ROTATION_VECTOR -> {
+                        SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+                        SensorManager.getOrientation(rotationMatrix, orientation)
+                        emitSmoothed(Math.toDegrees(orientation[0].toDouble()))
+                    }
+                    Sensor.TYPE_ACCELEROMETER -> {
+                        gravity = lowPassFilter(event.values, gravity)
+                        val g = gravity
+                        val m = geomagnetic
+                        if (g != null && m != null &&
+                            SensorManager.getRotationMatrix(rotationMatrix, null, g, m)
+                        ) {
+                            SensorManager.getOrientation(rotationMatrix, orientation)
+                            emitSmoothed(Math.toDegrees(orientation[0].toDouble()))
+                        }
+                    }
+                    Sensor.TYPE_MAGNETIC_FIELD -> {
+                        geomagnetic = lowPassFilter(event.values, geomagnetic)
+                        val g = gravity
+                        val m = geomagnetic
+                        if (g != null && m != null &&
+                            SensorManager.getRotationMatrix(rotationMatrix, null, g, m)
+                        ) {
+                            SensorManager.getOrientation(rotationMatrix, orientation)
+                            emitSmoothed(Math.toDegrees(orientation[0].toDouble()))
+                        }
+                    }
+                }
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+
+        compassSensorManager = sm
+        activeCompassListener = listener
+        if (rotationVector != null) {
+            sm.registerListener(listener, rotationVector, SensorManager.SENSOR_DELAY_UI)
+        } else {
+            sm.registerListener(listener, accelerometer, SensorManager.SENSOR_DELAY_UI)
+            sm.registerListener(listener, magnetometer, SensorManager.SENSOR_DELAY_UI)
+        }
+    }
+
+    private fun lowPassFilter(input: FloatArray, output: FloatArray?): FloatArray {
+        if (output == null) return input.clone()
+        val alpha = 0.2f
+        for (i in input.indices) {
+            output[i] = output[i] + alpha * (input[i] - output[i])
+        }
+        return output
+    }
+
+    private fun stopCompassListener() {
+        val listener = activeCompassListener
+        if (listener != null) {
+            try {
+                compassSensorManager?.unregisterListener(listener)
+            } catch (_: Exception) {
+            }
+        }
+        activeCompassListener = null
+        compassSensorManager = null
+    }
+
+    private fun shareImageFile(filePath: String?, text: String?, subject: String?): Boolean {
+        if (filePath.isNullOrBlank()) return false
+        return try {
+            val file = File(filePath)
+            if (!file.exists()) return false
+            val authority = "$packageName.fileprovider"
+            val uri = FileProvider.getUriForFile(this, authority, file)
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "image/png"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                if (!text.isNullOrBlank()) {
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                if (!subject.isNullOrBlank()) {
+                    putExtra(Intent.EXTRA_SUBJECT, subject)
+                }
+                clipData = ClipData.newUri(contentResolver, subject ?: "Sakinah", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            val chooser = Intent.createChooser(shareIntent, subject ?: "Share").apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(chooser)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun hasLocationPermission(): Boolean {
@@ -397,6 +587,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        stopCompassListener()
         cleanupActiveLocationRequest()
         pendingLocResult = null
         pendingNotifResult = null

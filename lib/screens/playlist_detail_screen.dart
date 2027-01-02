@@ -9,6 +9,7 @@ import '../services/download_access_service.dart';
 import '../services/download_service.dart';
 import '../widgets/artwork_tile.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/sleep_timer_sheet.dart';
 import '../widgets/track_tile.dart';
 import 'quran_reader_screen.dart';
 import 'subscription_screen.dart';
@@ -234,6 +235,22 @@ class _PlaylistDetailScreenState extends State<PlaylistDetailScreen> {
                               color: tracks.isEmpty
                                   ? p.textMuted
                                   : p.textPrimary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        GlassCard(
+                          key: const Key('playlist-sleep-timer'),
+                          borderRadius: 24,
+                          blur: 12,
+                          padding: const EdgeInsets.all(12),
+                          onTap: () => showSleepTimerSheet(context, player),
+                          child: Tooltip(
+                            message: s.pick('Sleep Timer', 'مؤقت النوم'),
+                            child: Icon(
+                              Icons.bedtime_rounded,
+                              size: 20,
+                              color: p.gold,
                             ),
                           ),
                         ),

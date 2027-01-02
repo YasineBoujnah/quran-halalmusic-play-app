@@ -13,7 +13,9 @@ import '../widgets/artwork_tile.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/user_avatar.dart';
 import 'account_sync_screen.dart';
+import 'adhkar_tasbih_screen.dart';
 import 'auth_screen.dart';
+import 'custom_mix_builder_screen.dart';
 import 'legal_policy_screen.dart';
 import 'playlist_detail_screen.dart';
 import 'salat_screen.dart';
@@ -513,6 +515,78 @@ class LibraryScreen extends StatelessWidget {
                       s.pick(
                         'Salat & Adhan (أذان الصلاة)',
                         'الصلاة والأذان ومواقيت اليوم',
+                      ),
+                      style: TextStyle(
+                        color: p.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: p.textMuted),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            GlassCard(
+              key: const Key('library-adhkar-tasbih'),
+              borderRadius: 16,
+              blur: 12,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              onTap: () {
+                Navigator.of(context).push(
+                  AppTheme.smoothRoute<void>(const AdhkarTasbihScreen()),
+                );
+              },
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.spa_rounded,
+                    color: p.gold,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      s.pick(
+                        'Adhkar & Tasbih (أذكار وتسبيح)',
+                        'أذكار وتسبيح',
+                      ),
+                      style: TextStyle(
+                        color: p.textPrimary,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  Icon(Icons.chevron_right_rounded, color: p.textMuted),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            GlassCard(
+              key: const Key('library-mix-builder'),
+              borderRadius: 16,
+              blur: 12,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              onTap: () {
+                Navigator.of(context).push(
+                  AppTheme.smoothRoute<void>(const CustomMixBuilderScreen()),
+                );
+              },
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.tune_rounded,
+                    color: p.emeraldSoft,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Text(
+                      s.pick(
+                        'Custom Mix & Offline Pack (ميكس أوفلاين)',
+                        'ميكس أوفلاين',
                       ),
                       style: TextStyle(
                         color: p.textPrimary,

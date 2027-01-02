@@ -789,5 +789,24 @@
   - Added project-level **Graphify** skill (`.agents/skills/graphify/SKILL.md`) for code navigation, callers/traces, impact analysis, test lookup, and memory recall.
   - Added project-level **Graphify Sync** skill (`.agents/skills/graphify-sync/SKILL.md`) for status checks, background re-indexing, `main` vs `dev` Free-plan awareness, and safe memory updates.
 
+### [x] Étape 48 — Five Flagship Features (Qibla Compass, Adhkar & Tasbih, Fade-Out Sleep Timer, Daily Verse Poster & Custom Mix Offline Pack) (Branch: `dev`)
+- **Status:** Completed and verified
+- **Date:** 2027-01-02
+- **Verification:** `flutter analyze --no-pub` → `0 issues` (23.9s); `flutter test --no-pub --timeout=30s -r compact` → **`65/65 passed`** (20s).
+- **Branch Policy:** Committed & pushed strictly to `origin/dev` (triggers `Sakinah Dev Preview APK`; NEVER pushes to `main`).
+- **Checklist & Ownership:**
+  - [x] **Step 48.1 (`adhan-android`) — Live Qibla Compass & Native Compass/Share Bridges:**
+    - `android/app/src/main/res/xml/file_paths.xml`, `AndroidManifest.xml`, `MainActivity.kt`: registered `FileProvider` (`${applicationId}.fileprovider`, `shared_verses/` cache path), `EventChannel("com.noorify.app.quran_app/compass")` (rotation-vector + accel/mag fallback, circular low-pass smoothing, clean unregister in `onCancel`/`onDestroy`), and `MethodChannel("com.noorify.app.quran_app/share")` (`shareImageFile` with `ClipData` & `FLAG_GRANT_READ_URI_PERMISSION`).
+    - `lib/services/qibla_compass_service.dart`, `lib/widgets/qibla_compass_card.dart`, `lib/screens/salat_screen.dart`, `test/qibla_compass_test.dart` (4/4 passed): pure spherical bearing/distance math, Liquid-Glass rotating Qibla compass card with ±5° emerald alignment glow + one-shot haptic, embedded in `SalatScreen`.
+  - [x] **Step 48.2 (`theme-settings`) — Daily Adhkar & Glass Tasbih + Fade-Out Sleep Timer:**
+    - `lib/data/adhkar_catalog.dart`, `lib/screens/adhkar_tasbih_screen.dart`: curated Morning/Evening/Sleep Adhkar + 6 Tasbih phrases, date-keyed daily progress persistence, `33`/`99`/`∞` modes, tactile orb counter + sweep ring, persisted lifetime total.
+    - `lib/services/audio_player_service.dart`, `lib/widgets/sleep_timer_sheet.dart`, `lib/screens/full_player_screen.dart`, `test/adhkar_and_sleep_timer_test.dart`: smooth 10s volume fade-out (`1.0 → 0.1`) with volume restore on pause/cancel/next play, frosted-glass `15m / 30m / 45m / End of Track / Turn Off` sheet wired into `FullPlayerScreen`.
+  - [x] **Step 48.3 (`home-ui`) — Daily Verse Card + Share Glass Poster + Home Quick Tools:**
+    - `lib/data/daily_verses_catalog.dart`, `lib/widgets/daily_verse_card.dart`, `test/daily_verse_test.dart` (3/3 passed): 20 authentic inspiring verses, deterministic daily selection + cyclic shuffle, 3-theme `RepaintBoundary` 3x PNG Story Poster sharing via `shared_verses/sakinah_daily_verse.png` + clipboard fallback.
+    - `lib/screens/home_screen.dart`: added 1-tap Sleep Timer (`home-mix-sleep-timer`) on Halal Sleep card, `home-daily-verse` card, and 2-column Quick Tools row (`home-tool-adhkar`, `home-tool-mix-builder`) preserving all existing keys & 2×2 order.
+  - [x] **Step 48.4 (`shell`) — Custom Mix Builder / Offline Pack + Library & Playlist Wiring:**
+    - `lib/screens/custom_mix_builder_screen.dart`, `test/custom_mix_builder_test.dart`: Saved Packs shelf (Play/Download/Delete), presets, dual Halal Vocals / Quran Surahs multi-select pickers, `Save Mix` & subscription-gated `Save & Download Offline`.
+    - `lib/screens/library_screen.dart`, `lib/screens/playlist_detail_screen.dart`, `test/widget_test.dart`: added Library tool shortcuts, Playlist Sleep Timer button, and Home tool/Daily Verse assertions.
+
 ## Deferred by User
 - Optional Quran tafsir integration remains deferred; synchronized word-by-word Uthmani reading with live reciter audio is now implemented in Étape 44.

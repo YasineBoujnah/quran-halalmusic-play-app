@@ -247,6 +247,9 @@ void main() {
       expect(find.byKey(const Key('home-mix-sleep')), findsOneWidget);
       expect(find.byKey(const Key('home-mix-motivation')), findsOneWidget);
       expect(find.byKey(const Key('home-mix-megamix')), findsOneWidget);
+      expect(find.byKey(const Key('home-daily-verse')), findsOneWidget);
+      expect(find.byKey(const Key('home-tool-adhkar')), findsOneWidget);
+      expect(find.byKey(const Key('home-tool-mix-builder')), findsOneWidget);
       expect(catalog.halalMoodMixes.length, 4);
       expect(find.text('Quran'), findsWidgets);
       expect(find.text('Halal Music'), findsWidgets);

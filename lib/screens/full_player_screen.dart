@@ -13,6 +13,7 @@ import '../services/download_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/artwork_tile.dart';
 import '../widgets/quran_ambient_video.dart';
+import '../widgets/sleep_timer_sheet.dart';
 import '../widgets/track_tile.dart';
 import 'subscription_screen.dart';
 
@@ -99,70 +100,6 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  void _showSleepTimerSheet(BuildContext context, AudioPlayerService player) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: AppTheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 20, 20, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  'Sleep Timer',
-                  style: TextStyle(
-                    color: AppTheme.textPrimary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ),
-            for (final mins in [10, 15, 30, 45, 60])
-              ListTile(
-                leading: const Icon(
-                  Icons.bedtime_outlined,
-                  color: AppTheme.goldSoft,
-                ),
-                title: Text('$mins min'),
-                onTap: () {
-                  player.setSleepTimer(Duration(minutes: mins));
-                  Navigator.pop(ctx);
-                },
-              ),
-            ListTile(
-              leading: const Icon(
-                Icons.stop_circle_outlined,
-                color: AppTheme.emerald,
-              ),
-              title: const Text('End of track'),
-              onTap: () {
-                player.setSleepTimer(null, afterCurrentTrack: true);
-                Navigator.pop(ctx);
-              },
-            ),
-            if (player.sleepRemaining != null || player.stopAfterCurrent)
-              ListTile(
-                leading: const Icon(Icons.close_rounded, color: AppTheme.error),
-                title: const Text('Turn off'),
-                onTap: () {
-                  player.setSleepTimer(null);
-                  Navigator.pop(ctx);
-                },
-              ),
-            const SizedBox(height: 10),
-          ],
         ),
       ),
     );
@@ -637,18 +574,11 @@ class _FullPlayerScreenState extends State<FullPlayerScreen>
                                       ),
                                     ),
                                   ),
-                                  IconButton(
-                                    tooltip: 'Sleep Timer',
-                                    icon: Icon(
-                                      Icons.bedtime_outlined,
-                                      size: 20,
-                                      color:
-                                          state.sleep != null || state.stopAfter
-                                          ? AppTheme.goldSoft
-                                          : Colors.white70,
-                                    ),
-                                    onPressed: () =>
-                                        _showSleepTimerSheet(context, player),
+                                  _SleepTimerPlayerButton(
+                                    remaining: state.sleep,
+                                    stopAfterCurrent: state.stopAfter,
+                                    onTap: () =>
+                                        showSleepTimerSheet(context, player),
                                   ),
                                   IconButton(
                                     tooltip: 'Queue',
@@ -820,6 +750,61 @@ class _PlayerSeekSectionState extends State<_PlayerSeekSection> {
           },
         );
       },
+    );
+  }
+}
+
+class _SleepTimerPlayerButton extends StatelessWidget {
+  const _SleepTimerPlayerButton({
+    required this.remaining,
+    required this.stopAfterCurrent,
+    required this.onTap,
+  });
+
+  final Duration? remaining;
+  final bool stopAfterCurrent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = remaining != null || stopAfterCurrent;
+    final badgeText = stopAfterCurrent
+        ? 'End'
+        : remaining != null
+        ? '${(remaining!.inSeconds / 60).ceil()}m'
+        : null;
+
+    return Tooltip(
+      message: 'Sleep Timer',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.bedtime_rounded,
+                size: 20,
+                color: active ? AppTheme.goldSoft : Colors.white70,
+              ),
+              if (badgeText != null) ...[
+                const SizedBox(width: 4),
+                Text(
+                  badgeText,
+                  style: const TextStyle(
+                    color: AppTheme.goldSoft,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

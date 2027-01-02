@@ -17,10 +17,14 @@ import '../services/salat_service.dart';
 import '../services/settings_service.dart';
 import '../services/storage_service.dart';
 import '../widgets/artwork_tile.dart';
+import '../widgets/daily_verse_card.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/sleep_timer_sheet.dart';
 import '../widgets/user_avatar.dart';
 import 'account_sync_screen.dart';
+import 'adhkar_tasbih_screen.dart';
 import 'auth_screen.dart';
+import 'custom_mix_builder_screen.dart';
 import 'playlist_detail_screen.dart';
 import 'quran_reader_screen.dart';
 import 'salat_screen.dart';
@@ -766,6 +770,11 @@ class _HomeScreenState extends State<HomeScreen> {
                                 HapticFeedback.lightImpact();
                                 player.playPlaylist(catalog.halalMoodMixes[1]);
                               },
+                              onSleepTimer: () {
+                                HapticFeedback.lightImpact();
+                                player.playPlaylist(catalog.halalMoodMixes[1]);
+                                showSleepTimerSheet(context, player);
+                              },
                             ),
                           ),
                         ],
@@ -821,6 +830,70 @@ class _HomeScreenState extends State<HomeScreen> {
                         ],
                       ),
                     ],
+
+                    const SizedBox(height: 16),
+
+                    // Daily Verse (آية اليوم) glass reflection & share poster card
+                    DailyVerseCard(
+                      key: const Key('home-daily-verse'),
+                      onReadSurah: (surahNumber) {
+                        Navigator.of(context).push(
+                          AppTheme.smoothRoute<void>(
+                            QuranReaderScreen(initialSurahNumber: surahNumber),
+                          ),
+                        );
+                      },
+                    ),
+
+                    const SizedBox(height: 12),
+
+                    // Quick Tools Row: Adhkar & Tasbih + Offline Mix Builder
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _QuickToolCard(
+                            key: const Key('home-tool-adhkar'),
+                            title: s.pick('Adhkar & Tasbih', 'أذكار وتسبيح'),
+                            subtitle: s.pick(
+                              'Daily remembrance',
+                              'أذكار الصباح والمساء',
+                            ),
+                            icon: Icons.spa_rounded,
+                            accent: p.emerald,
+                            onTap: () {
+                              Navigator.of(context).push(
+                                AppTheme.smoothRoute<void>(
+                                  const AdhkarTasbihScreen(),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: _QuickToolCard(
+                            key: const Key('home-tool-mix-builder'),
+                            title: s.pick(
+                              'Offline Mix Builder',
+                              'ميكس أوفلاين',
+                            ),
+                            subtitle: s.pick(
+                              'Gym, sleep & flight packs',
+                              'باقات الجيم والنوم والسفر',
+                            ),
+                            icon: Icons.playlist_add_check_rounded,
+                            accent: p.isDark ? p.goldSoft : p.gold,
+                            onTap: () {
+                              Navigator.of(context).push(
+                                AppTheme.smoothRoute<void>(
+                                  const CustomMixBuilderScreen(),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
 
                     const SizedBox(height: 16),
 
@@ -1669,6 +1742,7 @@ class _HalalMoodMixCard extends StatelessWidget {
     required this.accent,
     required this.onTap,
     required this.onPlay,
+    this.onSleepTimer,
     this.isShuffleMix = false,
   });
 
@@ -1678,6 +1752,7 @@ class _HalalMoodMixCard extends StatelessWidget {
   final Color accent;
   final VoidCallback onTap;
   final VoidCallback onPlay;
+  final VoidCallback? onSleepTimer;
   final bool isShuffleMix;
 
   @override
@@ -1739,6 +1814,37 @@ class _HalalMoodMixCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 6),
+          if (onSleepTimer != null) ...[
+            AnimatedPressButton(
+              scaleDown: 0.88,
+              haptic: true,
+              onTap: onSleepTimer,
+              child: Tooltip(
+                message: AppStrings.of(context).pick(
+                  'Sleep Timer',
+                  'مؤقت النوم',
+                ),
+                child: Container(
+                  key: const Key('home-mix-sleep-timer'),
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: isDark ? 0.22 : 0.14),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: accent.withValues(alpha: 0.42),
+                    ),
+                  ),
+                  child: Icon(
+                    Icons.timer_outlined,
+                    color: accent,
+                    size: 16,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 5),
+          ],
           AnimatedPressButton(
             scaleDown: 0.88,
             haptic: true,
@@ -1765,6 +1871,91 @@ class _HalalMoodMixCard extends StatelessWidget {
                 size: isShuffleMix ? 16 : 19,
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QuickToolCard extends StatelessWidget {
+  const _QuickToolCard({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
+    final isDark = p.isDark;
+
+    return GlassCard(
+      borderRadius: 20,
+      blur: 14,
+      fillColor: isDark
+          ? Color.lerp(p.glassFill, accent, 0.10)
+          : Color.lerp(const Color(0xE0FFFFFF), accent, 0.08),
+      borderColor: accent.withValues(alpha: isDark ? 0.34 : 0.26),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: isDark ? 0.20 : 0.14),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: accent.withValues(alpha: 0.36),
+              ),
+            ),
+            child: Icon(icon, color: accent, size: 20),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: p.textPrimary,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: p.textSecondary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 18,
+            color: p.textMuted,
           ),
         ],
       ),
