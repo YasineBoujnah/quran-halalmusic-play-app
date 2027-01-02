@@ -454,7 +454,7 @@
       <div>
         <div class="pill">
           <span class="dot"></span>
-          <span id="release-pill">Official Android Release • v1.0.5</span>
+          <span id="release-pill">Dev Preview APK • New Features</span>
         </div>
         <h1>Quran, <span>Halal Audio</span> &amp; Salat Adhan in One App.</h1>
         <p class="lead">
@@ -465,19 +465,26 @@
           <a
             id="download-btn"
             class="btn-primary"
-            href="https://github.com/YasineBoujnah/quran-halalmusic-play-app/releases/latest/download/Sakinah-Android.apk"
+            href="https://github.com/YasineBoujnah/quran-halalmusic-play-app/releases/download/dev-preview/Sakinah-Dev-Preview.apk"
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
-            <span id="download-label">Download Android APK</span>
+            <span id="download-label">Download Dev Preview APK</span>
+          </a>
+          <a
+            id="stable-btn"
+            class="btn-secondary"
+            href="https://github.com/YasineBoujnah/quran-halalmusic-play-app/releases/latest/download/Sakinah-Android.apk"
+          >
+            Stable v1.0.5
           </a>
           <a
             id="releases-btn"
             class="btn-secondary"
-            href="https://github.com/YasineBoujnah/quran-halalmusic-play-app/releases"
+            href="https://github.com/YasineBoujnah/quran-halalmusic-play-app/releases/tag/dev-preview"
             target="_blank"
             rel="noopener"
           >
@@ -486,8 +493,8 @@
         </div>
 
         <div class="meta-strip">
-          <span>Version: <strong id="meta-version">v1.0.5</strong></span>
-          <span>Size: <strong id="meta-size">Android APK</strong></span>
+          <span>Build: <strong id="meta-version">dev-preview</strong></span>
+          <span>Size: <strong id="meta-size">79.7 MB</strong></span>
           <span>Updated: <strong id="meta-date">GitHub Releases</strong></span>
           <span id="meta-downloads-wrap" style="display:none;">Downloads: <strong id="meta-downloads">0</strong></span>
         </div>
@@ -498,13 +505,14 @@
         <div class="qr-box">
           <img
             id="qr-img"
-            alt="Scan to download Sakinah on Android"
+            src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&amp;margin=4&amp;data=https%3A%2F%2Fgithub.com%2FYasineBoujnah%2Fquran-halalmusic-play-app%2Freleases%2Fdownload%2Fdev-preview%2FSakinah-Dev-Preview.apk"
+            alt="Scan to download Sakinah Dev Preview APK on Android"
             width="136"
             height="136"
           />
         </div>
         <div class="qr-title">Scan with Android Phone</div>
-        <div class="qr-sub">Opens direct APK download</div>
+        <div class="qr-sub">Direct Sakinah-Dev-Preview.apk link</div>
       </aside>
     </section>
 
@@ -571,7 +579,7 @@
       <div class="card">
         <div class="step-num">2</div>
         <h3>Allow Browser Installs</h3>
-        <p>Open <code>Sakinah-Android.apk</code>. If Android asks, tap <strong>Settings → Allow from this source</strong>.</p>
+        <p>Open <code>Sakinah-Dev-Preview.apk</code>. If Android asks, tap <strong>Settings → Allow from this source</strong>.</p>
       </div>
       <div class="card">
         <div class="step-num">3</div>
@@ -598,8 +606,8 @@
   <script>
     (function () {
       const REPO = 'YasineBoujnah/quran-halalmusic-play-app';
-      const FALLBACK_APK = `https://github.com/${REPO}/releases/latest/download/Sakinah-Android.apk`;
-      const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
+      const FALLBACK_APK = `https://github.com/${REPO}/releases/download/dev-preview/Sakinah-Dev-Preview.apk`;
+      const RELEASES_PAGE = `https://github.com/${REPO}/releases/tag/dev-preview`;
 
       const themeBtn = document.getElementById('theme-toggle');
       const root = document.documentElement;
@@ -627,10 +635,10 @@
       if (qrImg) {
         qrImg.src =
           'https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=' +
-          encodeURIComponent(window.location.href);
+          encodeURIComponent(FALLBACK_APK);
       }
 
-      fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
+      fetch(`https://api.github.com/repos/${REPO}/releases/tags/dev-preview`, {
         headers: { Accept: 'application/vnd.github+json' },
       })
         .then((res) => (res.ok ? res.json() : null))
@@ -650,7 +658,7 @@
           const label = document.getElementById('download-label');
           const relBtn = document.getElementById('releases-btn');
 
-          if (pill) pill.textContent = `Official Android Release • ${release.tag_name}`;
+          if (pill) pill.textContent = `Dev Preview APK • ${release.tag_name}`;
           if (verEl) verEl.textContent = release.tag_name;
           if (release.published_at && dateEl) {
             dateEl.textContent = new Date(release.published_at).toISOString().slice(0, 10);
@@ -660,7 +668,12 @@
           if (apk && apk.browser_download_url) {
             const mb = (apk.size / (1024 * 1024)).toFixed(1);
             if (btn) btn.href = apk.browser_download_url;
-            if (label) label.textContent = `Download APK (${release.tag_name} • ${mb} MB)`;
+            if (qrImg) {
+              qrImg.src =
+                'https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=' +
+                encodeURIComponent(apk.browser_download_url);
+            }
+            if (label) label.textContent = `Download Dev Preview (${mb} MB)`;
             if (sizeEl) sizeEl.textContent = `${mb} MB`;
             if (typeof apk.download_count === 'number' && dlWrap && dlCount) {
               dlCount.textContent = String(apk.download_count);
