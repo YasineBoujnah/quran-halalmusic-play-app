@@ -6,16 +6,26 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:provider/provider.dart';
 
+import '../core/config/app_version.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_theme.dart';
+import '../services/update_check_service.dart';
 import 'glass_surface.dart';
 
 /// Official Sakinah Android download website URL.
 const String kSakinahDownloadUrl = 'https://sakinah-download.vercel.app';
 
+/// Direct latest Android APK download URL (auto-tracks GitHub Releases latest).
+const String kSakinahLatestApkUrl = AppVersion.latestApkUrl;
+
 /// Offline bundled QR PNG encoding [kSakinahDownloadUrl].
 const String kSakinahQrAssetPath = 'assets/images/sakinah_download_qr.png';
+
+/// Offline bundled QR PNG encoding [kSakinahLatestApkUrl].
+const String kSakinahLatestApkQrAssetPath =
+    'assets/images/sakinah_latest_apk_qr.png';
 
 /// Opens the frosted-glass Share Sakinah & QR Code sheet so friends can scan
 /// the QR code or receive a shareable branded card + download link.
@@ -40,17 +50,30 @@ class _ShareAppSheetState extends State<ShareAppSheet> {
   static const _shareChannel = MethodChannel('com.noorify.app.quran_app/share');
   final GlobalKey _posterKey = GlobalKey();
   bool _sharing = false;
+  bool _directApkMode = false;
+
+  String get _activeUrl =>
+      _directApkMode ? kSakinahLatestApkUrl : kSakinahDownloadUrl;
+
+  String get _activeQrAsset => _directApkMode
+      ? kSakinahLatestApkQrAssetPath
+      : kSakinahQrAssetPath;
+
+  String get _activeDisplayUrl => _directApkMode
+      ? 'Sakinah-Android.apk (v${AppVersion.current} Latest)'
+      : 'sakinah-download.vercel.app';
 
   Future<void> _copyLink(AppStrings s) async {
     HapticFeedback.selectionClick();
-    await Clipboard.setData(const ClipboardData(text: kSakinahDownloadUrl));
+    final url = _activeUrl;
+    await Clipboard.setData(ClipboardData(text: url));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
           s.pick(
-            'Download link copied: $kSakinahDownloadUrl',
-            'تم نسخ رابط التحميل: $kSakinahDownloadUrl',
+            'Download link copied: $url',
+            'تم نسخ رابط التحميل: $url',
           ),
         ),
         duration: const Duration(seconds: 2),
@@ -63,9 +86,10 @@ class _ShareAppSheetState extends State<ShareAppSheet> {
     setState(() => _sharing = true);
     HapticFeedback.lightImpact();
 
+    final url = _activeUrl;
     final shareText = s.pick(
-      'Download Sakinah (سَكِينَة) — Quran Word-by-Word, Halal Audio & Salat Adhan:\n$kSakinahDownloadUrl',
-      'حمّل تطبيق سكينة (Sakinah) — القرآن الكريم، أناشيد حلال، وأذان الصلاة:\n$kSakinahDownloadUrl',
+      'Download Sakinah (سَكِينَة) v${AppVersion.current} — Quran Word-by-Word, Halal Audio & Salat Adhan:\n$url',
+      'حمّل تطبيق سكينة (Sakinah) v${AppVersion.current} — القرآن الكريم، أناشيد حلال، وأذان الصلاة:\n$url',
     );
 
     try {
@@ -211,6 +235,85 @@ class _ShareAppSheetState extends State<ShareAppSheet> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 6),
+                // Mode toggle: Website QR vs Direct Latest APK QR
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? Colors.white.withValues(alpha: 0.06)
+                        : p.surfaceElevated,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: p.glassBorder),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: GestureDetector(
+                          key: const Key('share-qr-mode-web'),
+                          onTap: () => setState(() => _directApkMode = false),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 7),
+                            decoration: BoxDecoration(
+                              color: !_directApkMode
+                                  ? p.emerald.withValues(alpha: 0.22)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(11),
+                              border: Border.all(
+                                color: !_directApkMode
+                                    ? p.emerald.withValues(alpha: 0.55)
+                                    : Colors.transparent,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              s.pick('Download Page', 'صفحة التحميل'),
+                              style: TextStyle(
+                                color: !_directApkMode
+                                    ? p.emerald
+                                    : p.textSecondary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: GestureDetector(
+                          key: const Key('share-qr-mode-apk'),
+                          onTap: () => setState(() => _directApkMode = true),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 7),
+                            decoration: BoxDecoration(
+                              color: _directApkMode
+                                  ? p.gold.withValues(alpha: 0.22)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(11),
+                              border: Border.all(
+                                color: _directApkMode
+                                    ? p.gold.withValues(alpha: 0.55)
+                                    : Colors.transparent,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              s.pick('Direct APK (Latest)', 'APK مباشر (أحدث)'),
+                              style: TextStyle(
+                                color: _directApkMode
+                                    ? (isDark ? p.goldSoft : p.gold)
+                                    : p.textSecondary,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 const SizedBox(height: 10),
 
                 // Branded QR Invite Poster captured by RepaintBoundary
@@ -302,7 +405,7 @@ class _ShareAppSheetState extends State<ShareAppSheet> {
                             ],
                           ),
                           child: Image.asset(
-                            kSakinahQrAssetPath,
+                            _activeQrAsset,
                             key: const Key('share-app-qr-image'),
                             width: 188,
                             height: 188,
@@ -312,10 +415,15 @@ class _ShareAppSheetState extends State<ShareAppSheet> {
                         ),
                         const SizedBox(height: 14),
                         Text(
-                          s.pick(
-                            'Scan with phone camera to download',
-                            'امسح الرمز بكاميرا الهاتف للتحميل',
-                          ),
+                          _directApkMode
+                              ? s.pick(
+                                  'Scan to download latest APK directly',
+                                  'امسح لتنزيل أحدث نسخة APK مباشرة',
+                                )
+                              : s.pick(
+                                  'Scan with phone camera to download',
+                                  'امسح الرمز بكاميرا الهاتف للتحميل',
+                                ),
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             color: Color(0xFFE7F2EC),
@@ -338,9 +446,9 @@ class _ShareAppSheetState extends State<ShareAppSheet> {
                               ),
                             ),
                           ),
-                          child: const Text(
-                            'sakinah-download.vercel.app',
-                            style: TextStyle(
+                          child: Text(
+                            _activeDisplayUrl,
+                            style: const TextStyle(
                               color: Color(0xFFF3DDA2),
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -455,6 +563,103 @@ class _ShareAppSheetState extends State<ShareAppSheet> {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 10),
+                Builder(
+                  builder: (ctx) {
+                    UpdateCheckService? updater;
+                    try {
+                      updater = ctx.watch<UpdateCheckService>();
+                    } catch (_) {
+                      updater = null;
+                    }
+                    final hasUpdate = updater?.hasUpdate == true;
+                    return AnimatedPressButton(
+                      scaleDown: 0.97,
+                      onTap: () async {
+                        final activeUpdater = updater;
+                        if (activeUpdater == null) {
+                          await Clipboard.setData(
+                            const ClipboardData(text: AppVersion.latestApkUrl),
+                          );
+                          return;
+                        }
+                        if (activeUpdater.hasUpdate) {
+                          await activeUpdater.openUpdateDownload();
+                        } else {
+                          final found = await activeUpdater.checkForUpdates(
+                            force: true,
+                          );
+                          if (!ctx.mounted) return;
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                found
+                                    ? s.pick(
+                                        'New update ${activeUpdater.availableUpdate?.tagName ?? ''} available!',
+                                        'يتوفر تحديث جديد ${activeUpdater.availableUpdate?.tagName ?? ''}!',
+                                      )
+                                    : s.pick(
+                                        'You are on the latest version (v${AppVersion.current}).',
+                                        'أنت على أحدث إصدار (v${AppVersion.current}).',
+                                      ),
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                      child: Container(
+                        key: const Key('share-app-check-update-btn'),
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: hasUpdate
+                              ? p.gold.withValues(alpha: 0.18)
+                              : p.emerald.withValues(
+                                  alpha: isDark ? 0.14 : 0.10,
+                                ),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: hasUpdate
+                                ? p.gold.withValues(alpha: 0.55)
+                                : p.emerald.withValues(alpha: 0.34),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              hasUpdate
+                                  ? Icons.system_update_rounded
+                                  : Icons.verified_rounded,
+                              size: 17,
+                              color: hasUpdate ? p.gold : p.emerald,
+                            ),
+                            const SizedBox(width: 7),
+                            Text(
+                              hasUpdate
+                                  ? s.pick(
+                                      'Download Update ${updater?.availableUpdate?.tagName ?? ''}',
+                                      'تنزيل التحديث ${updater?.availableUpdate?.tagName ?? ''}',
+                                    )
+                                  : s.pick(
+                                      'v${AppVersion.current} • Check for Updates',
+                                      'v${AppVersion.current} • التحقق من التحديثات',
+                                    ),
+                              style: TextStyle(
+                                color: hasUpdate ? p.gold : p.emerald,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ],
             ),

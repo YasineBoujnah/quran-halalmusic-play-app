@@ -7,8 +7,10 @@ import 'package:provider/provider.dart';
 
 import 'core/l10n/app_strings.dart';
 import 'core/theme/app_theme.dart';
+import 'models/app_notification.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
+import 'screens/notifications_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/salat_screen.dart';
 import 'screens/search_screen.dart';
@@ -19,6 +21,7 @@ import 'services/catalog_provider.dart';
 import 'services/download_access_service.dart';
 import 'services/download_service.dart';
 import 'services/khatmah_streak_service.dart';
+import 'services/notification_center_service.dart';
 import 'services/salat_service.dart';
 import 'services/settings_service.dart';
 import 'services/storage_service.dart';
@@ -57,6 +60,7 @@ class SakinahApp extends StatefulWidget {
     this.settingsService,
     this.salatService,
     this.khatmahStreakService,
+    this.notificationCenterService,
     this.updateCheckService,
   });
 
@@ -70,6 +74,7 @@ class SakinahApp extends StatefulWidget {
   final SettingsService? settingsService;
   final SalatService? salatService;
   final KhatmahStreakService? khatmahStreakService;
+  final NotificationCenterService? notificationCenterService;
   final UpdateCheckService? updateCheckService;
 
   @override
@@ -87,6 +92,7 @@ class _SakinahAppState extends State<SakinahApp> with WidgetsBindingObserver {
   late final SettingsService _settings;
   late final SalatService _salat;
   late final KhatmahStreakService _khatmah;
+  late final NotificationCenterService _notifications;
   late final UpdateCheckService _updateCheck;
   late final DownloadService _downloads;
   late final DownloadAccessService _downloadAccess;
@@ -99,6 +105,7 @@ class _SakinahAppState extends State<SakinahApp> with WidgetsBindingObserver {
   late final bool _ownsSettings;
   late final bool _ownsSalat;
   late final bool _ownsKhatmah;
+  late final bool _ownsNotifications;
   late final bool _ownsUpdateCheck;
   late final bool _ownsDownloads;
   late final bool _ownsDownloadAccess;
@@ -121,6 +128,7 @@ class _SakinahAppState extends State<SakinahApp> with WidgetsBindingObserver {
     _ownsSettings = widget.settingsService == null;
     _ownsSalat = widget.salatService == null;
     _ownsKhatmah = widget.khatmahStreakService == null;
+    _ownsNotifications = widget.notificationCenterService == null;
     _ownsUpdateCheck = widget.updateCheckService == null;
     _ownsDownloads = widget.downloadService == null;
     _ownsDownloadAccess = widget.downloadAccessService == null;
@@ -135,12 +143,54 @@ class _SakinahAppState extends State<SakinahApp> with WidgetsBindingObserver {
     _khatmah =
         widget.khatmahStreakService ??
         KhatmahStreakService(skipPrefsInit: _storage.skipPrefsInit);
+    _notifications =
+        widget.notificationCenterService ??
+        NotificationCenterService(
+          skipPrefsInit: _storage.skipPrefsInit,
+          skipPlatformChannel: _storage.skipPrefsInit,
+        );
+    _khatmah.onMedalUnlocked = (medal) {
+      unawaited(
+        _notifications.sendNotification(
+          title: 'Medal Unlocked: ${medal.titleEn}',
+          body: 'MashaAllah! You earned "${medal.titleEn}" (${medal.descEn}).',
+          category: NotificationCategory.medal,
+          isImportant: true,
+          source: 'achievement',
+        ),
+      );
+    };
+    _khatmah.onDailyGoalReached = () {
+      unawaited(
+        _notifications.sendNotification(
+          title: 'Daily Quran Goal Complete!',
+          body:
+              'Alhamdulillah! You reached today\'s goal and kept your ${_khatmah.currentStreakDays}-day streak alive.',
+          category: NotificationCategory.goal,
+          isImportant: true,
+          source: 'achievement',
+        ),
+      );
+    };
     _updateCheck =
         widget.updateCheckService ??
         UpdateCheckService(
           skipPrefsInit: _storage.skipPrefsInit,
           skipPlatformChannel: _storage.skipPrefsInit,
         );
+    _updateCheck.onUpdateFound = (info) {
+      unawaited(
+        _notifications.sendNotification(
+          dedupeId: 'update_${info.latestVersion}',
+          title: 'Sakinah ${info.tagName} Available',
+          body:
+              'A new update (${info.latestVersion}) is ready to install from GitHub Releases.',
+          category: NotificationCategory.update,
+          isImportant: true,
+          source: 'update',
+        ),
+      );
+    };
     _downloadAccess = widget.downloadAccessService ?? DownloadAccessService();
     _downloads =
         widget.downloadService ?? DownloadService(access: _downloadAccess);
@@ -238,6 +288,11 @@ class _SakinahAppState extends State<SakinahApp> with WidgetsBindingObserver {
         _khatmah.syncWithFirebaseBackend(email: email, idToken: idToken),
       );
     }
+    if (mounted && _ownsNotifications) {
+      unawaited(
+        _notifications.syncImportantWithCloud(email: email, idToken: idToken),
+      );
+    }
   }
 
   Future<void> _handlePendingWidgetAction() async {
@@ -258,6 +313,10 @@ class _SakinahAppState extends State<SakinahApp> with WidgetsBindingObserver {
       } else if (action == 'open_salat') {
         _navigatorKey.currentState?.push(
           AppTheme.smoothRoute<void>(const SalatScreen()),
+        );
+      } else if (action == 'open_notifications') {
+        _navigatorKey.currentState?.push(
+          AppTheme.smoothRoute<void>(const NotificationsScreen()),
         );
       }
     } catch (_) {
@@ -296,6 +355,7 @@ class _SakinahAppState extends State<SakinahApp> with WidgetsBindingObserver {
     await _downloadAccess.init();
     unawaited(_salat.init());
     unawaited(_khatmah.init());
+    unawaited(_notifications.init());
     if (_ownsUpdateCheck) {
       unawaited(_updateCheck.init(autoCheck: true));
     }
@@ -337,6 +397,7 @@ class _SakinahAppState extends State<SakinahApp> with WidgetsBindingObserver {
     if (_ownsDownloads) _downloads.dispose();
     if (_ownsDownloadAccess) _downloadAccess.dispose();
     if (_ownsUpdateCheck) _updateCheck.dispose();
+    if (_ownsNotifications) _notifications.dispose();
     if (_ownsKhatmah) _khatmah.dispose();
     if (_ownsSalat) _salat.dispose();
     if (_ownsSettings) _settings.dispose();
@@ -352,6 +413,9 @@ class _SakinahAppState extends State<SakinahApp> with WidgetsBindingObserver {
         ChangeNotifierProvider<SettingsService>.value(value: _settings),
         ChangeNotifierProvider<SalatService>.value(value: _salat),
         ChangeNotifierProvider<KhatmahStreakService>.value(value: _khatmah),
+        ChangeNotifierProvider<NotificationCenterService>.value(
+          value: _notifications,
+        ),
         ChangeNotifierProvider<UpdateCheckService>.value(value: _updateCheck),
         ChangeNotifierProvider<DownloadService>.value(value: _downloads),
         ChangeNotifierProvider<DownloadAccessService>.value(

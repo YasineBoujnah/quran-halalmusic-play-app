@@ -141,7 +141,13 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
 
     _khatmahReadTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (!mounted || !_isForeground) return;
-      unawaited(_maybeKhatmah()?.recordActivitySeconds(15, versesRead: 2));
+      unawaited(
+        _maybeKhatmah()?.recordActivitySeconds(
+          15,
+          versesRead: 2,
+          source: KhatmahActivitySource.read,
+        ),
+      );
     });
 
     _bootstrap();

@@ -11,6 +11,7 @@ import '../services/auth_sync_service.dart';
 import '../services/catalog_provider.dart';
 import '../services/download_access_service.dart';
 import '../services/khatmah_streak_service.dart';
+import '../services/notification_center_service.dart';
 import '../services/quran_reader_service.dart';
 import '../services/salat_service.dart';
 import '../services/settings_service.dart';
@@ -27,8 +28,10 @@ import 'account_sync_screen.dart';
 import 'adhkar_tasbih_screen.dart';
 import 'auth_screen.dart';
 import 'custom_mix_builder_screen.dart';
+import 'notifications_screen.dart';
 import 'playlist_detail_screen.dart';
 import 'quran_reader_screen.dart';
+import 'quran_reciters_screen.dart';
 import 'salat_screen.dart';
 import 'subscription_screen.dart';
 
@@ -76,6 +79,26 @@ class _HomeScreenState extends State<HomeScreen> {
     Navigator.of(context).push(
       AppTheme.smoothRoute<void>(const QuranReaderScreen()),
     );
+  }
+
+  void _openQuranReciters(BuildContext context) {
+    Navigator.of(context).push(
+      AppTheme.smoothRoute<void>(const QuranRecitersScreen()),
+    );
+  }
+
+  void _openNotifications(BuildContext context) {
+    Navigator.of(context).push(
+      AppTheme.smoothRoute<void>(const NotificationsScreen()),
+    );
+  }
+
+  NotificationCenterService? _maybeNotifications(BuildContext context) {
+    try {
+      return Provider.of<NotificationCenterService>(context);
+    } catch (_) {
+      return null;
+    }
   }
 
   void _openSalat(BuildContext context) {
@@ -286,6 +309,84 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ),
                         const SizedBox(width: 6),
+                        if (_maybeNotifications(context)
+                            case final notifService?) ...[
+                          AnimatedPressButton(
+                            scaleDown: 0.92,
+                            haptic: true,
+                            onTap: () => _openNotifications(context),
+                            child: Tooltip(
+                              message: s.pick('Notifications', 'الإشعارات'),
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Container(
+                                    key: const Key('home-notifications-btn'),
+                                    width: 36,
+                                    height: 36,
+                                    decoration: BoxDecoration(
+                                      color: p.glassFill,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: p.isDark
+                                            ? Colors.white.withValues(
+                                                alpha: 0.16,
+                                              )
+                                            : p.emerald.withValues(alpha: 0.24),
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      notifService.unreadCount > 0
+                                          ? Icons.notifications_active_rounded
+                                          : Icons.notifications_none_rounded,
+                                      size: 18,
+                                      color: notifService.unreadCount > 0
+                                          ? (p.isDark ? p.goldSoft : p.emerald)
+                                          : p.textSecondary,
+                                    ),
+                                  ),
+                                  if (notifService.unreadCount > 0)
+                                    Positioned(
+                                      right: -2,
+                                      top: -2,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 4,
+                                          vertical: 1,
+                                        ),
+                                        constraints: const BoxConstraints(
+                                          minWidth: 16,
+                                          minHeight: 16,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: p.emerald,
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                          border: Border.all(
+                                            color: p.background,
+                                            width: 1.5,
+                                          ),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          notifService.unreadCount > 9
+                                              ? '9+'
+                                              : '${notifService.unreadCount}',
+                                          style: TextStyle(
+                                            color: p.onAccent,
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.w900,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
                         AnimatedPressButton(
                           scaleDown: 0.92,
                           haptic: true,
@@ -621,11 +722,8 @@ class _HomeScreenState extends State<HomeScreen> {
                               icon: Icons.graphic_eq_rounded,
                               label: s.pick('Quran', 'القرآن'),
                               accent: p.emerald,
-                              selected: _filter == HomeFilter.quran,
-                              onTap: () {
-                                _setFilter(HomeFilter.quran, toggleOff: true);
-                                _scrollToSections();
-                              },
+                              selected: false,
+                              onTap: () => _openQuranReciters(context),
                             ),
                           ),
                           const SizedBox(width: 5),
@@ -773,8 +871,8 @@ class _HomeScreenState extends State<HomeScreen> {
                               '${catalog.reciters.length} Reciters • 114',
                               '${catalog.reciters.length} قارئ • ١١٤ سورة',
                             ),
-                            buttonLabel: s.pick('Listen Now', 'استمع الآن'),
-                            buttonIcon: Icons.play_arrow_rounded,
+                            buttonLabel: s.pick('Reciters', 'القراء'),
+                            buttonIcon: Icons.grid_view_rounded,
                             accentColor: const Color(0xFF10B981),
                             darkGradient: const [
                               Color(0xFF11543E),
@@ -791,22 +889,15 @@ class _HomeScreenState extends State<HomeScreen> {
                             lightBadgeTextColor: const Color(0xFF065F46),
                             imageAsset: 'assets/images/quran_cover.jpg',
                             icon: Icons.graphic_eq_rounded,
-                            selected: _filter == HomeFilter.quran,
+                            selected: false,
                             onCardTap: () {
-                              _setFilter(HomeFilter.quran, toggleOff: true);
-                              _scrollToSections();
+                              HapticFeedback.selectionClick();
+                              _openQuranReciters(context);
                             },
-                            onButtonTap: catalog.quranPlaylists.isEmpty
-                                ? () {
-                                    _setFilter(HomeFilter.quran);
-                                    _scrollToSections();
-                                  }
-                                : () {
-                                    HapticFeedback.lightImpact();
-                                    player.playPlaylist(
-                                      catalog.quranPlaylists.first,
-                                    );
-                                  },
+                            onButtonTap: () {
+                              HapticFeedback.lightImpact();
+                              _openQuranReciters(context);
+                            },
                           ),
                         ),
                         const SizedBox(width: 11),

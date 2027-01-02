@@ -17,6 +17,7 @@ import type {
   AppSyncEntitlement,
   AppSyncResponse,
   DataMode,
+  ImportantNotificationPayload,
   KhatmahProgressPayload,
   LiveHealthCheck,
   SubscriptionPlan,
@@ -694,6 +695,30 @@ function sanitizeKhatmahPayload(
         .slice(-400)
     : [];
 
+  const unlockedMedals = Array.isArray(raw.unlockedMedals)
+    ? Array.from(
+        new Set(
+          raw.unlockedMedals
+            .map((m) => String(m).trim())
+            .filter((m) => m.length > 0 && m.length <= 40),
+        ),
+      )
+        .sort()
+        .slice(0, 50)
+    : [];
+
+  const dailyBreakdown: Record<string, { listen: number; read: number }> = {};
+  if (raw.dailyBreakdown && typeof raw.dailyBreakdown === 'object') {
+    const entries = Object.entries(raw.dailyBreakdown).slice(-30);
+    for (const [k, v] of entries) {
+      if (/^\d{4}-\d{2}-\d{2}$/.test(k) && v && typeof v === 'object') {
+        const listen = Math.max(0, Math.floor(Number((v as { listen?: number }).listen) || 0));
+        const read = Math.max(0, Math.floor(Number((v as { read?: number }).read) || 0));
+        dailyBreakdown[k] = { listen, read };
+      }
+    }
+  }
+
   return {
     goalType: raw.goalType === 'hizb' ? 'hizb' : 'minutes',
     dailyMinutesGoal: Math.min(180, Math.max(5, Number(raw.dailyMinutesGoal) || 10)),
@@ -703,16 +728,73 @@ function sanitizeKhatmahPayload(
         ? raw.todayDateKey
         : '',
     todaySeconds: Math.max(0, Math.floor(Number(raw.todaySeconds) || 0)),
+    todayListenSeconds: Math.max(0, Math.floor(Number(raw.todayListenSeconds) || 0)),
+    todayReadSeconds: Math.max(0, Math.floor(Number(raw.todayReadSeconds) || 0)),
+    totalListenSeconds: Math.max(0, Math.floor(Number(raw.totalListenSeconds) || 0)),
+    totalReadSeconds: Math.max(0, Math.floor(Number(raw.totalReadSeconds) || 0)),
     todayVersesRead: Math.max(0, Math.floor(Number(raw.todayVersesRead) || 0)),
     longestStreakDays: Math.max(0, Math.floor(Number(raw.longestStreakDays) || 0)),
     khatmahCount: Math.max(0, Math.floor(Number(raw.khatmahCount) || 0)),
     completedSurahs: surahs,
     activeDateKeys: dates,
+    unlockedMedals,
+    dailyBreakdown,
     updatedAt:
       typeof raw.updatedAt === 'string' && !Number.isNaN(Date.parse(raw.updatedAt))
         ? raw.updatedAt
         : new Date().toISOString(),
   };
+}
+
+export function sanitizeImportantNotifications(
+  rawList: Partial<ImportantNotificationPayload>[] | undefined | null,
+): ImportantNotificationPayload[] {
+  if (!Array.isArray(rawList)) return [];
+  const seen = new Set<string>();
+  const out: ImportantNotificationPayload[] = [];
+  for (const item of rawList) {
+    if (!item || typeof item !== 'object') continue;
+    const id = typeof item.id === 'string' ? item.id.trim().slice(0, 80) : '';
+    const title = typeof item.title === 'string' ? item.title.trim().slice(0, 140) : '';
+    const body = typeof item.body === 'string' ? item.body.trim().slice(0, 600) : '';
+    if (!id || !title || !body || seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      id,
+      title,
+      body,
+      category: typeof item.category === 'string' ? item.category.slice(0, 24) : 'general',
+      isImportant: true,
+      isRead: Boolean(item.isRead),
+      source: typeof item.source === 'string' ? item.source.slice(0, 24) : 'local',
+      createdAt:
+        typeof item.createdAt === 'string' && !Number.isNaN(Date.parse(item.createdAt))
+          ? item.createdAt
+          : new Date().toISOString(),
+    });
+    if (out.length >= 50) break;
+  }
+  return out;
+}
+
+export function mergeImportantNotifications(
+  existingRaw: Partial<ImportantNotificationPayload>[] | undefined | null,
+  incomingRaw: Partial<ImportantNotificationPayload>[] | undefined | null,
+): ImportantNotificationPayload[] {
+  const map = new Map<string, ImportantNotificationPayload>();
+  for (const item of sanitizeImportantNotifications(existingRaw)) {
+    map.set(item.id, item);
+  }
+  for (const item of sanitizeImportantNotifications(incomingRaw)) {
+    const prev = map.get(item.id);
+    map.set(
+      item.id,
+      prev ? { ...item, isRead: prev.isRead || item.isRead } : item,
+    );
+  }
+  return Array.from(map.values())
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+    .slice(0, 50);
 }
 
 export function mergeKhatmahProgress(
@@ -736,6 +818,20 @@ export function mergeKhatmahProgress(
   )
     .sort()
     .slice(-400);
+  const unlockedMedals = Array.from(
+    new Set([...(existing.unlockedMedals ?? []), ...(incoming.unlockedMedals ?? [])]),
+  ).sort();
+
+  const dailyBreakdown: Record<string, { listen: number; read: number }> = {
+    ...(existing.dailyBreakdown ?? {}),
+  };
+  for (const [day, val] of Object.entries(incoming.dailyBreakdown ?? {})) {
+    const prev = dailyBreakdown[day];
+    dailyBreakdown[day] = {
+      listen: Math.max(prev?.listen ?? 0, val.listen),
+      read: Math.max(prev?.read ?? 0, val.read),
+    };
+  }
 
   const sameToday =
     existing.todayDateKey && existing.todayDateKey === incoming.todayDateKey;
@@ -748,6 +844,16 @@ export function mergeKhatmahProgress(
     : incoming.todayDateKey >= existing.todayDateKey
       ? incoming.todaySeconds
       : existing.todaySeconds;
+  const todayListenSeconds = sameToday
+    ? Math.max(existing.todayListenSeconds ?? 0, incoming.todayListenSeconds ?? 0)
+    : incoming.todayDateKey >= existing.todayDateKey
+      ? (incoming.todayListenSeconds ?? 0)
+      : (existing.todayListenSeconds ?? 0);
+  const todayReadSeconds = sameToday
+    ? Math.max(existing.todayReadSeconds ?? 0, incoming.todayReadSeconds ?? 0)
+    : incoming.todayDateKey >= existing.todayDateKey
+      ? (incoming.todayReadSeconds ?? 0)
+      : (existing.todayReadSeconds ?? 0);
   const todayVersesRead = sameToday
     ? Math.max(existing.todayVersesRead, incoming.todayVersesRead)
     : incoming.todayDateKey >= existing.todayDateKey
@@ -760,11 +866,23 @@ export function mergeKhatmahProgress(
     dailyHizbGoal: preferred.dailyHizbGoal,
     todayDateKey,
     todaySeconds,
+    todayListenSeconds,
+    todayReadSeconds,
+    totalListenSeconds: Math.max(
+      existing.totalListenSeconds ?? 0,
+      incoming.totalListenSeconds ?? 0,
+    ),
+    totalReadSeconds: Math.max(
+      existing.totalReadSeconds ?? 0,
+      incoming.totalReadSeconds ?? 0,
+    ),
     todayVersesRead,
     longestStreakDays: Math.max(existing.longestStreakDays, incoming.longestStreakDays),
     khatmahCount: Math.max(existing.khatmahCount, incoming.khatmahCount),
     completedSurahs,
     activeDateKeys,
+    unlockedMedals,
+    dailyBreakdown,
     updatedAt: incomingNewer ? incoming.updatedAt : existing.updatedAt,
   };
 }
@@ -773,6 +891,7 @@ export async function syncAppUserAndEntitlement(params: {
   idToken?: string;
   email?: string;
   khatmah?: Partial<KhatmahProgressPayload>;
+  importantNotifications?: Partial<ImportantNotificationPayload>[];
 }): Promise<AppSyncResponse> {
   const firebaseApp = getFirebaseAdminApp();
   if (!firebaseApp) {
@@ -782,7 +901,7 @@ export async function syncAppUserAndEntitlement(params: {
   const auth = getAuth(firebaseApp);
   const db = getFirestore(firebaseApp);
 
-  // Path 1: Verified Google ID token -> full account upsert + live entitlement + Khatmah merge
+  // Path 1: Verified Google ID token -> full account upsert + live entitlement + Khatmah & notifications merge
   if (params.idToken && params.idToken.trim().length > 20) {
     const verified = await verifyGoogleIdToken(params.idToken.trim());
     if (verified) {
@@ -811,11 +930,18 @@ export async function syncAppUserAndEntitlement(params: {
       const profileRef = db.collection('sakinahUsers').doc(userRecord.uid);
       const existingProfile = await profileRef.get();
       const existingData = existingProfile.data() as
-        | { khatmah?: Partial<KhatmahProgressPayload> }
+        | {
+            khatmah?: Partial<KhatmahProgressPayload>;
+            importantNotifications?: Partial<ImportantNotificationPayload>[];
+          }
         | undefined;
       const mergedKhatmah = mergeKhatmahProgress(
         existingData?.khatmah,
         params.khatmah,
+      );
+      const mergedNotifications = mergeImportantNotifications(
+        existingData?.importantNotifications,
+        params.importantNotifications,
       );
 
       await profileRef.set(
@@ -828,6 +954,9 @@ export async function syncAppUserAndEntitlement(params: {
           status: userRecord.disabled ? 'suspended' : 'active',
           lastActiveAt: FieldValue.serverTimestamp(),
           ...(mergedKhatmah ? { khatmah: mergedKhatmah } : {}),
+          ...(mergedNotifications.length > 0
+            ? { importantNotifications: mergedNotifications }
+            : {}),
           ...(existingProfile.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
         },
         { merge: true },
@@ -891,11 +1020,14 @@ export async function syncAppUserAndEntitlement(params: {
         },
         subscription,
         ...(mergedKhatmah ? { khatmah: mergedKhatmah } : {}),
+        ...(mergedNotifications.length > 0
+          ? { importantNotifications: mergedNotifications }
+          : {}),
       };
     }
   }
 
-  // Path 2: Read-only entitlement & Khatmah check by email (never creates/modifies accounts)
+  // Path 2: Read-only entitlement, Khatmah & important notifications check by email
   const fallbackEmail = params.email?.trim().toLowerCase() ?? '';
   if (!fallbackEmail || !fallbackEmail.includes('@')) {
     return { ok: false, synced: false, suspended: false, subscription: { active: false } };
@@ -916,13 +1048,20 @@ export async function syncAppUserAndEntitlement(params: {
   }
 
   let existingKhatmah: KhatmahProgressPayload | undefined;
+  let existingNotifications: ImportantNotificationPayload[] = [];
   if (uid) {
     try {
       const profileSnap = await db.collection('sakinahUsers').doc(uid).get();
       const data = profileSnap.data() as
-        | { khatmah?: Partial<KhatmahProgressPayload> }
+        | {
+            khatmah?: Partial<KhatmahProgressPayload>;
+            importantNotifications?: Partial<ImportantNotificationPayload>[];
+          }
         | undefined;
       existingKhatmah = sanitizeKhatmahPayload(data?.khatmah);
+      existingNotifications = sanitizeImportantNotifications(
+        data?.importantNotifications,
+      );
     } catch {
       // Non-fatal read error
     }
@@ -935,5 +1074,8 @@ export async function syncAppUserAndEntitlement(params: {
     suspended: false,
     subscription,
     ...(existingKhatmah ? { khatmah: existingKhatmah } : {}),
+    ...(existingNotifications.length > 0
+      ? { importantNotifications: existingNotifications }
+      : {}),
   };
 }

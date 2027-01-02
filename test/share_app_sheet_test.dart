@@ -39,6 +39,13 @@ void main() {
       await tester.pump();
 
       expect(copiedText, kSakinahDownloadUrl);
+
+      await tester.tap(find.byKey(const Key('share-qr-mode-apk')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('share-app-copy-btn')));
+      await tester.pump();
+
+      expect(copiedText, kSakinahLatestApkUrl);
     },
   );
 }

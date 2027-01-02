@@ -28,17 +28,34 @@ export interface AppSyncEntitlement {
   renewsAt?: string;
 }
 
+export interface ImportantNotificationPayload {
+  id: string;
+  title: string;
+  body: string;
+  category: string;
+  isImportant: boolean;
+  isRead: boolean;
+  source: string;
+  createdAt: string;
+}
+
 export interface KhatmahProgressPayload {
   goalType: 'minutes' | 'hizb';
   dailyMinutesGoal: number;
   dailyHizbGoal: number;
   todayDateKey: string;
   todaySeconds: number;
+  todayListenSeconds?: number;
+  todayReadSeconds?: number;
+  totalListenSeconds?: number;
+  totalReadSeconds?: number;
   todayVersesRead: number;
   longestStreakDays: number;
   khatmahCount: number;
   completedSurahs: number[];
   activeDateKeys: string[];
+  unlockedMedals?: string[];
+  dailyBreakdown?: Record<string, { listen: number; read: number }>;
   updatedAt: string;
 }
 
@@ -54,6 +71,7 @@ export interface AppSyncResponse {
   };
   subscription: AppSyncEntitlement;
   khatmah?: KhatmahProgressPayload;
+  importantNotifications?: ImportantNotificationPayload[];
 }
 
 export interface AdminSubscriptionRecord {

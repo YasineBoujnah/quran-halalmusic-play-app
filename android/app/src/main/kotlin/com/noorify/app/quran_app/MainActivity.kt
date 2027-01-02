@@ -99,6 +99,53 @@ class MainActivity : AudioServiceActivity() {
                         pendingLaunchAction = null
                         result.success(action)
                     }
+                    "notifInsert" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        val data = call.arguments as? Map<String, Any?> ?: emptyMap()
+                        val showBanner = (data["showSystemBanner"] as? Boolean) == true
+                        val helper = NotificationDbHelper.getInstance(applicationContext)
+                        val ok = helper.upsertNotification(data)
+                        if (ok && showBanner) {
+                            NotificationDbHelper.showSystemNotification(
+                                context = applicationContext,
+                                id = (data["id"] as? String).orEmpty(),
+                                title = (data["title"] as? String).orEmpty(),
+                                body = (data["body"] as? String).orEmpty(),
+                                isImportant = (data["isImportant"] as? Boolean) == true
+                            )
+                        }
+                        result.success(ok)
+                    }
+                    "notifList" -> {
+                        val limit = call.argument<Int>("limit") ?: 200
+                        val helper = NotificationDbHelper.getInstance(applicationContext)
+                        result.success(helper.listNotifications(limit))
+                    }
+                    "notifMarkRead" -> {
+                        val id = call.argument<String>("id").orEmpty()
+                        val isRead = call.argument<Boolean>("isRead") ?: true
+                        val helper = NotificationDbHelper.getInstance(applicationContext)
+                        result.success(helper.markRead(id, isRead))
+                    }
+                    "notifMarkAllRead" -> {
+                        val helper = NotificationDbHelper.getInstance(applicationContext)
+                        result.success(helper.markAllRead())
+                    }
+                    "notifMarkSynced" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        val ids = call.argument<List<String>>("ids") ?: emptyList()
+                        val helper = NotificationDbHelper.getInstance(applicationContext)
+                        result.success(helper.markSynced(ids))
+                    }
+                    "notifDelete" -> {
+                        val id = call.argument<String>("id").orEmpty()
+                        val helper = NotificationDbHelper.getInstance(applicationContext)
+                        result.success(helper.deleteById(id))
+                    }
+                    "notifClearAll" -> {
+                        val helper = NotificationDbHelper.getInstance(applicationContext)
+                        result.success(helper.clearAll())
+                    }
                     "updatePrayerWidget" -> {
                         val cityName = call.argument<String>("cityName") ?: "Sakinah"
                         val language = call.argument<String>("language") ?: "en"

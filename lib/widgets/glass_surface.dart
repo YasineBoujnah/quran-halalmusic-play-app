@@ -360,3 +360,47 @@ class _AnimatedPressButtonState extends State<AnimatedPressButton> {
     );
   }
 }
+
+/// Compact circular frosted-glass icon button used across headers.
+class GlassIconButton extends StatelessWidget {
+  const GlassIconButton({
+    super.key,
+    required this.icon,
+    this.onTap,
+    this.size = 38,
+    this.iconSize = 19,
+    this.color,
+  });
+
+  final IconData icon;
+  final VoidCallback? onTap;
+  final double size;
+  final double iconSize;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = AppTheme.palette(context);
+    return AnimatedPressButton(
+      scaleDown: 0.92,
+      haptic: true,
+      onTap: onTap,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: p.glassFill,
+          shape: BoxShape.circle,
+          border: Border.all(color: p.glassBorder),
+        ),
+        alignment: Alignment.center,
+        child: Icon(
+          icon,
+          size: iconSize,
+          color: color ?? p.textPrimary,
+        ),
+      ),
+    );
+  }
+}
+

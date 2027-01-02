@@ -80,3 +80,30 @@ test('Khatmah sync merge unions completed Surahs & active days without losing pr
   assert.deepEqual(mergedDates, ['2026-12-31', '2027-01-01', '2027-01-02']);
 });
 
+test('important notifications merge deduplicates by id and preserves read state', () => {
+  const mergeNotifs = (existing, incoming) => {
+    const map = new Map();
+    for (const item of existing) map.set(item.id, item);
+    for (const item of incoming) {
+      const prev = map.get(item.id);
+      map.set(item.id, prev ? { ...item, isRead: Boolean(prev.isRead || item.isRead) } : item);
+    }
+    return Array.from(map.values()).sort(
+      (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt),
+    );
+  };
+
+  const merged = mergeNotifs(
+    [{ id: 'n1', title: 'Medal', isRead: true, createdAt: '2027-01-01T10:00:00Z' }],
+    [
+      { id: 'n1', title: 'Medal', isRead: false, createdAt: '2027-01-01T10:00:00Z' },
+      { id: 'n2', title: 'Update', isRead: false, createdAt: '2027-01-02T10:00:00Z' },
+    ],
+  );
+  assert.equal(merged.length, 2);
+  assert.equal(merged[0].id, 'n2');
+  assert.equal(merged[1].id, 'n1');
+  assert.equal(merged[1].isRead, true);
+});
+
+

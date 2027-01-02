@@ -238,6 +238,88 @@ class KhatmahStreakCard extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 10),
+          // Compact Read vs Listen + Medals summary strip on Home
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: p.emerald.withValues(alpha: p.isDark ? 0.12 : 0.08),
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(
+                      color: p.emerald.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.headphones_rounded,
+                        size: 13,
+                        color: p.emerald,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          s.pick(
+                            '${khatmah.totalListenMinutes}m Listen • ${khatmah.totalReadMinutes}m Read',
+                            '${khatmah.totalListenMinutes}د استماع • ${khatmah.totalReadMinutes}د قراءة',
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: p.textPrimary,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 7),
+              Container(
+                key: const Key('home-khatmah-medals-pill'),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 9,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: p.gold.withValues(alpha: p.isDark ? 0.16 : 0.12),
+                  borderRadius: BorderRadius.circular(11),
+                  border: Border.all(color: p.gold.withValues(alpha: 0.36)),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.emoji_events_rounded,
+                      size: 13,
+                      color: p.isDark ? p.goldSoft : p.gold,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      s.pick(
+                        '${khatmah.unlockedMedalCount}/${KhatmahMedal.catalog.length} Medals',
+                        '${khatmah.unlockedMedalCount}/${KhatmahMedal.catalog.length} أوسمة',
+                      ),
+                      style: TextStyle(
+                        color: p.isDark ? p.goldSoft : p.gold,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -441,6 +523,14 @@ class _KhatmahDetailSheet extends StatelessWidget {
                         ),
                     ],
                   ),
+                  const SizedBox(height: 16),
+
+                  // Read vs Listen Statistics + 7-day stacked bar chart
+                  _ReadListenStatsSection(khatmah: khatmah, palette: p, s: s),
+                  const SizedBox(height: 16),
+
+                  // Medals & Streak Badges (7-day, 30-day, etc.)
+                  _MedalsShowcaseSection(khatmah: khatmah, palette: p, s: s),
                   const SizedBox(height: 16),
 
                   // 30-Juz Visual Progress Grid
@@ -744,3 +834,415 @@ class _GoalChip extends StatelessWidget {
     );
   }
 }
+
+class _ReadListenStatsSection extends StatelessWidget {
+  const _ReadListenStatsSection({
+    required this.khatmah,
+    required this.palette,
+    required this.s,
+  });
+
+  final KhatmahStreakService khatmah;
+  final SakinahColors palette;
+  final AppStrings s;
+
+  static const _lettersEn = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  static const _lettersAr = ['ن', 'ث', 'ر', 'خ', 'ج', 'س', 'ح'];
+
+  String _formatDuration(int seconds) {
+    if (seconds < 60) return '${seconds}s';
+    final mins = seconds ~/ 60;
+    if (mins < 60) return '${mins}m';
+    final hrs = mins ~/ 60;
+    final remMins = mins % 60;
+    return remMins == 0 ? '${hrs}h' : '${hrs}h ${remMins}m';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final days = khatmah.last7DaysBreakdown;
+    final maxSecs = days
+        .map((d) => d.listenSeconds + d.readSeconds)
+        .fold<int>(60, (prev, el) => el > prev ? el : prev);
+    final totalListen = khatmah.totalListenSeconds;
+    final totalRead = khatmah.totalReadSeconds;
+    final totalAll = (totalListen + totalRead).clamp(1, 1 << 30);
+    final listenRatio = totalListen / totalAll;
+
+    return Container(
+      key: const Key('khatmah-stats-section'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: palette.surfaceElevated.withValues(alpha: 0.58),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: palette.glassBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.insights_rounded, size: 17, color: palette.emerald),
+              const SizedBox(width: 7),
+              Text(
+                s.pick('Read & Listen Statistics', 'إحصائيات القراءة والاستماع'),
+                style: TextStyle(
+                  color: palette.textPrimary,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                _formatDuration(khatmah.totalSeconds),
+                style: TextStyle(
+                  color: palette.gold,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _SplitMetricTile(
+                  color: palette.emerald,
+                  label: s.pick('Listening', 'استماع'),
+                  todayText: s.pick(
+                    'Today: ${_formatDuration(khatmah.todayListenSeconds)}',
+                    'اليوم: ${_formatDuration(khatmah.todayListenSeconds)}',
+                  ),
+                  totalText: _formatDuration(totalListen),
+                  palette: palette,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _SplitMetricTile(
+                  color: palette.gold,
+                  label: s.pick('Reading', 'قراءة'),
+                  todayText: s.pick(
+                    'Today: ${_formatDuration(khatmah.todayReadSeconds)}',
+                    'اليوم: ${_formatDuration(khatmah.todayReadSeconds)}',
+                  ),
+                  totalText: _formatDuration(totalRead),
+                  palette: palette,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: SizedBox(
+              height: 7,
+              child: Row(
+                children: [
+                  Expanded(
+                    flex: ((listenRatio * 100).round()).clamp(1, 100),
+                    child: Container(color: palette.emerald),
+                  ),
+                  Expanded(
+                    flex: (100 - (listenRatio * 100).round()).clamp(1, 100),
+                    child: Container(
+                      color: (totalListen + totalRead) == 0
+                          ? palette.glassBorder
+                          : palette.gold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          // 7-day stacked mini bar chart
+          SizedBox(
+            height: 62,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (final d in days)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Container(
+                            height: 40,
+                            alignment: Alignment.bottomCenter,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(5),
+                              child: SizedBox(
+                                width: 14,
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    if (d.readSeconds > 0)
+                                      Container(
+                                        height: ((d.readSeconds / maxSecs) * 40)
+                                            .clamp(3.0, 40.0),
+                                        color: palette.gold,
+                                      ),
+                                    if (d.listenSeconds > 0)
+                                      Container(
+                                        height:
+                                            ((d.listenSeconds / maxSecs) * 40)
+                                                .clamp(3.0, 40.0),
+                                        color: palette.emerald,
+                                      ),
+                                    if (d.listenSeconds == 0 &&
+                                        d.readSeconds == 0)
+                                      Container(
+                                        height: d.active ? 8 : 3,
+                                        color: d.active
+                                            ? palette.emerald.withValues(
+                                                alpha: 0.55,
+                                              )
+                                            : palette.glassBorder,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            s.isArabic
+                                ? _lettersAr[(d.weekday - 1) % 7]
+                                : _lettersEn[(d.weekday - 1) % 7],
+                            style: TextStyle(
+                              color: d.active
+                                  ? palette.textPrimary
+                                  : palette.textMuted,
+                              fontSize: 10.5,
+                              fontWeight: d.active
+                                  ? FontWeight.w800
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SplitMetricTile extends StatelessWidget {
+  const _SplitMetricTile({
+    required this.color,
+    required this.label,
+    required this.todayText,
+    required this.totalText,
+    required this.palette,
+  });
+
+  final Color color;
+  final String label;
+  final String todayText;
+  final String totalText;
+  final SakinahColors palette;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: palette.isDark ? 0.14 : 0.10),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.30)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: TextStyle(
+                  color: palette.textSecondary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                totalText,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            todayText,
+            style: TextStyle(
+              color: palette.textMuted,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MedalsShowcaseSection extends StatelessWidget {
+  const _MedalsShowcaseSection({
+    required this.khatmah,
+    required this.palette,
+    required this.s,
+  });
+
+  final KhatmahStreakService khatmah;
+  final SakinahColors palette;
+  final AppStrings s;
+
+  IconData _iconForMedal(KhatmahMedal medal) {
+    if (medal.isKhatmahBased) return Icons.workspace_premium_rounded;
+    if (medal.isJuzBased) return Icons.menu_book_rounded;
+    if (medal.requirementValue >= 30) return Icons.military_tech_rounded;
+    if (medal.requirementValue >= 7) return Icons.emoji_events_rounded;
+    return Icons.local_fire_department_rounded;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final unlockedCount = khatmah.unlockedMedalCount;
+    final total = KhatmahMedal.catalog.length;
+    return Container(
+      key: const Key('khatmah-medals-section'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: palette.surfaceElevated.withValues(alpha: 0.58),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: palette.glassBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.emoji_events_rounded, size: 17, color: palette.gold),
+              const SizedBox(width: 7),
+              Text(
+                s.pick('Medals & Achievements', 'الأوسمة والإنجازات'),
+                style: TextStyle(
+                  color: palette.textPrimary,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: palette.gold.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: palette.gold.withValues(alpha: 0.4)),
+                ),
+                child: Text(
+                  '$unlockedCount / $total',
+                  style: TextStyle(
+                    color: palette.isDark ? palette.goldSoft : palette.gold,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 4,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 0.78,
+            ),
+            itemCount: total,
+            itemBuilder: (_, idx) {
+              final medal = KhatmahMedal.catalog[idx];
+              final unlocked = khatmah.isMedalUnlocked(medal);
+              final progress = khatmah.medalProgress(medal);
+              final color = Color(medal.badgeHex);
+              return Container(
+                key: Key('medal-tile-${medal.id}'),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 7),
+                decoration: BoxDecoration(
+                  color: unlocked
+                      ? color.withValues(alpha: palette.isDark ? 0.20 : 0.14)
+                      : palette.surface.withValues(alpha: 0.50),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(
+                    color: unlocked
+                        ? color.withValues(alpha: 0.65)
+                        : palette.glassBorder,
+                  ),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      _iconForMedal(medal),
+                      size: 22,
+                      color: unlocked ? color : palette.textMuted,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      s.pick(medal.titleEn, medal.titleAr),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: unlocked
+                            ? palette.textPrimary
+                            : palette.textMuted,
+                        fontSize: 9.2,
+                        height: 1.15,
+                        fontWeight: unlocked ? FontWeight.w800 : FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: progress,
+                        minHeight: 3,
+                        backgroundColor: palette.glassBorder,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          unlocked ? color : palette.emerald.withValues(alpha: 0.55),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+

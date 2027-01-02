@@ -860,5 +860,23 @@
   - **5. Quick Surah Mini-Jump + Playback Speed (`0.75x / 1.0x / 1.25x`) & Hifz Loop-Ayah (`3× / 5× / ∞`) (`lib/models/quran_reader_models.dart`, `lib/services/quran_reader_service.dart`, `lib/screens/quran_reader_screen.dart`, `test/reader_hifz_and_speed_test.dart`):**
     - Added a horizontal Quick Surah Mini-Jump bar (Prev/Next Surah + beloved Surahs + 1-tap Ayah # grid jumper), persisted `0.75x / 1.0x / 1.25x` playback speed with speed-scaled 20Hz word-sync interpolation, and `HifzAyahLoopController` (`Off / 3× / 5× / ∞`) with tap-any-Ayah-number looping directly inside `QuranReaderScreen`.
 
+### [x] Étape 52 — Release v1.0.6: 3-Column Quran Reciters Page, Read/Listen Stats & Medals, SQLite + Cloud Notifications Center, In-App Dual QR Code & Website/CI-CD Release
+- **Status:** Completed and verified
+- **Date:** 2027-01-02
+- **Actions Done:**
+  - **3-Column Quran Reciters Gallery (`lib/screens/quran_reciters_screen.dart`, `lib/screens/home_screen.dart`):**
+    - Built a dedicated frosted-glass `QuranRecitersScreen` displaying all 10 Quran reciters in a vertical scrolling **3-per-row grid** (`SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3)`) with live search, `All / Featured` filters, active playing glow indicator, and quick Mushaf button.
+    - Routed both the Home `Quran` quick chip (`home-quick-quran`) and the Home `Quran` feature card & button (`home-big-quran`) straight to `QuranRecitersScreen`.
+  - **Read vs Listen Statistics, Daily Goals & Streak Medals (`lib/services/khatmah_streak_service.dart`, `lib/widgets/khatmah_streak_card.dart`, `lib/screens/quran_reader_screen.dart`, `admin-web/src/lib/data-store.ts`):**
+    - Tracked `KhatmahActivitySource.listen` vs `KhatmahActivitySource.read` separately (today, lifetime totals, and 7-day stacked breakdown bar chart).
+    - Added 8 milestone medals (`First Step 1d`, `Steady Heart 3d`, `7-Day Medal`, `14-Day Medal`, `30-Day Medal`, `100-Day Crown`, `First Juz`, `Khatmah Master`) with accurate Juz completion progress, surfaced directly on Home (`home-khatmah-medals-pill`) and in the Khatmah detail sheet, and synced conflict-free to Firebase Firestore via `/api/app/sync`.
+  - **In-App Notifications Center with Local SQLite & Cloud Sync (`android/.../NotificationDbHelper.kt`, `MainActivity.kt`, `lib/models/app_notification.dart`, `lib/services/notification_center_service.dart`, `lib/screens/notifications_screen.dart`, `admin-web/src/app/api/app/sync/route.ts`):**
+    - Built a thread-safe singleton Android `SQLiteOpenHelper` (`sakinah_notifications.db`) with Android 13+ `POST_NOTIFICATIONS` permission check and `MethodChannel` CRUD (`notifInsert`, `notifList`, `notifMarkRead`, `notifMarkAllRead`, `notifMarkSynced`, `notifDelete`, `notifClearAll`).
+    - Built `NotificationsScreen` with `All / Unread / Important` filter tabs, swipe-to-delete, cloud sync button, and a dedicated `_SendNotificationSheet` composer (`StatefulWidget` with safe controller disposal and `Material` transparency wrapper).
+    - Wired Khatmah daily goals, medal unlocks, and newly discovered GitHub Releases (`UpdateCheckService.onUpdateFound`) to automatically save deduplicated important notifications into SQLite and sync important items to Firestore.
+  - **In-App Dual QR Code, Update Checker & v1.0.6 Website / CI-CD Release (`assets/images/sakinah_latest_apk_qr.png`, `lib/widgets/share_app_sheet.dart`, `lib/core/config/app_version.dart`, `pubspec.yaml`, `docs/index.html`):**
+    - Bumped version to **`1.0.6+7`**, bundled an offline 600×600 QR PNG for direct latest `Sakinah-Android.apk` downloads alongside `sakinah-download.vercel.app` inside `ShareAppSheet` with a 1-tap **Download Page / Direct APK** switcher and **Check for Updates** action.
+    - Updated `docs/index.html` to `v1.0.6` with live `/releases/latest` APK download button, mobile-visible QR code encoding the direct APK link, and refreshed feature cards.
+
 ## Deferred by User
 - Optional Quran tafsir integration remains deferred; synchronized word-by-word Uthmani reading with live reciter audio is now implemented in Étape 44.

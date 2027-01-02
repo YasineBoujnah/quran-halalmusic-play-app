@@ -7,7 +7,7 @@
   <title>Sakinah (سَكِينَة) — Quran, Halal Audio &amp; Salat for Android</title>
   <meta
     name="description"
-    content="Download Sakinah v1.0.5 for Android — Word-by-Word Quran Read &amp; Listen (10 reciters, 1,140 Surahs), Live Qibla Compass &amp; Full-Screen Adhan, Halal Mood Mixes, Daily Adhkar &amp; Tasbih, Daily Verse Glass Posters, Offline Mix Builder, and 120fps Liquid-Glass Dark/Light UI."
+    content="Download Sakinah v1.0.6 for Android — 3-Column Quran Reciters Gallery, Read &amp; Listen Stats with Daily Goals &amp; Streak Medals, SQLite Notifications Center with Cloud Sync, Home-Screen Prayer Widget, Muezzin Voice Picker, Hifz Loop &amp; Speed, and 120fps Liquid-Glass Dark/Light UI."
   />
   <meta name="theme-color" content="#070B0A" />
   <link rel="icon" type="image/png" href="./app-icon.png" />
@@ -427,7 +427,7 @@
       .hero { grid-template-columns: 1fr; padding: 24px; }
       .stats { grid-template-columns: repeat(2, 1fr); }
       .grid-3 { grid-template-columns: 1fr; }
-      .qr-card { display: none; }
+      .qr-card { max-width: 320px; width: 100%; margin: 0 auto; }
       .nav-links { gap: 12px; font-size: 0.8rem; }
     }
   </style>
@@ -454,37 +454,30 @@
       <div>
         <div class="pill">
           <span class="dot"></span>
-          <span id="release-pill">Dev Preview APK • New Features</span>
+          <span id="release-pill">Official Android Release • v1.0.6</span>
         </div>
         <h1>Quran, <span>Halal Audio</span> &amp; Salat Adhan in One App.</h1>
         <p class="lead">
-          Read &amp; listen word-by-word with 10 iconic Quran reciters (1,140 Surahs), vocal-only Halal Mood Mixes, live <strong>Qibla Compass</strong>, full-screen <strong>Salat &amp; Adhan (أذان الصلاة)</strong> alarms, Daily Adhkar &amp; Tasbih, and a silky 120fps frosted-glass Dark &amp; Light UI.
+          Browse iconic Quran reciters in a sleek <strong>3-column gallery</strong>, track <strong>Read &amp; Listen stats</strong> with daily goals &amp; <strong>7-day / 30-day medals</strong>, manage in-app <strong>SQLite notifications</strong> synced to the cloud, plus home-screen prayer widget, Muezzin voice picker &amp; Hifz loop!
         </p>
 
         <div class="cta-row">
           <a
             id="download-btn"
             class="btn-primary"
-            href="https://github.com/YasineBoujnah/quran-halalmusic-play-app/releases/download/dev-preview/Sakinah-Dev-Preview.apk"
+            href="https://github.com/YasineBoujnah/quran-halalmusic-play-app/releases/latest/download/Sakinah-Android.apk"
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
               <polyline points="7 10 12 15 17 10" />
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
-            <span id="download-label">Download Dev Preview APK</span>
-          </a>
-          <a
-            id="stable-btn"
-            class="btn-secondary"
-            href="https://github.com/YasineBoujnah/quran-halalmusic-play-app/releases/latest/download/Sakinah-Android.apk"
-          >
-            Stable v1.0.5
+            <span id="download-label">Download Latest APK (v1.0.6)</span>
           </a>
           <a
             id="releases-btn"
             class="btn-secondary"
-            href="https://github.com/YasineBoujnah/quran-halalmusic-play-app/releases/tag/dev-preview"
+            href="https://github.com/YasineBoujnah/quran-halalmusic-play-app/releases"
             target="_blank"
             rel="noopener"
           >
@@ -493,8 +486,8 @@
         </div>
 
         <div class="meta-strip">
-          <span>Build: <strong id="meta-version">dev-preview</strong></span>
-          <span>Size: <strong id="meta-size">79.7 MB</strong></span>
+          <span>Version: <strong id="meta-version">v1.0.6</strong></span>
+          <span>Size: <strong id="meta-size">Android APK</strong></span>
           <span>Updated: <strong id="meta-date">GitHub Releases</strong></span>
           <span id="meta-downloads-wrap" style="display:none;">Downloads: <strong id="meta-downloads">0</strong></span>
         </div>
@@ -505,14 +498,14 @@
         <div class="qr-box">
           <img
             id="qr-img"
-            src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&amp;margin=4&amp;data=https%3A%2F%2Fgithub.com%2FYasineBoujnah%2Fquran-halalmusic-play-app%2Freleases%2Fdownload%2Fdev-preview%2FSakinah-Dev-Preview.apk"
-            alt="Scan to download Sakinah Dev Preview APK on Android"
+            src="https://api.qrserver.com/v1/create-qr-code/?size=160x160&amp;margin=4&amp;data=https%3A%2F%2Fgithub.com%2FYasineBoujnah%2Fquran-halalmusic-play-app%2Freleases%2Flatest%2Fdownload%2FSakinah-Android.apk"
+            alt="Scan to download Sakinah v1.0.6 on Android"
             width="136"
             height="136"
           />
         </div>
         <div class="qr-title">Scan with Android Phone</div>
-        <div class="qr-sub">Direct Sakinah-Dev-Preview.apk link</div>
+        <div class="qr-sub">Direct link to latest Sakinah-Android.apk</div>
       </aside>
     </section>
 
@@ -535,37 +528,37 @@
       </div>
     </section>
 
-    <h2 class="section-title">What’s New in v1.0.5</h2>
+    <h2 class="section-title">What’s New in v1.0.6</h2>
     <section class="grid-3">
       <div class="card">
-        <div class="step-num">📖</div>
-        <h3>Word-by-Word Quran Read &amp; Listen</h3>
-        <p>Follow along with <strong>10 reciters</strong>, real-time gold word highlighting, tap-to-seek verses, hold-for-meaning translations, and exact page resume.</p>
+        <div class="step-num">🎙️</div>
+        <h3>3-Column Quran Reciters Gallery</h3>
+        <p>Tap <strong>Quran</strong> on Home to explore all <strong>10 iconic reciters</strong> in a frosted-glass vertical grid (3 per row) with instant search &amp; featured filters.</p>
       </div>
       <div class="card">
-        <div class="step-num">🧭</div>
-        <h3>Live Qibla Compass &amp; Full-Screen Adhan</h3>
-        <p>Find Makkah instantly with a live glowing Qibla compass, GPS city auto-detect, exact <code>AlarmClock</code> Adhan timing, and lock-screen alarms silenced with Power or Volume keys.</p>
+        <div class="step-num">🏅</div>
+        <h3>Read &amp; Listen Stats + Streak Medals</h3>
+        <p>Track separate <strong>Reading vs Listening</strong> minutes, 7-day stacked activity chart, daily goals, and unlock <strong>7-day, 14-day, 30-day &amp; 100-day</strong> medals synced to Firebase.</p>
       </div>
       <div class="card">
-        <div class="step-num">🎧</div>
-        <h3>Halal Mood Mixes &amp; Fade-Out Sleep Timer</h3>
-        <p>Jump straight into <strong>Gym, Sleep, Motivation &amp; Mega-Mix</strong> vocal playlists with a 1-tap <strong>15m / 30m / 45m / End of Track</strong> gentle volume fade-out sleep timer.</p>
+        <div class="step-num">🔔</div>
+        <h3>In-App SQLite Notifications &amp; Cloud Sync</h3>
+        <p>Send, read, filter &amp; manage notifications inside Sakinah — saved offline in native <strong>SQLite</strong> with important alerts synced securely to the cloud.</p>
       </div>
       <div class="card">
-        <div class="step-num">📿</div>
-        <h3>Daily Adhkar &amp; Glass Tasbih (33 / 99 / ∞)</h3>
-        <p>Track Morning, Evening &amp; Sleep Adhkar with daily progress persistence, plus a tactile glass Tasbih counter with haptic feedback and lifetime totals.</p>
+        <div class="step-num">🕌</div>
+        <h3>Home-Screen Prayer Widget &amp; Muezzin Picker</h3>
+        <p>Add a frosted-glass live countdown prayer widget with 1-tap Play Quran, and choose <strong>Makkah, Madinah, Al-Aqsa, Mishary</strong> or softer <strong>Fajr</strong> Adhan with offline caching.</p>
       </div>
       <div class="card">
-        <div class="step-num">✨</div>
-        <h3>Daily Verse Glass Posters</h3>
-        <p>Discover an inspiring daily ayah (<strong>آية اليوم</strong>), switch between Emerald, Gold &amp; Parchment poster themes, and share directly to WhatsApp &amp; Stories.</p>
+        <div class="step-num">🔁</div>
+        <h3>Hifz Loop-Ayah &amp; Playback Speed</h3>
+        <p>Jump swiftly between Surahs &amp; Ayahs, adjust speed (<strong>0.75× / 1.0× / 1.25×</strong>), and loop any verse <strong>3× / 5× / ∞</strong> for effortless memorization.</p>
       </div>
       <div class="card">
-        <div class="step-num">⚡</div>
-        <h3>Offline Mix Builder &amp; 120fps Liquid-Glass UI</h3>
-        <p>Combine Halal vocals and Quran Surahs into custom offline packs, switch seamlessly between <strong>Arabic RTL / English LTR</strong>, and enjoy ultra-smooth Dark &amp; Light themes.</p>
+        <div class="step-num">📲</div>
+        <h3>In-App QR Share &amp; Auto Update Checker</h3>
+        <p>Share Sakinah with a built-in QR card and stay up to date automatically via the <strong>Check for Updates</strong> banner wired to GitHub Releases.</p>
       </div>
     </section>
 
@@ -574,12 +567,12 @@
       <div class="card">
         <div class="step-num">1</div>
         <h3>Download the APK</h3>
-        <p>Tap <strong>Download Android APK</strong> above to get the official build hosted on GitHub Releases.</p>
+        <p>Tap <strong>Download Latest APK</strong> above to get the official build hosted on GitHub Releases.</p>
       </div>
       <div class="card">
         <div class="step-num">2</div>
         <h3>Allow Browser Installs</h3>
-        <p>Open <code>Sakinah-Dev-Preview.apk</code>. If Android asks, tap <strong>Settings → Allow from this source</strong>.</p>
+        <p>Open <code>Sakinah-Android.apk</code>. If Android asks, tap <strong>Settings → Allow from this source</strong>.</p>
       </div>
       <div class="card">
         <div class="step-num">3</div>
@@ -606,8 +599,8 @@
   <script>
     (function () {
       const REPO = 'YasineBoujnah/quran-halalmusic-play-app';
-      const FALLBACK_APK = `https://github.com/${REPO}/releases/download/dev-preview/Sakinah-Dev-Preview.apk`;
-      const RELEASES_PAGE = `https://github.com/${REPO}/releases/tag/dev-preview`;
+      const FALLBACK_APK = `https://github.com/${REPO}/releases/latest/download/Sakinah-Android.apk`;
+      const RELEASES_PAGE = `https://github.com/${REPO}/releases`;
 
       const themeBtn = document.getElementById('theme-toggle');
       const root = document.documentElement;
@@ -638,7 +631,7 @@
           encodeURIComponent(FALLBACK_APK);
       }
 
-      fetch(`https://api.github.com/repos/${REPO}/releases/tags/dev-preview`, {
+      fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
         headers: { Accept: 'application/vnd.github+json' },
       })
         .then((res) => (res.ok ? res.json() : null))
@@ -658,7 +651,7 @@
           const label = document.getElementById('download-label');
           const relBtn = document.getElementById('releases-btn');
 
-          if (pill) pill.textContent = `Dev Preview APK • ${release.tag_name}`;
+          if (pill) pill.textContent = `Official Android Release • ${release.tag_name}`;
           if (verEl) verEl.textContent = release.tag_name;
           if (release.published_at && dateEl) {
             dateEl.textContent = new Date(release.published_at).toISOString().slice(0, 10);
@@ -673,7 +666,7 @@
                 'https://api.qrserver.com/v1/create-qr-code/?size=160x160&margin=4&data=' +
                 encodeURIComponent(apk.browser_download_url);
             }
-            if (label) label.textContent = `Download Dev Preview (${mb} MB)`;
+            if (label) label.textContent = `Download Latest (${release.tag_name} • ${mb} MB)`;
             if (sizeEl) sizeEl.textContent = `${mb} MB`;
             if (typeof apk.download_count === 'number' && dlWrap && dlCount) {
               dlCount.textContent = String(apk.download_count);

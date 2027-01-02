@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { syncAppUserAndEntitlement } from '@/lib/data-store';
-import type { KhatmahProgressPayload } from '@/lib/types';
+import type {
+  ImportantNotificationPayload,
+  KhatmahProgressPayload,
+} from '@/lib/types';
 
 export async function POST(req: NextRequest) {
   try {
@@ -8,6 +11,7 @@ export async function POST(req: NextRequest) {
       idToken?: string;
       email?: string;
       khatmah?: Partial<KhatmahProgressPayload>;
+      importantNotifications?: Partial<ImportantNotificationPayload>[];
     };
 
     const hasToken = typeof body.idToken === 'string' && body.idToken.trim().length > 20;
@@ -23,6 +27,7 @@ export async function POST(req: NextRequest) {
       idToken: body.idToken,
       email: body.email,
       khatmah: body.khatmah,
+      importantNotifications: body.importantNotifications,
     });
     return NextResponse.json(result, { status: result.ok ? 200 : 503 });
   } catch {

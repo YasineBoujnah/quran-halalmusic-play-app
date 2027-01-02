@@ -80,6 +80,9 @@ class UpdateCheckService extends ChangeNotifier {
   final bool skipPrefsInit;
   final bool skipPlatformChannel;
 
+  /// Optional callback invoked when a newer stable GitHub release is discovered.
+  void Function(AppUpdateInfo info)? onUpdateFound;
+
   SharedPreferences? _prefs;
   bool _initialized = false;
   bool _disposed = false;
@@ -280,6 +283,7 @@ class UpdateCheckService extends ChangeNotifier {
       _availableUpdate = info;
       _status = UpdateCheckStatus.updateAvailable;
       await _prefs?.setString(_cachedReleaseKey, jsonEncode(info.toJson()));
+      onUpdateFound?.call(info);
       _safeNotify();
       return true;
     } catch (_) {
