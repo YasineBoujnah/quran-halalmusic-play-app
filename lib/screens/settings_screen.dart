@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../core/config/app_version.dart';
 import '../core/config/legal_config.dart';
 import '../core/l10n/app_strings.dart';
 import '../core/theme/app_theme.dart';
@@ -11,6 +12,7 @@ import '../services/catalog_provider.dart';
 import '../services/download_access_service.dart';
 import '../services/settings_service.dart';
 import '../services/storage_service.dart';
+import '../services/update_check_service.dart';
 import '../widgets/glass_surface.dart';
 import '../widgets/share_app_sheet.dart';
 import 'account_sync_screen.dart';
@@ -705,6 +707,154 @@ class SettingsScreen extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 10),
+                    Builder(
+                      builder: (ctx) {
+                        UpdateCheckService? updater;
+                        try {
+                          updater = Provider.of<UpdateCheckService>(ctx);
+                        } catch (_) {}
+                        final checking = updater?.isChecking ?? false;
+                        final hasUpdate = updater?.hasUpdate ?? false;
+                        final latest = updater?.availableUpdate;
+                        final subtitle = checking
+                            ? s.pick(
+                                'Checking GitHub Releases...',
+                                'جاري التحقق من التحديثات...',
+                              )
+                            : hasUpdate && latest != null
+                            ? s.pick(
+                                'New v${latest.latestVersion} ready — tap to download',
+                                'الإصدار الجديد ${latest.latestVersion} متاح — اضغط للتحميل',
+                              )
+                            : updater?.status == UpdateCheckStatus.upToDate
+                            ? s.pick(
+                                'You are on the latest version (v${AppVersion.current})',
+                                'أنت تستخدم أحدث إصدار (${AppVersion.current})',
+                              )
+                            : updater?.status == UpdateCheckStatus.error
+                            ? s.pick(
+                                'Could not check right now — tap to retry',
+                                'تعذر التحقق الآن — اضغط للمحاولة مجدداً',
+                              )
+                            : s.pick(
+                                'Current v${AppVersion.current} • Check GitHub Release',
+                                'الإصدار الحالي ${AppVersion.current} • التحقق من التحديثات',
+                              );
+                        return GlassCard(
+                          key: const Key('settings-check-updates-row'),
+                          blur: 0,
+                          borderColor: hasUpdate
+                              ? p.gold.withValues(alpha: 0.6)
+                              : null,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 12,
+                          ),
+                          onTap: checking || updater == null
+                              ? null
+                              : () async {
+                                  final activeUpdater = updater;
+                                  if (activeUpdater == null) return;
+                                  _triggerHaptic(settings);
+                                  if (hasUpdate) {
+                                    await activeUpdater.openUpdateDownload();
+                                    return;
+                                  }
+                                  final found = await activeUpdater
+                                      .checkForUpdates(force: true);
+                                  if (!ctx.mounted) return;
+                                  final fresh = activeUpdater.availableUpdate;
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        found && fresh != null
+                                            ? s.pick(
+                                                'Sakinah v${fresh.latestVersion} is available!',
+                                                'تحديث سكينة ${fresh.latestVersion} متاح الآن!',
+                                              )
+                                            : activeUpdater.status ==
+                                                  UpdateCheckStatus.error
+                                            ? s.pick(
+                                                'Unable to reach GitHub Releases.',
+                                                'تعذر الاتصال بخادم التحديثات.',
+                                              )
+                                            : s.pick(
+                                                'Sakinah is up to date (v${AppVersion.current})',
+                                                'سكينة محدثة لأحدث إصدار (${AppVersion.current})',
+                                              ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                          child: Row(
+                            children: [
+                              _IconBadge(
+                                icon: hasUpdate
+                                    ? Icons.system_update_rounded
+                                    : Icons.verified_outlined,
+                                color: hasUpdate ? p.gold : p.emerald,
+                                palette: p,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      hasUpdate
+                                          ? s.pick(
+                                              'Download Sakinah Update',
+                                              'تحميل تحديث سكينة الجديد',
+                                            )
+                                          : s.pick(
+                                              'Check for Updates',
+                                              'التحقق من التحديثات',
+                                            ),
+                                      style: TextStyle(
+                                        color: p.textPrimary,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 14.5,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      subtitle,
+                                      style: TextStyle(
+                                        color: hasUpdate
+                                            ? (p.isDark ? p.goldSoft : p.gold)
+                                            : p.textSecondary,
+                                        fontSize: 12,
+                                        fontWeight: hasUpdate
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (checking)
+                                SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: p.emerald,
+                                  ),
+                                )
+                              else
+                                Icon(
+                                  hasUpdate
+                                      ? Icons.download_rounded
+                                      : Icons.refresh_rounded,
+                                  color: hasUpdate ? p.gold : p.textMuted,
+                                  size: 20,
+                                ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: 10),
                     GlassCard(
                       padding: const EdgeInsets.all(16),
                       child: Row(
@@ -753,8 +903,8 @@ class SettingsScreen extends StatelessWidget {
                                 const SizedBox(height: 2),
                                 Text(
                                   s.pick(
-                                    'v1.0.5 • Quran, Halal Audio & Salat',
-                                    'الإصدار 1.0.5 • قرآن وصوتيات حلال وصلاة',
+                                    'v${AppVersion.current} • Quran, Halal Audio & Salat',
+                                    'الإصدار ${AppVersion.current} • قرآن وصوتيات حلال وصلاة',
                                   ),
                                   style: TextStyle(
                                     color: p.textSecondary,

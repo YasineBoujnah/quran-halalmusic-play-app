@@ -583,6 +583,196 @@ class _SalatScreenState extends State<SalatScreen> with WidgetsBindingObserver {
                     ),
                     const SizedBox(height: 18),
 
+                    // Muezzin Voice Picker & Softer Fajr Adhan (Offline Cached)
+                    Text(
+                      s.pick('Muezzin Voice', 'صوت المؤذن'),
+                      style: TextStyle(
+                        color: p.textPrimary,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    GlassCard(
+                      key: const Key('salat-muezzin-card'),
+                      blur: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < AdhanMuezzin.values.length; i++) ...[
+                              if (i > 0)
+                                Divider(
+                                  height: 1,
+                                  indent: 16,
+                                  endIndent: 16,
+                                  color: p.divider,
+                                ),
+                              _MuezzinVoiceTile(
+                                key: Key('muezzin-tile-${AdhanMuezzin.values[i].id}'),
+                                voice: AdhanMuezzin.values[i],
+                                selected: salat.muezzin == AdhanMuezzin.values[i],
+                                cached: salat.isMuezzinCached(
+                                  AdhanMuezzin.values[i],
+                                ),
+                                downloading: salat.isDownloadingAudioFile(
+                                  AdhanMuezzin.values[i].fileName,
+                                ),
+                                palette: p,
+                                strings: s,
+                                onSelect: () {
+                                  HapticFeedback.selectionClick();
+                                  salat.setMuezzin(AdhanMuezzin.values[i]);
+                                },
+                                onPreview: () {
+                                  HapticFeedback.lightImpact();
+                                  salat.previewMuezzin(AdhanMuezzin.values[i]);
+                                },
+                                onCacheOffline: () {
+                                  HapticFeedback.lightImpact();
+                                  salat.cacheMuezzinAudio(
+                                    AdhanMuezzin.values[i],
+                                  );
+                                },
+                              ),
+                            ],
+                            Divider(height: 1, color: p.divider),
+                            SwitchListTile(
+                              key: const Key('salat-soft-fajr-switch'),
+                              secondary: Icon(
+                                Icons.wb_twilight_rounded,
+                                color: p.gold,
+                              ),
+                              title: Text(
+                                s.pick(
+                                  'Softer Fajr Adhan',
+                                  'أذان فجر هادئ ولطيف',
+                                ),
+                                style: TextStyle(
+                                  color: p.textPrimary,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                ),
+                              ),
+                              subtitle: Row(
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      salat.isSoftFajrCached
+                                          ? s.pick(
+                                              'Gentle morning volume • Offline Ready',
+                                              'صوت هادئ للفجر • جاهز دون إنترنت',
+                                            )
+                                          : s.pick(
+                                              'Gentle morning volume at Fajr',
+                                              'نبرة هادئة ومريحة لصلاة الفجر',
+                                            ),
+                                      style: TextStyle(
+                                        color: p.textSecondary,
+                                        fontSize: 11.5,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              activeThumbColor: p.emerald,
+                              value: salat.softFajrAdhan,
+                              onChanged: (v) {
+                                HapticFeedback.selectionClick();
+                                salat.setSoftFajrAdhan(v);
+                              },
+                            ),
+                            if (salat.softFajrAdhan)
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: OutlinedButton.icon(
+                                        key: const Key('salat-preview-soft-fajr'),
+                                        onPressed: () {
+                                          HapticFeedback.lightImpact();
+                                          salat.previewMuezzin(
+                                            salat.muezzin,
+                                            isFajrSoft: true,
+                                          );
+                                        },
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: p.gold,
+                                          side: BorderSide(
+                                            color: p.gold.withValues(alpha: 0.4),
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 8,
+                                          ),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.play_arrow_rounded,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          s.pick(
+                                            'Preview Fajr Adhan',
+                                            'معاينة أذان الفجر',
+                                          ),
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    if (!salat.isSoftFajrCached)
+                                      OutlinedButton.icon(
+                                        onPressed: salat.isDownloadingAudioFile(
+                                                AdhanMuezzin.fajrSoftFileName,
+                                              )
+                                            ? null
+                                            : () {
+                                                HapticFeedback.lightImpact();
+                                                salat.cacheSoftFajrAudio();
+                                              },
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: p.emerald,
+                                          side: BorderSide(
+                                            color: p.emerald.withValues(
+                                              alpha: 0.4,
+                                            ),
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 8,
+                                          ),
+                                        ),
+                                        icon: salat.isDownloadingAudioFile(
+                                                AdhanMuezzin.fajrSoftFileName,
+                                              )
+                                            ? SizedBox(
+                                                width: 14,
+                                                height: 14,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                  color: p.emerald,
+                                                ),
+                                              )
+                                            : const Icon(
+                                                Icons.download_rounded,
+                                                size: 16,
+                                              ),
+                                        label: Text(
+                                          s.pick('Save', 'حفظ'),
+                                          style: const TextStyle(fontSize: 12),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+
                     // Adhan Sound, Fine-Tune & Calculation Settings
                     Text(
                       s.pick('Adhan & Calculation', 'الأذان وطريقة الحساب'),
@@ -594,42 +784,43 @@ class _SalatScreenState extends State<SalatScreen> with WidgetsBindingObserver {
                     ),
                     const SizedBox(height: 10),
                     GlassCard(
+                      blur: 0,
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: Material(
                         type: MaterialType.transparency,
                         child: Column(
                           children: [
                             SwitchListTile(
-                            secondary: Icon(
-                              Icons.volume_up_rounded,
-                              color: p.emerald,
-                            ),
-                            title: Text(
-                              s.pick('Play Adhan Sound', 'تشغيل صوت الأذان'),
-                              style: TextStyle(
-                                color: p.textPrimary,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14.5,
+                              secondary: Icon(
+                                Icons.volume_up_rounded,
+                                color: p.emerald,
                               ),
-                            ),
-                            subtitle: Text(
-                              s.pick(
-                                'Makkah Adhan at prayer time (chime for pre-alerts)',
-                                'أذان مكة وقت الصلاة (نغمة خفيفة للتنبيه المسبق)',
+                              title: Text(
+                                s.pick('Play Adhan Sound', 'تشغيل صوت الأذان'),
+                                style: TextStyle(
+                                  color: p.textPrimary,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14.5,
+                                ),
                               ),
-                              style: TextStyle(
-                                color: p.textSecondary,
-                                fontSize: 12,
+                              subtitle: Text(
+                                s.pick(
+                                  '${salat.muezzin.nameEn} at prayer time (chime for pre-alerts)',
+                                  '${salat.muezzin.nameAr} وقت الصلاة (نغمة خفيفة للتنبيه المسبق)',
+                                ),
+                                style: TextStyle(
+                                  color: p.textSecondary,
+                                  fontSize: 12,
+                                ),
                               ),
+                              activeThumbColor: p.emerald,
+                              value: salat.playAdhanSound,
+                              onChanged: (v) {
+                                HapticFeedback.selectionClick();
+                                salat.setPlayAdhanSound(v);
+                              },
                             ),
-                            activeThumbColor: p.emerald,
-                            value: salat.playAdhanSound,
-                            onChanged: (v) {
-                              HapticFeedback.selectionClick();
-                              salat.setPlayAdhanSound(v);
-                            },
-                          ),
-                          Divider(height: 1, color: p.divider),
+                            Divider(height: 1, color: p.divider),
                           // Time Fine-Tune (±10 min)
                           Padding(
                             padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
@@ -1388,3 +1579,148 @@ class _CityPickerSheetState extends State<_CityPickerSheet> {
     );
   }
 }
+
+class _MuezzinVoiceTile extends StatelessWidget {
+  const _MuezzinVoiceTile({
+    super.key,
+    required this.voice,
+    required this.selected,
+    required this.cached,
+    required this.downloading,
+    required this.palette,
+    required this.strings,
+    required this.onSelect,
+    required this.onPreview,
+    required this.onCacheOffline,
+  });
+
+  final AdhanMuezzin voice;
+  final bool selected;
+  final bool cached;
+  final bool downloading;
+  final SakinahColors palette;
+  final AppStrings strings;
+  final VoidCallback onSelect;
+  final VoidCallback onPreview;
+  final VoidCallback onCacheOffline;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = palette;
+    final s = strings;
+    return InkWell(
+      onTap: onSelect,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: selected
+                    ? p.emerald.withValues(alpha: p.isDark ? 0.22 : 0.16)
+                    : p.surfaceElevated.withValues(alpha: 0.7),
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(
+                  color: selected ? p.emerald : p.glassBorder,
+                ),
+              ),
+              child: Icon(
+                selected
+                    ? Icons.check_circle_rounded
+                    : Icons.record_voice_over_rounded,
+                color: selected ? p.emerald : p.textSecondary,
+                size: 19,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    s.isArabic ? voice.nameAr : voice.nameEn,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: p.textPrimary,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          s.isArabic ? voice.subtitleAr : voice.subtitleEn,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: p.textSecondary,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      ),
+                      if (cached) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: p.emerald.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: Text(
+                            s.pick('Offline', 'محلي'),
+                            style: TextStyle(
+                              color: p.emerald,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: s.pick('Preview voice', 'معاينة الصوت'),
+              onPressed: onPreview,
+              icon: Icon(
+                Icons.play_circle_outline_rounded,
+                color: p.emerald,
+                size: 23,
+              ),
+            ),
+            if (!cached)
+              IconButton(
+                tooltip: s.pick('Save offline', 'حفظ دون إنترنت'),
+                onPressed: downloading ? null : onCacheOffline,
+                icon: downloading
+                    ? SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: p.gold,
+                        ),
+                      )
+                    : Icon(
+                        Icons.download_for_offline_outlined,
+                        color: p.textSecondary,
+                        size: 22,
+                      ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+

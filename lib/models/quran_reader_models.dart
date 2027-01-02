@@ -26,7 +26,7 @@ class ReaderReciter {
 }
 
 /// Persisted reading & listening checkpoint so reopening Quran Read restores
-/// the exact Surah, verse, scroll offset, reciter, and audio position.
+/// the exact Surah, verse, scroll offset, reciter, playback speed, and audio position.
 @immutable
 class ReaderBookmark {
   const ReaderBookmark({
@@ -37,6 +37,7 @@ class ReaderBookmark {
     this.positionMs = 0,
     this.fontSize = 27.0,
     this.syncOffsetMs = 75,
+    this.playbackSpeed = 1.0,
   });
 
   final int surahNumber;
@@ -49,6 +50,9 @@ class ReaderBookmark {
   /// Millisecond lead compensation for Android MediaPlayer / speaker latency.
   final int syncOffsetMs;
 
+  /// Recitation playback rate (`0.75`, `1.0`, or `1.25`).
+  final double playbackSpeed;
+
   ReaderBookmark copyWith({
     int? surahNumber,
     String? reciterId,
@@ -57,6 +61,7 @@ class ReaderBookmark {
     int? positionMs,
     double? fontSize,
     int? syncOffsetMs,
+    double? playbackSpeed,
   }) {
     return ReaderBookmark(
       surahNumber: surahNumber ?? this.surahNumber,
@@ -66,6 +71,7 @@ class ReaderBookmark {
       positionMs: positionMs ?? this.positionMs,
       fontSize: fontSize ?? this.fontSize,
       syncOffsetMs: syncOffsetMs ?? this.syncOffsetMs,
+      playbackSpeed: playbackSpeed ?? this.playbackSpeed,
     );
   }
 }
@@ -247,15 +253,17 @@ class SyncedSurahData {
     );
   }
 
+  /// Returns the timing window for a specific verse if available.
+  VerseTiming? timingForVerse(int verseNumber) {
+    for (final t in timings) {
+      if (t.verseNumber == verseNumber) return t;
+    }
+    return null;
+  }
+
   /// Returns the audio start offset (ms) for a specific verse and optional word.
   int? startMsFor(int verseNumber, {int? wordPosition}) {
-    VerseTiming? timing;
-    for (final t in timings) {
-      if (t.verseNumber == verseNumber) {
-        timing = t;
-        break;
-      }
-    }
+    final timing = timingForVerse(verseNumber);
     if (timing == null) return null;
     if (wordPosition != null && timing.segments.isNotEmpty) {
       for (final seg in timing.segments) {
@@ -265,6 +273,127 @@ class SyncedSurahData {
       }
     }
     return timing.startMs;
+  }
+}
+
+/// Supported Hifz Ayah repetition modes in Quran Read.
+enum HifzLoopMode {
+  off(repeatCount: 0, labelEn: 'Loop Off', shortLabel: 'Off', labelAr: 'بدون تكرار'),
+  x3(repeatCount: 3, labelEn: 'Repeat 3×', shortLabel: '3×', labelAr: 'تكرار ٣×'),
+  x5(repeatCount: 5, labelEn: 'Repeat 5×', shortLabel: '5×', labelAr: 'تكرار ٥×'),
+  infinite(repeatCount: -1, labelEn: 'Loop ∞', shortLabel: '∞', labelAr: 'تكرار ∞');
+
+  const HifzLoopMode({
+    required this.repeatCount,
+    required this.labelEn,
+    required this.shortLabel,
+    required this.labelAr,
+  });
+
+  final int repeatCount;
+  final String labelEn;
+  final String shortLabel;
+  final String labelAr;
+
+  bool get isActive => this != HifzLoopMode.off;
+
+  HifzLoopMode next() => switch (this) {
+    HifzLoopMode.off => HifzLoopMode.x3,
+    HifzLoopMode.x3 => HifzLoopMode.x5,
+    HifzLoopMode.x5 => HifzLoopMode.infinite,
+    HifzLoopMode.infinite => HifzLoopMode.off,
+  };
+}
+
+/// Result emitted by [HifzAyahLoopController.onPosition].
+@immutable
+class HifzLoopAction {
+  const HifzLoopAction._({
+    required this.shouldSeekBack,
+    this.seekTargetMs,
+    this.advancedToVerse,
+  });
+
+  static const none = HifzLoopAction._(shouldSeekBack: false);
+
+  factory HifzLoopAction.repeatVerse(int startMs) => HifzLoopAction._(
+    shouldSeekBack: true,
+    seekTargetMs: startMs,
+  );
+
+  factory HifzLoopAction.advanceVerse(int nextVerse) => HifzLoopAction._(
+    shouldSeekBack: false,
+    advancedToVerse: nextVerse,
+  );
+
+  final bool shouldSeekBack;
+  final int? seekTargetMs;
+  final int? advancedToVerse;
+}
+
+/// Deterministic Hifz Ayah repetition state machine (`3× / 5× / ∞`).
+class HifzAyahLoopController {
+  HifzLoopMode _mode = HifzLoopMode.off;
+  int? _lockedVerse;
+  int _completedRepeats = 0;
+
+  HifzLoopMode get mode => _mode;
+  int? get lockedVerse => _lockedVerse;
+  int get completedRepeats => _completedRepeats;
+
+  void setMode(HifzLoopMode nextMode, {required int activeVerse}) {
+    _mode = nextMode;
+    _completedRepeats = 0;
+    _lockedVerse = nextMode.isActive ? activeVerse : null;
+  }
+
+  void lockVerse(int verseNumber) {
+    _lockedVerse = verseNumber;
+    _completedRepeats = 0;
+  }
+
+  void reset() {
+    _completedRepeats = 0;
+    if (!_mode.isActive) {
+      _lockedVerse = null;
+    }
+  }
+
+  /// Evaluates the current audio timestamp against the locked Ayah's end boundary.
+  HifzLoopAction onPosition(int positionMs, SyncedSurahData data) {
+    if (!_mode.isActive) return HifzLoopAction.none;
+    final verseNum = _lockedVerse;
+    if (verseNum == null) return HifzLoopAction.none;
+    final timing = data.timingForVerse(verseNum);
+    if (timing == null || timing.endMs <= timing.startMs) {
+      return HifzLoopAction.none;
+    }
+
+    // Trigger slightly before boundary so the next verse's opening syllable doesn't bleed in.
+    final triggerBoundary = timing.endMs - 65;
+    if (positionMs < triggerBoundary) return HifzLoopAction.none;
+
+    if (_mode == HifzLoopMode.infinite) {
+      _completedRepeats += 1;
+      return HifzLoopAction.repeatVerse(timing.startMs);
+    }
+
+    final finishedPass = _completedRepeats + 1;
+    if (finishedPass < _mode.repeatCount) {
+      _completedRepeats = finishedPass;
+      return HifzLoopAction.repeatVerse(timing.startMs);
+    }
+
+    // Completed all target repeats for this Ayah -> advance Hifz lock to next Ayah!
+    _completedRepeats = 0;
+    final nextVerse = verseNum + 1;
+    if (nextVerse <= data.verses.length) {
+      _lockedVerse = nextVerse;
+      return HifzLoopAction.advanceVerse(nextVerse);
+    }
+    _mode = HifzLoopMode.off;
+    _lockedVerse = null;
+    return HifzLoopAction.none;
   }
 }
 

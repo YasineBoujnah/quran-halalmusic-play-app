@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { syncAppUserAndEntitlement } from '@/lib/data-store';
+import type { KhatmahProgressPayload } from '@/lib/types';
 
 export async function POST(req: NextRequest) {
   try {
     const body = (await req.json()) as {
       idToken?: string;
       email?: string;
+      khatmah?: Partial<KhatmahProgressPayload>;
     };
 
     const hasToken = typeof body.idToken === 'string' && body.idToken.trim().length > 20;
@@ -20,6 +22,7 @@ export async function POST(req: NextRequest) {
     const result = await syncAppUserAndEntitlement({
       idToken: body.idToken,
       email: body.email,
+      khatmah: body.khatmah,
     });
     return NextResponse.json(result, { status: result.ok ? 200 : 503 });
   } catch {

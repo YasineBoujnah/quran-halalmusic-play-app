@@ -199,7 +199,10 @@ object AdhanPlayer {
         prayerNameAr: String = "",
         formattedTime: String = "",
         cityName: String = "",
-        language: String = "en"
+        language: String = "en",
+        adhanUrl: String = ADHAN_URL,
+        adhanFile: String = ADHAN_FILE,
+        softVolume: Boolean = false
     ) {
         ensureChannel(context)
         wakeScreenBriefly(context)
@@ -274,24 +277,60 @@ object AdhanPlayer {
         if (isPreAlert) {
             playSystemTone(context, isPreAlert = true)
         } else {
-            playAdhanAudio(context)
+            playAdhanAudio(
+                context = context,
+                audioUrl = adhanUrl.ifBlank { ADHAN_URL },
+                fileName = sanitizeFileName(adhanFile),
+                softVolume = softVolume
+            )
         }
     }
 
-    fun playAdhanAudio(context: Context) {
+    private fun sanitizeFileName(raw: String): String {
+        val cleaned = raw.trim().replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        return if (cleaned.endsWith(".mp3") && cleaned.length >= 6) cleaned else ADHAN_FILE
+    }
+
+    fun getCachedAdhanFiles(context: Context, fileNames: List<String>): Map<String, Boolean> {
+        val dir = context.applicationContext.filesDir
+        val result = HashMap<String, Boolean>()
+        for (raw in fileNames) {
+            val safe = sanitizeFileName(raw)
+            val file = File(dir, safe)
+            result[raw] = file.exists() && file.length() >= 8_000L
+        }
+        return result
+    }
+
+    fun cacheAudioFile(context: Context, audioUrl: String, fileName: String): Boolean {
+        val safe = sanitizeFileName(fileName)
+        val target = File(context.applicationContext.filesDir, safe)
+        if (target.exists() && target.length() >= 8_000L) return true
+        downloadAdhan(target, audioUrl.ifBlank { ADHAN_URL })
+        return target.exists() && target.length() >= 8_000L
+    }
+
+    fun playAdhanAudio(
+        context: Context,
+        audioUrl: String = ADHAN_URL,
+        fileName: String = ADHAN_FILE,
+        softVolume: Boolean = false
+    ) {
         stopAudioOnly()
         val appContext = context.applicationContext
         registerHardwareStopReceiver(appContext)
         Thread {
-            val cachedFile = File(appContext.filesDir, ADHAN_FILE)
+            val safeName = sanitizeFileName(fileName)
+            val cachedFile = File(appContext.filesDir, safeName)
+            val fallbackMakkah = File(appContext.filesDir, ADHAN_FILE)
             try {
                 if (!cachedFile.exists() || cachedFile.length() < 8_000L) {
-                    downloadAdhan(cachedFile)
+                    downloadAdhan(cachedFile, audioUrl.ifBlank { ADHAN_URL })
                 }
-                val uri = if (cachedFile.exists() && cachedFile.length() >= 8_000L) {
-                    Uri.fromFile(cachedFile)
-                } else {
-                    defaultRingtoneUri(isPreAlert = false)
+                val uri = when {
+                    cachedFile.exists() && cachedFile.length() >= 8_000L -> Uri.fromFile(cachedFile)
+                    fallbackMakkah.exists() && fallbackMakkah.length() >= 8_000L -> Uri.fromFile(fallbackMakkah)
+                    else -> defaultRingtoneUri(isPreAlert = false)
                 }
                 val player = MediaPlayer().apply {
                     setAudioAttributes(
@@ -302,6 +341,9 @@ object AdhanPlayer {
                     )
                     setWakeMode(appContext, PowerManager.PARTIAL_WAKE_LOCK)
                     setDataSource(appContext, uri)
+                    if (softVolume) {
+                        setVolume(0.62f, 0.62f)
+                    }
                     setOnCompletionListener { mp ->
                         mp.release()
                         if (mediaPlayer === mp) {
@@ -327,13 +369,13 @@ object AdhanPlayer {
         }.start()
     }
 
-    private fun downloadAdhan(target: File) {
+    private fun downloadAdhan(target: File, url: String = ADHAN_URL) {
         var conn: HttpURLConnection? = null
         try {
             val tmp = File(target.parentFile, "${target.name}.tmp")
-            conn = (URL(ADHAN_URL).openConnection() as HttpURLConnection).apply {
+            conn = (URL(url).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 8_000
-                readTimeout = 15_000
+                readTimeout = 20_000
                 instanceFollowRedirects = true
             }
             if (conn.responseCode in 200..299) {
@@ -452,7 +494,10 @@ object AdhanPlayer {
                 prayerNameAr = item.optString("prayerNameAr", ""),
                 formattedTime = item.optString("formattedTime", ""),
                 cityName = item.optString("cityName", ""),
-                language = item.optString("language", "en")
+                language = item.optString("language", "en"),
+                adhanUrl = item.optString("adhanUrl", ADHAN_URL),
+                adhanFile = item.optString("adhanFile", ADHAN_FILE),
+                softVolume = item.optBoolean("softVolume", false)
             )
         }
     }
@@ -470,7 +515,10 @@ object AdhanPlayer {
         prayerNameAr: String,
         formattedTime: String,
         cityName: String,
-        language: String
+        language: String,
+        adhanUrl: String = ADHAN_URL,
+        adhanFile: String = ADHAN_FILE,
+        softVolume: Boolean = false
     ) {
         val fireIntent = Intent(context, AdhanAlarmReceiver::class.java).apply {
             action = ACTION_FIRE
@@ -485,6 +533,9 @@ object AdhanPlayer {
             putExtra("formattedTime", formattedTime)
             putExtra("cityName", cityName)
             putExtra("language", language)
+            putExtra("adhanUrl", adhanUrl)
+            putExtra("adhanFile", adhanFile)
+            putExtra("softVolume", softVolume)
         }
         val firePending = PendingIntent.getBroadcast(
             context,
@@ -546,7 +597,10 @@ object AdhanPlayer {
         prayerNameAr: String,
         formattedTime: String,
         cityName: String,
-        language: String
+        language: String,
+        adhanUrl: String = ADHAN_URL,
+        adhanFile: String = ADHAN_FILE,
+        softVolume: Boolean = false
     ) {
         if (id < 4100 || id > 4104) return
         val now = System.currentTimeMillis()
@@ -596,6 +650,9 @@ object AdhanPlayer {
                 put("formattedTime", formattedTime)
                 put("cityName", cityName)
                 put("language", language)
+                put("adhanUrl", adhanUrl)
+                put("adhanFile", adhanFile)
+                put("softVolume", softVolume)
             }
             updatedArray.put(fallbackObj)
         }
@@ -615,7 +672,10 @@ object AdhanPlayer {
             prayerNameAr = prayerNameAr,
             formattedTime = formattedTime,
             cityName = cityName,
-            language = language
+            language = language,
+            adhanUrl = adhanUrl,
+            adhanFile = adhanFile,
+            softVolume = softVolume
         )
     }
 
@@ -628,7 +688,10 @@ object AdhanPlayer {
         prayerNameAr: String,
         formattedTime: String,
         cityName: String,
-        language: String
+        language: String,
+        adhanUrl: String = ADHAN_URL,
+        adhanFile: String = ADHAN_FILE,
+        softVolume: Boolean = false
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val safeDelayMs = delaySeconds.coerceIn(2, 60) * 1_000L
@@ -646,7 +709,10 @@ object AdhanPlayer {
             prayerNameAr = prayerNameAr,
             formattedTime = formattedTime,
             cityName = cityName,
-            language = language
+            language = language,
+            adhanUrl = adhanUrl,
+            adhanFile = adhanFile,
+            softVolume = softVolume
         )
     }
 
@@ -729,6 +795,9 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                 val formattedTime = intent.getStringExtra("formattedTime") ?: ""
                 val cityName = intent.getStringExtra("cityName") ?: ""
                 val language = intent.getStringExtra("language") ?: "en"
+                val adhanUrl = intent.getStringExtra("adhanUrl") ?: ""
+                val adhanFile = intent.getStringExtra("adhanFile") ?: ""
+                val softVolume = intent.getBooleanExtra("softVolume", false)
 
                 AdhanPlayer.showNotificationAndPlay(
                     context = context,
@@ -741,7 +810,10 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     prayerNameAr = prayerNameAr,
                     formattedTime = formattedTime,
                     cityName = cityName,
-                    language = language
+                    language = language,
+                    adhanUrl = adhanUrl,
+                    adhanFile = adhanFile,
+                    softVolume = softVolume
                 )
                 AdhanPlayer.scheduleNextOccurrenceIfMissing(
                     context = context,
@@ -755,8 +827,12 @@ class AdhanAlarmReceiver : BroadcastReceiver() {
                     prayerNameAr = prayerNameAr,
                     formattedTime = formattedTime,
                     cityName = cityName,
-                    language = language
+                    language = language,
+                    adhanUrl = adhanUrl,
+                    adhanFile = adhanFile,
+                    softVolume = softVolume
                 )
+                SakinahPrayerWidgetProvider.refreshAll(context)
             }
         }
     }
@@ -766,6 +842,7 @@ class AdhanBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
             AdhanPlayer.rescheduleFromPrefs(context)
+            SakinahPrayerWidgetProvider.refreshAll(context)
         }
     }
 }

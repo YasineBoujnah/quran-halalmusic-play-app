@@ -28,6 +28,20 @@ export interface AppSyncEntitlement {
   renewsAt?: string;
 }
 
+export interface KhatmahProgressPayload {
+  goalType: 'minutes' | 'hizb';
+  dailyMinutesGoal: number;
+  dailyHizbGoal: number;
+  todayDateKey: string;
+  todaySeconds: number;
+  todayVersesRead: number;
+  longestStreakDays: number;
+  khatmahCount: number;
+  completedSurahs: number[];
+  activeDateKeys: string[];
+  updatedAt: string;
+}
+
 export interface AppSyncResponse {
   ok: boolean;
   synced: boolean;
@@ -39,6 +53,7 @@ export interface AppSyncResponse {
     photoUrl?: string;
   };
   subscription: AppSyncEntitlement;
+  khatmah?: KhatmahProgressPayload;
 }
 
 export interface AdminSubscriptionRecord {

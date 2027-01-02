@@ -5,11 +5,13 @@ import 'package:audio_service/audio_service.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 
+import '../data/quran_juz_catalog.dart';
 import '../models/audio_models.dart';
 import 'ad_service.dart';
 import 'background_audio_handler.dart';
 import 'download_access_service.dart';
 import 'download_service.dart';
+import 'khatmah_streak_service.dart';
 import 'storage_service.dart';
 
 enum PlayerRepeatMode { off, all, one }
@@ -94,6 +96,7 @@ class AudioPlayerService extends ChangeNotifier {
     this.downloads,
     this.ads,
     this.downloadAccess,
+    this.khatmah,
     this.enableBackgroundService = true,
   }) : _backend = backend ?? AudioplayersBackend() {
     _subscriptions.addAll([
@@ -106,8 +109,23 @@ class AudioPlayerService extends ChangeNotifier {
           _saveCheckpoint();
         }
         if ((secs - _lastSyncedSecond).abs() >= 1) {
+          final prevSec = _lastSyncedSecond;
           _lastSyncedSecond = secs;
           _syncBackground();
+          if (khatmah != null &&
+              isPlaying &&
+              currentTrack?.kind == AudioKind.quran &&
+              prevSec >= 0) {
+            final delta = secs - prevSec;
+            if (delta > 0 && delta <= 5) {
+              _khatmahPendingSeconds += delta;
+              if (_khatmahPendingSeconds >= 15) {
+                final flush = _khatmahPendingSeconds;
+                _khatmahPendingSeconds = 0;
+                unawaited(khatmah!.recordActivitySeconds(flush));
+              }
+            }
+          }
         }
       }),
       _backend.onDurationChanged.listen((dur) {
@@ -119,6 +137,10 @@ class AudioPlayerService extends ChangeNotifier {
         _playerState = state;
         if (state == PlayerState.playing) {
           _isBuffering = false;
+        } else if (_khatmahPendingSeconds > 0 && khatmah != null) {
+          final flush = _khatmahPendingSeconds;
+          _khatmahPendingSeconds = 0;
+          unawaited(khatmah!.recordActivitySeconds(flush));
         }
         _syncBackground();
         notifyListeners();
@@ -132,12 +154,14 @@ class AudioPlayerService extends ChangeNotifier {
   final DownloadService? downloads;
   final AdService? ads;
   final DownloadAccessService? downloadAccess;
+  final KhatmahStreakService? khatmah;
   final bool enableBackgroundService;
   final List<StreamSubscription<dynamic>> _subscriptions = [];
   final Random _random = Random();
   NoorifyAudioHandler? _bgHandler;
   int _lastSyncedSecond = -1;
   int _lastCheckpointSecond = -10;
+  int _khatmahPendingSeconds = 0;
   bool _playingOfflineFile = false;
   bool _restoredNeedsStart = false;
   bool _pendingAdBreak = false;
@@ -536,6 +560,19 @@ class AudioPlayerService extends ChangeNotifier {
     if (completedTrack != null) {
       _lastCompletedTrack = completedTrack;
       await storage?.recordCompleted(completedTrack);
+      if (khatmah != null && completedTrack.kind == AudioKind.quran) {
+        if (_khatmahPendingSeconds > 0) {
+          final flush = _khatmahPendingSeconds;
+          _khatmahPendingSeconds = 0;
+          await khatmah!.recordActivitySeconds(flush);
+        }
+        final surahNumber = QuranJuzCatalog.parseSurahNumberFromTrackId(
+          completedTrack.id,
+        );
+        if (surahNumber != null) {
+          await khatmah!.markSurahCompleted(surahNumber);
+        }
+      }
     }
     if (_stopAfterCurrent) {
       _stopAfterCurrent = false;

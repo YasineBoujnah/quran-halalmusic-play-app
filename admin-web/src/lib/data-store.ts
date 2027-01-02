@@ -17,6 +17,7 @@ import type {
   AppSyncEntitlement,
   AppSyncResponse,
   DataMode,
+  KhatmahProgressPayload,
   LiveHealthCheck,
   SubscriptionPlan,
   SubscriptionStatus,
@@ -668,9 +669,110 @@ async function lookupActiveEntitlement(
  * Syncs a real Sakinah mobile user into Firebase Auth + Firestore (`sakinahUsers`)
  * when a Google ID token is verified, and returns their real subscription status.
  */
+function sanitizeKhatmahPayload(
+  raw: Partial<KhatmahProgressPayload> | undefined | null,
+): KhatmahProgressPayload | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const surahs = Array.isArray(raw.completedSurahs)
+    ? Array.from(
+        new Set(
+          raw.completedSurahs
+            .map((n) => Number(n))
+            .filter((n) => Number.isInteger(n) && n >= 1 && n <= 114),
+        ),
+      ).sort((a, b) => a - b)
+    : [];
+  const dates = Array.isArray(raw.activeDateKeys)
+    ? Array.from(
+        new Set(
+          raw.activeDateKeys
+            .map((d) => String(d).trim())
+            .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)),
+        ),
+      )
+        .sort()
+        .slice(-400)
+    : [];
+
+  return {
+    goalType: raw.goalType === 'hizb' ? 'hizb' : 'minutes',
+    dailyMinutesGoal: Math.min(180, Math.max(5, Number(raw.dailyMinutesGoal) || 10)),
+    dailyHizbGoal: Math.min(10, Math.max(1, Number(raw.dailyHizbGoal) || 1)),
+    todayDateKey:
+      typeof raw.todayDateKey === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw.todayDateKey)
+        ? raw.todayDateKey
+        : '',
+    todaySeconds: Math.max(0, Math.floor(Number(raw.todaySeconds) || 0)),
+    todayVersesRead: Math.max(0, Math.floor(Number(raw.todayVersesRead) || 0)),
+    longestStreakDays: Math.max(0, Math.floor(Number(raw.longestStreakDays) || 0)),
+    khatmahCount: Math.max(0, Math.floor(Number(raw.khatmahCount) || 0)),
+    completedSurahs: surahs,
+    activeDateKeys: dates,
+    updatedAt:
+      typeof raw.updatedAt === 'string' && !Number.isNaN(Date.parse(raw.updatedAt))
+        ? raw.updatedAt
+        : new Date().toISOString(),
+  };
+}
+
+export function mergeKhatmahProgress(
+  existingRaw: Partial<KhatmahProgressPayload> | undefined | null,
+  incomingRaw: Partial<KhatmahProgressPayload> | undefined | null,
+): KhatmahProgressPayload | undefined {
+  const existing = sanitizeKhatmahPayload(existingRaw);
+  const incoming = sanitizeKhatmahPayload(incomingRaw);
+  if (!existing && !incoming) return undefined;
+  if (!existing) return incoming;
+  if (!incoming) return existing;
+
+  const incomingNewer = Date.parse(incoming.updatedAt) >= Date.parse(existing.updatedAt);
+  const preferred = incomingNewer ? incoming : existing;
+
+  const completedSurahs = Array.from(
+    new Set([...existing.completedSurahs, ...incoming.completedSurahs]),
+  ).sort((a, b) => a - b);
+  const activeDateKeys = Array.from(
+    new Set([...existing.activeDateKeys, ...incoming.activeDateKeys]),
+  )
+    .sort()
+    .slice(-400);
+
+  const sameToday =
+    existing.todayDateKey && existing.todayDateKey === incoming.todayDateKey;
+  const todayDateKey =
+    incoming.todayDateKey >= existing.todayDateKey
+      ? incoming.todayDateKey
+      : existing.todayDateKey;
+  const todaySeconds = sameToday
+    ? Math.max(existing.todaySeconds, incoming.todaySeconds)
+    : incoming.todayDateKey >= existing.todayDateKey
+      ? incoming.todaySeconds
+      : existing.todaySeconds;
+  const todayVersesRead = sameToday
+    ? Math.max(existing.todayVersesRead, incoming.todayVersesRead)
+    : incoming.todayDateKey >= existing.todayDateKey
+      ? incoming.todayVersesRead
+      : existing.todayVersesRead;
+
+  return {
+    goalType: preferred.goalType,
+    dailyMinutesGoal: preferred.dailyMinutesGoal,
+    dailyHizbGoal: preferred.dailyHizbGoal,
+    todayDateKey,
+    todaySeconds,
+    todayVersesRead,
+    longestStreakDays: Math.max(existing.longestStreakDays, incoming.longestStreakDays),
+    khatmahCount: Math.max(existing.khatmahCount, incoming.khatmahCount),
+    completedSurahs,
+    activeDateKeys,
+    updatedAt: incomingNewer ? incoming.updatedAt : existing.updatedAt,
+  };
+}
+
 export async function syncAppUserAndEntitlement(params: {
   idToken?: string;
   email?: string;
+  khatmah?: Partial<KhatmahProgressPayload>;
 }): Promise<AppSyncResponse> {
   const firebaseApp = getFirebaseAdminApp();
   if (!firebaseApp) {
@@ -680,7 +782,7 @@ export async function syncAppUserAndEntitlement(params: {
   const auth = getAuth(firebaseApp);
   const db = getFirestore(firebaseApp);
 
-  // Path 1: Verified Google ID token -> full account upsert + live entitlement
+  // Path 1: Verified Google ID token -> full account upsert + live entitlement + Khatmah merge
   if (params.idToken && params.idToken.trim().length > 20) {
     const verified = await verifyGoogleIdToken(params.idToken.trim());
     if (verified) {
@@ -708,6 +810,14 @@ export async function syncAppUserAndEntitlement(params: {
 
       const profileRef = db.collection('sakinahUsers').doc(userRecord.uid);
       const existingProfile = await profileRef.get();
+      const existingData = existingProfile.data() as
+        | { khatmah?: Partial<KhatmahProgressPayload> }
+        | undefined;
+      const mergedKhatmah = mergeKhatmahProgress(
+        existingData?.khatmah,
+        params.khatmah,
+      );
+
       await profileRef.set(
         {
           uid: userRecord.uid,
@@ -717,6 +827,7 @@ export async function syncAppUserAndEntitlement(params: {
           provider: 'google',
           status: userRecord.disabled ? 'suspended' : 'active',
           lastActiveAt: FieldValue.serverTimestamp(),
+          ...(mergedKhatmah ? { khatmah: mergedKhatmah } : {}),
           ...(existingProfile.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
         },
         { merge: true },
@@ -779,11 +890,12 @@ export async function syncAppUserAndEntitlement(params: {
           photoUrl: userRecord.photoURL || verified.photoUrl,
         },
         subscription,
+        ...(mergedKhatmah ? { khatmah: mergedKhatmah } : {}),
       };
     }
   }
 
-  // Path 2: Read-only entitlement check by email (never creates/modifies accounts)
+  // Path 2: Read-only entitlement & Khatmah check by email (never creates/modifies accounts)
   const fallbackEmail = params.email?.trim().toLowerCase() ?? '';
   if (!fallbackEmail || !fallbackEmail.includes('@')) {
     return { ok: false, synced: false, suspended: false, subscription: { active: false } };
@@ -803,11 +915,25 @@ export async function syncAppUserAndEntitlement(params: {
     return { ok: true, synced: false, suspended: true, subscription: { active: false } };
   }
 
+  let existingKhatmah: KhatmahProgressPayload | undefined;
+  if (uid) {
+    try {
+      const profileSnap = await db.collection('sakinahUsers').doc(uid).get();
+      const data = profileSnap.data() as
+        | { khatmah?: Partial<KhatmahProgressPayload> }
+        | undefined;
+      existingKhatmah = sanitizeKhatmahPayload(data?.khatmah);
+    } catch {
+      // Non-fatal read error
+    }
+  }
+
   const subscription = await lookupActiveEntitlement(db, fallbackEmail, uid);
   return {
     ok: true,
     synced: false,
     suspended: false,
     subscription,
+    ...(existingKhatmah ? { khatmah: existingKhatmah } : {}),
   };
 }

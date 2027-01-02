@@ -10,13 +10,16 @@ import '../services/audio_player_service.dart';
 import '../services/auth_sync_service.dart';
 import '../services/catalog_provider.dart';
 import '../services/download_access_service.dart';
+import '../services/khatmah_streak_service.dart';
 import '../services/quran_reader_service.dart';
 import '../services/salat_service.dart';
 import '../services/settings_service.dart';
 import '../services/storage_service.dart';
+import '../services/update_check_service.dart';
 import '../widgets/artwork_tile.dart';
 import '../widgets/daily_verse_card.dart';
 import '../widgets/glass_surface.dart';
+import '../widgets/khatmah_streak_card.dart';
 import '../widgets/share_app_sheet.dart';
 import '../widgets/sleep_timer_sheet.dart';
 import '../widgets/user_avatar.dart';
@@ -131,6 +134,26 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  UpdateCheckService? _maybeUpdateCheck(BuildContext context) {
+    try {
+      return Provider.of<UpdateCheckService>(context);
+    } on ProviderNotFoundException {
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  KhatmahStreakService? _maybeKhatmah(BuildContext context) {
+    try {
+      return Provider.of<KhatmahStreakService>(context);
+    } on ProviderNotFoundException {
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   String _formatCountdown(DateTime target, AppStrings s) {
     final diff = target.difference(DateTime.now());
     if (diff.isNegative) return '';
@@ -161,6 +184,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
     final salat = _maybeSalat(context);
     final settings = _maybeSettings(context);
+    final updater = _maybeUpdateCheck(context);
+    final khatmah = _maybeKhatmah(context);
     final nextPrayer = salat?.nextPrayer;
 
     final showQuran = _filter == HomeFilter.all || _filter == HomeFilter.quran;
@@ -432,6 +457,106 @@ class _HomeScreenState extends State<HomeScreen> {
                       ],
                     ),
                     const SizedBox(height: 14),
+
+                    // 1-tap In-App Update Banner when a newer GitHub Release is available
+                    if (updater != null &&
+                        updater.shouldShowBanner &&
+                        updater.availableUpdate != null) ...[
+                      GlassCard(
+                        key: const Key('home-update-banner'),
+                        blur: 0,
+                        borderRadius: 18,
+                        borderColor: p.gold.withValues(alpha: 0.6),
+                        fillColor: p.gold.withValues(
+                          alpha: p.isDark ? 0.16 : 0.12,
+                        ),
+                        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: p.gold.withValues(alpha: 0.22),
+                                borderRadius: BorderRadius.circular(11),
+                              ),
+                              child: Icon(
+                                Icons.system_update_rounded,
+                                color: p.isDark ? p.goldSoft : p.gold,
+                                size: 19,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    s.pick(
+                                      'New Sakinah Update Available',
+                                      'تحديث جديد لسكينة متاح الآن',
+                                    ),
+                                    style: TextStyle(
+                                      color: p.textPrimary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    s.pick(
+                                      'Version ${updater.availableUpdate!.latestVersion} is ready to install',
+                                      'الإصدار ${updater.availableUpdate!.latestVersion} جاهز للتثبيت',
+                                    ),
+                                    style: TextStyle(
+                                      color: p.textSecondary,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            FilledButton(
+                              key: const Key('home-update-banner-action'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: p.emerald,
+                                foregroundColor: p.onAccent,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 11,
+                                  vertical: 6,
+                                ),
+                                minimumSize: const Size(0, 32),
+                              ),
+                              onPressed: () {
+                                HapticFeedback.lightImpact();
+                                updater.openUpdateDownload();
+                              },
+                              child: Text(
+                                s.pick('Update', 'تحديث'),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            IconButton(
+                              key: const Key('home-update-banner-dismiss'),
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () {
+                                HapticFeedback.selectionClick();
+                                updater.dismissCurrentUpdate();
+                              },
+                              icon: Icon(
+                                Icons.close_rounded,
+                                size: 18,
+                                color: p.textMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
 
                     // Compact 1-tap Sign-In glass card when signed out
                     if (!authSync.isSignedIn) ...[
@@ -875,7 +1000,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ],
 
-                    const SizedBox(height: 16),
+                    if (khatmah != null) ...[
+                      const SizedBox(height: 16),
+                      const KhatmahStreakCard(),
+                    ],
+
+                    const SizedBox(height: 14),
 
                     // Daily Verse (آية اليوم) glass reflection & share poster card
                     DailyVerseCard(

@@ -10,6 +10,7 @@ import 'core/theme/app_theme.dart';
 import 'screens/home_screen.dart';
 import 'screens/library_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/salat_screen.dart';
 import 'screens/search_screen.dart';
 import 'services/ad_service.dart';
 import 'services/audio_player_service.dart';
@@ -17,9 +18,11 @@ import 'services/auth_sync_service.dart';
 import 'services/catalog_provider.dart';
 import 'services/download_access_service.dart';
 import 'services/download_service.dart';
+import 'services/khatmah_streak_service.dart';
 import 'services/salat_service.dart';
 import 'services/settings_service.dart';
 import 'services/storage_service.dart';
+import 'services/update_check_service.dart';
 import 'widgets/ad_break_overlay.dart';
 import 'widgets/glass_surface.dart';
 import 'widgets/mini_player.dart';
@@ -53,6 +56,8 @@ class SakinahApp extends StatefulWidget {
     this.adService,
     this.settingsService,
     this.salatService,
+    this.khatmahStreakService,
+    this.updateCheckService,
   });
 
   final CatalogProvider? catalogProvider;
@@ -64,17 +69,25 @@ class SakinahApp extends StatefulWidget {
   final AdService? adService;
   final SettingsService? settingsService;
   final SalatService? salatService;
+  final KhatmahStreakService? khatmahStreakService;
+  final UpdateCheckService? updateCheckService;
 
   @override
   State<SakinahApp> createState() => _SakinahAppState();
 }
 
-class _SakinahAppState extends State<SakinahApp> {
+class _SakinahAppState extends State<SakinahApp> with WidgetsBindingObserver {
+  static const _platformChannel = MethodChannel(
+    'com.noorify.app.quran_app/platform',
+  );
+
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
 
   late final StorageService _storage;
   late final SettingsService _settings;
   late final SalatService _salat;
+  late final KhatmahStreakService _khatmah;
+  late final UpdateCheckService _updateCheck;
   late final DownloadService _downloads;
   late final DownloadAccessService _downloadAccess;
   late final AuthSyncService _authSync;
@@ -85,6 +98,8 @@ class _SakinahAppState extends State<SakinahApp> {
   late final bool _ownsStorage;
   late final bool _ownsSettings;
   late final bool _ownsSalat;
+  late final bool _ownsKhatmah;
+  late final bool _ownsUpdateCheck;
   late final bool _ownsDownloads;
   late final bool _ownsDownloadAccess;
   late final bool _ownsAuthSync;
@@ -96,13 +111,17 @@ class _SakinahAppState extends State<SakinahApp> {
   String? _lastSyncedEmail;
   String? _lastSyncedToken;
   String? _lastSyncedLanguage;
+  Timer? _khatmahCloudDebounce;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _ownsStorage = widget.storageService == null;
     _ownsSettings = widget.settingsService == null;
     _ownsSalat = widget.salatService == null;
+    _ownsKhatmah = widget.khatmahStreakService == null;
+    _ownsUpdateCheck = widget.updateCheckService == null;
     _ownsDownloads = widget.downloadService == null;
     _ownsDownloadAccess = widget.downloadAccessService == null;
     _ownsAuthSync = widget.authSyncService == null;
@@ -113,6 +132,15 @@ class _SakinahAppState extends State<SakinahApp> {
     _storage = widget.storageService ?? StorageService();
     _settings = widget.settingsService ?? SettingsService();
     _salat = widget.salatService ?? SalatService();
+    _khatmah =
+        widget.khatmahStreakService ??
+        KhatmahStreakService(skipPrefsInit: _storage.skipPrefsInit);
+    _updateCheck =
+        widget.updateCheckService ??
+        UpdateCheckService(
+          skipPrefsInit: _storage.skipPrefsInit,
+          skipPlatformChannel: _storage.skipPrefsInit,
+        );
     _downloadAccess = widget.downloadAccessService ?? DownloadAccessService();
     _downloads =
         widget.downloadService ?? DownloadService(access: _downloadAccess);
@@ -126,12 +154,21 @@ class _SakinahAppState extends State<SakinahApp> {
           downloads: _downloads,
           ads: _ads,
           downloadAccess: _downloadAccess,
+          khatmah: _khatmah,
         );
     _settings.onSleepTimerExpired = _handleSleepTimerExpired;
     _lastSyncedLanguage = _settings.language.code;
     _settings.addListener(_onSettingsChanged);
+    _khatmah.addListener(_onKhatmahChanged);
     _initializeApp();
     _authSync.addListener(_onAuthChanged);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_handlePendingWidgetAction());
+    }
   }
 
   void _onSettingsChanged() {
@@ -139,6 +176,24 @@ class _SakinahAppState extends State<SakinahApp> {
     if (_lastSyncedLanguage == code) return;
     _lastSyncedLanguage = code;
     _salat.setLanguageCode(code);
+  }
+
+  void _onKhatmahChanged() {
+    if (!_ownsKhatmah) return;
+    final account = _authSync.account;
+    if (account == null || _khatmah.isSyncing) return;
+    _khatmahCloudDebounce?.cancel();
+    _khatmahCloudDebounce = Timer(const Duration(seconds: 6), () {
+      if (!mounted) return;
+      final acc = _authSync.account;
+      if (acc == null) return;
+      unawaited(
+        _khatmah.syncWithFirebaseBackend(
+          email: acc.email,
+          idToken: _authSync.googleIdToken,
+        ),
+      );
+    });
   }
 
   void _handleSleepTimerExpired() {
@@ -176,6 +231,37 @@ class _SakinahAppState extends State<SakinahApp> {
     );
     if (suspended && mounted && _authSync.isSignedIn) {
       await _authSync.signOut();
+      return;
+    }
+    if (mounted && _ownsKhatmah) {
+      unawaited(
+        _khatmah.syncWithFirebaseBackend(email: email, idToken: idToken),
+      );
+    }
+  }
+
+  Future<void> _handlePendingWidgetAction() async {
+    if (!_ownsSalat) return;
+    try {
+      final action = await _platformChannel.invokeMethod<String>(
+        'consumeLaunchAction',
+      );
+      if (!mounted || action == null || action.isEmpty) return;
+      if (action == 'play_quran') {
+        if (_player.currentTrack != null) {
+          if (!_player.isPlaying) {
+            await _player.togglePlayPause();
+          }
+        } else if (_catalog.quranPlaylists.isNotEmpty) {
+          await _player.playPlaylist(_catalog.quranPlaylists.first);
+        }
+      } else if (action == 'open_salat') {
+        _navigatorKey.currentState?.push(
+          AppTheme.smoothRoute<void>(const SalatScreen()),
+        );
+      }
+    } catch (_) {
+      // Safe no-op on non-Android platforms or tests.
     }
   }
 
@@ -187,12 +273,13 @@ class _SakinahAppState extends State<SakinahApp> {
     await Future.wait([_downloads.init(), _authSync.init()]);
     await _player.restoreLastSession();
 
-    // Defer heavy native SDK warmup (AdMob, Play Billing, AudioService)
+    // Defer heavy native SDK warmup (AdMob, Play Billing, AudioService, Release check)
     // until after the first frame so cold launch stays silky smooth.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       unawaited(_warmUpPlatformServices());
       unawaited(_dismissSplashAfterDelay());
+      unawaited(_handlePendingWidgetAction());
     });
   }
 
@@ -208,6 +295,10 @@ class _SakinahAppState extends State<SakinahApp> {
   Future<void> _warmUpPlatformServices() async {
     await _downloadAccess.init();
     unawaited(_salat.init());
+    unawaited(_khatmah.init());
+    if (_ownsUpdateCheck) {
+      unawaited(_updateCheck.init(autoCheck: true));
+    }
     if (!mounted) return;
     final account = _authSync.account;
     if (account != null) {
@@ -231,6 +322,9 @@ class _SakinahAppState extends State<SakinahApp> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _khatmahCloudDebounce?.cancel();
+    _khatmah.removeListener(_onKhatmahChanged);
     _authSync.removeListener(_onAuthChanged);
     _settings.removeListener(_onSettingsChanged);
     if (_settings.onSleepTimerExpired == _handleSleepTimerExpired) {
@@ -242,6 +336,8 @@ class _SakinahAppState extends State<SakinahApp> {
     if (_ownsAuthSync) _authSync.dispose();
     if (_ownsDownloads) _downloads.dispose();
     if (_ownsDownloadAccess) _downloadAccess.dispose();
+    if (_ownsUpdateCheck) _updateCheck.dispose();
+    if (_ownsKhatmah) _khatmah.dispose();
     if (_ownsSalat) _salat.dispose();
     if (_ownsSettings) _settings.dispose();
     if (_ownsStorage) _storage.dispose();
@@ -255,6 +351,8 @@ class _SakinahAppState extends State<SakinahApp> {
         ChangeNotifierProvider<StorageService>.value(value: _storage),
         ChangeNotifierProvider<SettingsService>.value(value: _settings),
         ChangeNotifierProvider<SalatService>.value(value: _salat),
+        ChangeNotifierProvider<KhatmahStreakService>.value(value: _khatmah),
+        ChangeNotifierProvider<UpdateCheckService>.value(value: _updateCheck),
         ChangeNotifierProvider<DownloadService>.value(value: _downloads),
         ChangeNotifierProvider<DownloadAccessService>.value(
           value: _downloadAccess,

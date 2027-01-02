@@ -30,6 +30,8 @@ class SalatService extends ChangeNotifier {
   static const _cachedTimesKey = 'sakinah_salat_cached_times_v1';
   static const _cachedDateKey = 'sakinah_salat_cached_date_v1';
   static const _tuneMinutesKey = 'sakinah_salat_tune_min_v1';
+  static const _muezzinKey = 'sakinah_salat_muezzin_v1';
+  static const _softFajrKey = 'sakinah_salat_soft_fajr_v1';
 
   static const List<int> offsetOptions = [0, 5, 10, 15, 30];
 
@@ -48,6 +50,10 @@ class SalatService extends ChangeNotifier {
   bool _fullScreenIntentAllowed = true;
   bool _usingLiveApi = false;
   bool _playAdhanSound = true;
+  AdhanMuezzin _muezzin = AdhanMuezzin.makkah;
+  bool _softFajrAdhan = true;
+  final Map<String, bool> _cachedAdhanFiles = {};
+  final Set<String> _downloadingAdhanFiles = {};
   int _timeAdjustmentMinutes = 0;
   String _languageCode = 'en';
   String? _locationError;
@@ -76,12 +82,20 @@ class SalatService extends ChangeNotifier {
   bool get fullScreenIntentAllowed => _fullScreenIntentAllowed;
   bool get usingLiveApi => _usingLiveApi;
   bool get playAdhanSound => _playAdhanSound;
+  AdhanMuezzin get muezzin => _muezzin;
+  bool get softFajrAdhan => _softFajrAdhan;
   int get timeAdjustmentMinutes => _timeAdjustmentMinutes;
   String get languageCode => _languageCode;
   SalatCity get city => _city;
   SalatCalculationMethod get method => _method;
   String? get statusNote => _statusNote;
   DateTime get now => _now;
+
+  bool isMuezzinCached(AdhanMuezzin m) => _cachedAdhanFiles[m.fileName] == true;
+  bool get isSoftFajrCached =>
+      _cachedAdhanFiles[AdhanMuezzin.fajrSoftFileName] == true;
+  bool isDownloadingAudioFile(String fileName) =>
+      _downloadingAdhanFiles.contains(fileName);
 
   String get _localizedCityName =>
       (_languageCode == 'ar' && _city.arabicName.isNotEmpty)
@@ -163,6 +177,7 @@ class SalatService extends ChangeNotifier {
     if (!skipPrefsInit) {
       _startClock();
       unawaited(refreshPermissions());
+      unawaited(refreshAdhanCacheStatus());
       unawaited(refreshPrayerTimes());
     }
   }
@@ -200,6 +215,8 @@ class SalatService extends ChangeNotifier {
     }
 
     _playAdhanSound = prefs.getBool(_playAdhanKey) ?? true;
+    _muezzin = AdhanMuezzin.fromId(prefs.getString(_muezzinKey));
+    _softFajrAdhan = prefs.getBool(_softFajrKey) ?? true;
     final savedTune = prefs.getInt(_tuneMinutesKey);
     if (savedTune != null) {
       _timeAdjustmentMinutes = savedTune.clamp(-10, 10);
@@ -334,6 +351,89 @@ class SalatService extends ChangeNotifier {
     _safeNotify();
     await _prefs?.setBool(_playAdhanKey, play);
     await syncNativeAlarms();
+  }
+
+  /// Selects the preferred Muezzin voice, persists it, triggers background offline
+  /// caching, and reschedules native alarms + home-screen widget.
+  Future<void> setMuezzin(AdhanMuezzin next) async {
+    if (_muezzin == next) return;
+    _muezzin = next;
+    _safeNotify();
+    await _prefs?.setString(_muezzinKey, next.id);
+    unawaited(cacheMuezzinAudio(next));
+    await syncNativeAlarms();
+  }
+
+  /// Enables or disables the dedicated softer Fajr Adhan voice.
+  Future<void> setSoftFajrAdhan(bool enabled) async {
+    if (_softFajrAdhan == enabled) return;
+    _softFajrAdhan = enabled;
+    _safeNotify();
+    await _prefs?.setBool(_softFajrKey, enabled);
+    if (enabled) {
+      unawaited(cacheSoftFajrAudio());
+    }
+    await syncNativeAlarms();
+  }
+
+  /// Checks which Muezzin & Fajr MP3s are already cached on device for offline alarms.
+  Future<void> refreshAdhanCacheStatus() async {
+    if (kIsWeb || skipPlatformChannel) return;
+    try {
+      final fileNames = [
+        for (final m in AdhanMuezzin.values) m.fileName,
+        AdhanMuezzin.fajrSoftFileName,
+      ];
+      final raw = await _platform.invokeMapMethod<String, dynamic>(
+        'getCachedAdhanFiles',
+        {'fileNames': fileNames},
+      );
+      if (raw != null) {
+        for (final entry in raw.entries) {
+          _cachedAdhanFiles[entry.key] = entry.value == true;
+        }
+        _safeNotify();
+      }
+    } catch (_) {}
+  }
+
+  Future<bool> cacheMuezzinAudio(AdhanMuezzin voice) {
+    return _cacheAudioFile(
+      audioUrl: voice.audioUrl,
+      fileName: voice.fileName,
+    );
+  }
+
+  Future<bool> cacheSoftFajrAudio() {
+    return _cacheAudioFile(
+      audioUrl: AdhanMuezzin.fajrSoftAudioUrl,
+      fileName: AdhanMuezzin.fajrSoftFileName,
+    );
+  }
+
+  Future<bool> _cacheAudioFile({
+    required String audioUrl,
+    required String fileName,
+  }) async {
+    if (kIsWeb || skipPlatformChannel) return false;
+    if (_downloadingAdhanFiles.contains(fileName)) return false;
+    _downloadingAdhanFiles.add(fileName);
+    _safeNotify();
+    try {
+      final ok = await _platform.invokeMethod<bool>('cacheAdhanAudio', {
+        'adhanUrl': audioUrl,
+        'adhanFile': fileName,
+      });
+      if (ok == true) {
+        _cachedAdhanFiles[fileName] = true;
+      }
+      return ok == true;
+    } catch (_) {
+      return false;
+    } finally {
+      _downloadingAdhanFiles.remove(fileName);
+      _safeNotify();
+    }
   }
 
   /// Fine-tunes every prayer time by -10..+10 minutes and resyncs native alarms.
@@ -683,13 +783,60 @@ class SalatService extends ChangeNotifier {
           cityName: _localizedCityName,
           playAdhan: _playAdhanSound,
           language: _languageCode,
+          muezzin: _muezzin,
+          softFajrAdhan: _softFajrAdhan,
         ),
       );
     }
     return alarms;
   }
 
-  /// Synchronizes enabled Salat reminders to native Android AlarmManager.
+  /// Builds the serialized payload sent to Android's SakinahPrayerWidgetProvider.
+  Map<String, dynamic> buildHomeWidgetPayload({DateTime? fromTime}) {
+    final reference = fromTime ?? _now;
+    final entries = <Map<String, dynamic>>[];
+    for (final p in SalatPrayer.values) {
+      DateTime dt = _applyAdjustment(
+        _todayTimes[p] ?? _fallbackTimeFor(p, reference),
+      );
+      if (!dt.isAfter(reference)) {
+        dt = _applyAdjustment(
+          _tomorrowTimes[p] ??
+              _fallbackTimeFor(p, reference.add(const Duration(days: 1))),
+        );
+      }
+      final hh = dt.hour.toString().padLeft(2, '0');
+      final mm = dt.minute.toString().padLeft(2, '0');
+      entries.add({
+        'prayerId': p.id,
+        'nameEn': p.nameEn,
+        'nameAr': p.nameAr,
+        'formattedTime': '$hh:$mm',
+        'timeMillis': dt.millisecondsSinceEpoch,
+      });
+    }
+    return {
+      'cityName': _localizedCityName,
+      'language': _languageCode,
+      'muezzinLabel': _languageCode == 'ar' ? _muezzin.nameAr : _muezzin.nameEn,
+      'entries': entries,
+    };
+  }
+
+  /// Pushes the latest prayer times, city, and Muezzin label to Android home-screen widgets.
+  Future<void> syncHomeWidget() async {
+    if (kIsWeb || skipPlatformChannel) return;
+    try {
+      await _platform.invokeMethod<bool>(
+        'updatePrayerWidget',
+        buildHomeWidgetPayload(),
+      );
+    } catch (_) {
+      // Safe fallback on non-Android platforms or widget tests.
+    }
+  }
+
+  /// Synchronizes enabled Salat reminders to native Android AlarmManager and home-screen widgets.
   Future<void> syncNativeAlarms() async {
     if (kIsWeb || skipPlatformChannel) return;
     try {
@@ -700,6 +847,7 @@ class SalatService extends ChangeNotifier {
     } catch (_) {
       // Safe fallback on non-Android platforms or widget tests.
     }
+    await syncHomeWidget();
   }
 
   Future<bool> requestNotificationPermission() async {
@@ -789,6 +937,7 @@ class SalatService extends ChangeNotifier {
     final next = nextPrayer;
     final isArabic = _languageCode == 'ar';
     final cityLabel = _localizedCityName;
+    final useSoftFajr = next.prayer == SalatPrayer.fajr && _softFajrAdhan;
     final title = isArabic
         ? 'أذان ${next.prayer.nameAr} • ${next.prayer.nameEn}'
         : '${next.prayer.nameEn} • أذان ${next.prayer.nameAr}';
@@ -805,6 +954,13 @@ class SalatService extends ChangeNotifier {
           'formattedTime': next.formattedPrayerTime,
           'cityName': cityLabel,
           'language': _languageCode,
+          'adhanUrl': useSoftFajr
+              ? AdhanMuezzin.fajrSoftAudioUrl
+              : _muezzin.audioUrl,
+          'adhanFile': useSoftFajr
+              ? AdhanMuezzin.fajrSoftFileName
+              : _muezzin.fileName,
+          'softVolume': useSoftFajr,
         },
       );
       return ok == true;
@@ -814,13 +970,25 @@ class SalatService extends ChangeNotifier {
   }
 
   Future<void> previewAdhan() async {
+    final next = nextPrayer;
+    final useSoftFajr = next.prayer == SalatPrayer.fajr && _softFajrAdhan;
+    await previewMuezzin(_muezzin, isFajrSoft: useSoftFajr);
+  }
+
+  Future<void> previewMuezzin(
+    AdhanMuezzin voice, {
+    bool isFajrSoft = false,
+  }) async {
     if (kIsWeb || skipPlatformChannel) return;
     final next = nextPrayer;
     final isArabic = _languageCode == 'ar';
     final cityLabel = _localizedCityName;
+    final voiceTitle = isFajrSoft
+        ? (isArabic ? 'أذان الفجر الهادئ' : 'Soft Fajr Adhan')
+        : (isArabic ? voice.nameAr : voice.nameEn);
     final title = isArabic
-        ? 'أذان ${next.prayer.nameAr} • ${next.prayer.nameEn}'
-        : '${next.prayer.nameEn} • أذان ${next.prayer.nameAr}';
+        ? '$voiceTitle • ${next.prayer.nameAr}'
+        : '$voiceTitle • ${next.prayer.nameEn}';
     final body = 'حيّ على الصلاة • $cityLabel (${next.formattedPrayerTime})';
     try {
       await _platform.invokeMethod<bool>('playAdhanPreview', {
@@ -831,7 +999,15 @@ class SalatService extends ChangeNotifier {
         'formattedTime': next.formattedPrayerTime,
         'cityName': cityLabel,
         'language': _languageCode,
+        'adhanUrl': isFajrSoft
+            ? AdhanMuezzin.fajrSoftAudioUrl
+            : voice.audioUrl,
+        'adhanFile': isFajrSoft
+            ? AdhanMuezzin.fajrSoftFileName
+            : voice.fileName,
+        'softVolume': isFajrSoft,
       });
+      unawaited(refreshAdhanCacheStatus());
     } catch (_) {}
   }
 

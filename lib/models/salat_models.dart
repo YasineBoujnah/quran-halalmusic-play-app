@@ -94,6 +94,77 @@ class SalatCity {
   );
 }
 
+/// Supported Muezzin voices for native Adhan alarms with offline caching.
+enum AdhanMuezzin {
+  makkah(
+    id: 'makkah',
+    nameEn: 'Makkah (Al-Haram)',
+    nameAr: 'أذان مكة المكرمة',
+    subtitleEn: 'Masjid Al-Haram • Classic',
+    subtitleAr: 'المسجد الحرام • كلاسيكي',
+    audioUrl: 'https://www.islamcan.com/audio/adhan/azan1.mp3',
+    fileName: 'adhan_makkah.mp3',
+  ),
+  madinah(
+    id: 'madinah',
+    nameEn: 'Madinah (Al-Nabawi)',
+    nameAr: 'أذان المدينة المنورة',
+    subtitleEn: 'Al-Masjid an-Nabawi',
+    subtitleAr: 'المسجد النبوي الشريف',
+    audioUrl: 'https://www.islamcan.com/audio/adhan/azan2.mp3',
+    fileName: 'adhan_madinah.mp3',
+  ),
+  alAqsa(
+    id: 'al_aqsa',
+    nameEn: 'Al-Aqsa (Jerusalem)',
+    nameAr: 'أذان المسجد الأقصى',
+    subtitleEn: 'Al-Quds • Serene Call',
+    subtitleAr: 'القدس الشريف • نداء خاشع',
+    audioUrl: 'https://www.islamcan.com/audio/adhan/azan3.mp3',
+    fileName: 'adhan_alaqsa.mp3',
+  ),
+  mishary(
+    id: 'mishary',
+    nameEn: 'Mishary Alafasy',
+    nameAr: 'مشاري راشد العفاسي',
+    subtitleEn: 'Kuwait • Melodic',
+    subtitleAr: 'الكويت • صوت عذب',
+    audioUrl: 'https://cdn.aladhan.com/audio/adhans/a9.mp3',
+    fileName: 'adhan_mishary.mp3',
+  );
+
+  const AdhanMuezzin({
+    required this.id,
+    required this.nameEn,
+    required this.nameAr,
+    required this.subtitleEn,
+    required this.subtitleAr,
+    required this.audioUrl,
+    required this.fileName,
+  });
+
+  /// Dedicated softer Fajr Adhan stream & offline filename.
+  static const String fajrSoftAudioUrl =
+      'https://www.islamcan.com/audio/adhan/azan15.mp3';
+  static const String fajrSoftFileName = 'adhan_fajr_soft.mp3';
+
+  final String id;
+  final String nameEn;
+  final String nameAr;
+  final String subtitleEn;
+  final String subtitleAr;
+  final String audioUrl;
+  final String fileName;
+
+  static AdhanMuezzin fromId(String? id) {
+    if (id == null || id.isEmpty) return AdhanMuezzin.makkah;
+    return values.firstWhere(
+      (m) => m.id == id,
+      orElse: () => AdhanMuezzin.makkah,
+    );
+  }
+}
+
 /// Per-prayer alarm entry passed to the UI and native Android AlarmManager.
 class SalatScheduleEntry {
   const SalatScheduleEntry({
@@ -124,8 +195,11 @@ class SalatScheduleEntry {
     required String cityName,
     required bool playAdhan,
     String language = 'en',
+    AdhanMuezzin muezzin = AdhanMuezzin.makkah,
+    bool softFajrAdhan = true,
   }) {
     final isArabic = language == 'ar';
+    final useSoftFajr = prayer == SalatPrayer.fajr && softFajrAdhan;
     final title = isArabic
         ? (minutesBefore <= 0
               ? 'أذان ${prayer.nameAr} • ${prayer.nameEn}'
@@ -153,6 +227,14 @@ class SalatScheduleEntry {
       'body': body,
       'playAdhan': playAdhan,
       'isPreAlert': minutesBefore > 0,
+      'muezzinId': muezzin.id,
+      'adhanUrl': useSoftFajr
+          ? AdhanMuezzin.fajrSoftAudioUrl
+          : muezzin.audioUrl,
+      'adhanFile': useSoftFajr
+          ? AdhanMuezzin.fajrSoftFileName
+          : muezzin.fileName,
+      'softVolume': useSoftFajr,
     };
   }
 }

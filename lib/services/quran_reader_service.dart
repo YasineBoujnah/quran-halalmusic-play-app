@@ -25,6 +25,7 @@ class QuranReaderService {
   static const String _positionMsPrefKey = 'sakinah_reader_position_ms_v1';
   static const String _fontSizePrefKey = 'sakinah_reader_font_size_v1';
   static const String _syncOffsetPrefKey = 'sakinah_reader_sync_offset_ms_v1';
+  static const String _speedPrefKey = 'sakinah_reader_speed_v1';
 
   /// Verified Quran.com v4 reciters paired with local high-res Sakinah portraits.
   static const List<ReaderReciter> reciters = [
@@ -185,6 +186,7 @@ class QuranReaderService {
       final posMs = (prefs.getInt(_positionMsPrefKey) ?? 0).clamp(0, 86400000);
       final font = (prefs.getDouble(_fontSizePrefKey) ?? 27.0).clamp(20.0, 38.0);
       final syncMs = (prefs.getInt(_syncOffsetPrefKey) ?? 75).clamp(-500, 500);
+      final speed = (prefs.getDouble(_speedPrefKey) ?? 1.0).clamp(0.75, 1.25);
       final loaded = ReaderBookmark(
         surahNumber: surah,
         reciterId: reciterId,
@@ -193,6 +195,7 @@ class QuranReaderService {
         positionMs: posMs,
         fontSize: font,
         syncOffsetMs: syncMs,
+        playbackSpeed: speed,
       );
       _publishBookmark(loaded);
       return loaded;
@@ -215,6 +218,7 @@ class QuranReaderService {
       positionMs: bookmark.positionMs < 0 ? 0 : bookmark.positionMs,
       fontSize: bookmark.fontSize.clamp(20.0, 38.0),
       syncOffsetMs: bookmark.syncOffsetMs.clamp(-500, 500),
+      playbackSpeed: bookmark.playbackSpeed.clamp(0.75, 1.25),
     );
     _publishBookmark(normalized);
     if (skipPrefs) return;
@@ -228,6 +232,7 @@ class QuranReaderService {
         prefs.setInt(_positionMsPrefKey, normalized.positionMs),
         prefs.setDouble(_fontSizePrefKey, normalized.fontSize),
         prefs.setInt(_syncOffsetPrefKey, normalized.syncOffsetMs),
+        prefs.setDouble(_speedPrefKey, normalized.playbackSpeed),
       ]);
     } catch (_) {
       // Non-fatal preference failure.

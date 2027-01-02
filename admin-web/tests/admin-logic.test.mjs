@@ -62,3 +62,21 @@ test('canonical admin grant doc ID is deterministic and case-insensitive per ema
   assert.notEqual(a, c);
   assert.match(a, /^admin_grant_[a-f0-9]{32}$/);
 });
+
+test('Khatmah sync merge unions completed Surahs & active days without losing progress', () => {
+  const mergeSurahs = (a, b) =>
+    Array.from(new Set([...a, ...b]))
+      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 114)
+      .sort((x, y) => x - y);
+  const mergeDates = (a, b) => Array.from(new Set([...a, ...b])).sort();
+
+  const mergedSurahs = mergeSurahs([1, 2, 36, 999], [2, 18, 67, 0]);
+  assert.deepEqual(mergedSurahs, [1, 2, 18, 36, 67]);
+
+  const mergedDates = mergeDates(
+    ['2027-01-01', '2027-01-02'],
+    ['2026-12-31', '2027-01-02'],
+  );
+  assert.deepEqual(mergedDates, ['2026-12-31', '2027-01-01', '2027-01-02']);
+});
+

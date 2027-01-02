@@ -49,12 +49,32 @@ class MainActivity : AudioServiceActivity() {
 
     private var compassSensorManager: SensorManager? = null
     private var activeCompassListener: SensorEventListener? = null
+    private var pendingLaunchAction: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        captureLaunchAction(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        captureLaunchAction(intent)
+    }
+
+    private fun captureLaunchAction(src: Intent?) {
+        val action = src?.getStringExtra(SakinahPrayerWidgetProvider.EXTRA_SAKINAH_ACTION)
+        if (!action.isNullOrBlank()) {
+            pendingLaunchAction = action
+            src.removeExtra(SakinahPrayerWidgetProvider.EXTRA_SAKINAH_ACTION)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         AdhanPlayer.ensureChannel(this)
 
-        // 1. Core platform channel (Adhan alarms, permissions, GPS location, URL launcher).
+        // 1. Core platform channel (Adhan alarms, permissions, GPS location, widget sync, URL launcher).
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -73,6 +93,41 @@ class MainActivity : AudioServiceActivity() {
                         } catch (e: Exception) {
                             result.error("OPEN_FAILED", e.message, null)
                         }
+                    }
+                    "consumeLaunchAction" -> {
+                        val action = pendingLaunchAction
+                        pendingLaunchAction = null
+                        result.success(action)
+                    }
+                    "updatePrayerWidget" -> {
+                        val cityName = call.argument<String>("cityName") ?: "Sakinah"
+                        val language = call.argument<String>("language") ?: "en"
+                        val muezzinLabel = call.argument<String>("muezzinLabel") ?: ""
+                        @Suppress("UNCHECKED_CAST")
+                        val rawEntries = call.argument<List<Map<String, Any?>>>("entries") ?: emptyList()
+                        val payload = SakinahPrayerWidgetProvider.mapToPayloadJson(
+                            cityName = cityName,
+                            language = language,
+                            muezzinLabel = muezzinLabel,
+                            rawEntries = rawEntries
+                        )
+                        SakinahPrayerWidgetProvider.savePayloadAndRefresh(applicationContext, payload)
+                        result.success(true)
+                    }
+                    "getCachedAdhanFiles" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        val fileNames = call.argument<List<String>>("fileNames") ?: emptyList()
+                        result.success(AdhanPlayer.getCachedAdhanFiles(applicationContext, fileNames))
+                    }
+                    "cacheAdhanAudio" -> {
+                        val audioUrl = call.argument<String>("adhanUrl") ?: ""
+                        val fileName = call.argument<String>("adhanFile") ?: ""
+                        Thread {
+                            val ok = AdhanPlayer.cacheAudioFile(applicationContext, audioUrl, fileName)
+                            runOnUiThread {
+                                result.success(ok)
+                            }
+                        }.start()
                     }
                     "scheduleAdhanAlarms" -> {
                         @Suppress("UNCHECKED_CAST")
@@ -195,6 +250,9 @@ class MainActivity : AudioServiceActivity() {
                         val formattedTime = call.argument<String>("formattedTime") ?: ""
                         val cityName = call.argument<String>("cityName") ?: ""
                         val language = call.argument<String>("language") ?: "en"
+                        val adhanUrl = call.argument<String>("adhanUrl") ?: ""
+                        val adhanFile = call.argument<String>("adhanFile") ?: ""
+                        val softVolume = call.argument<Boolean>("softVolume") ?: false
                         AdhanPlayer.scheduleDelayedTestAlarm(
                             context = applicationContext,
                             delaySeconds = delaySeconds,
@@ -204,7 +262,10 @@ class MainActivity : AudioServiceActivity() {
                             prayerNameAr = prayerNameAr,
                             formattedTime = formattedTime,
                             cityName = cityName,
-                            language = language
+                            language = language,
+                            adhanUrl = adhanUrl,
+                            adhanFile = adhanFile,
+                            softVolume = softVolume
                         )
                         result.success(true)
                     }
@@ -240,6 +301,9 @@ class MainActivity : AudioServiceActivity() {
                         val formattedTime = call.argument<String>("formattedTime") ?: ""
                         val cityName = call.argument<String>("cityName") ?: ""
                         val language = call.argument<String>("language") ?: "en"
+                        val adhanUrl = call.argument<String>("adhanUrl") ?: ""
+                        val adhanFile = call.argument<String>("adhanFile") ?: ""
+                        val softVolume = call.argument<Boolean>("softVolume") ?: false
                         AdhanPlayer.showNotificationAndPlay(
                             context = this,
                             notificationId = 4190,
@@ -251,7 +315,10 @@ class MainActivity : AudioServiceActivity() {
                             prayerNameAr = prayerNameAr,
                             formattedTime = formattedTime,
                             cityName = cityName,
-                            language = language
+                            language = language,
+                            adhanUrl = adhanUrl,
+                            adhanFile = adhanFile,
+                            softVolume = softVolume
                         )
                         result.success(true)
                     }

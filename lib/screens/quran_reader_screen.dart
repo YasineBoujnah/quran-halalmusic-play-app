@@ -11,12 +11,15 @@ import '../models/audio_models.dart';
 import '../models/quran_reader_models.dart';
 import '../services/audio_player_service.dart';
 import '../services/catalog_provider.dart';
+import '../services/khatmah_streak_service.dart';
 import '../services/quran_reader_service.dart';
 import '../widgets/glass_surface.dart';
 
 /// Immersive Mushaf-style Quran Reader with smooth (50ms / 20Hz) interpolated
-/// word-by-word golden highlighting, exact Surah/page/audio resume persistence,
-/// hold-to-inspect word meanings, and an instant bottom reciter switcher.
+/// word-by-word golden highlighting, Quick Surah Mini-Jump, playback speed
+/// (`0.75x / 1.0x / 1.25x`), Hifz Loop-Ayah mode (`3× / 5× / ∞`), exact
+/// Surah/page/audio resume persistence, hold-to-inspect word meanings, and an
+/// instant bottom reciter switcher.
 class QuranReaderScreen extends StatefulWidget {
   const QuranReaderScreen({
     super.key,
@@ -37,6 +40,9 @@ class QuranReaderScreen extends StatefulWidget {
 
 class _QuranReaderScreenState extends State<QuranReaderScreen>
     with WidgetsBindingObserver {
+  static const List<double> _speedPresets = [0.75, 1.0, 1.25];
+  static const List<int> _quickJumpSurahs = [1, 2, 18, 36, 55, 56, 67, 112];
+
   late final QuranReaderService _readerService;
   late final AudioBackend _backend;
   late final bool _ownsBackend;
@@ -45,6 +51,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
   final ScrollController _scrollController = ScrollController();
   final Map<int, GlobalKey> _verseKeys = {};
   final Stopwatch _playbackClock = Stopwatch();
+  final HifzAyahLoopController _hifzLoop = HifzAyahLoopController();
 
   final ValueNotifier<Duration> _positionNotifier = ValueNotifier(Duration.zero);
   final ValueNotifier<Duration> _durationNotifier = ValueNotifier(Duration.zero);
@@ -52,9 +59,11 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
       ValueNotifier(null);
 
   Timer? _syncTicker;
+  Timer? _khatmahReadTimer;
   int _anchorAudioMs = 0;
   int _anchorClockMs = 0;
   int _lastPersistedSecond = -10;
+  int _lastLoopSeekClockMs = -1000;
 
   late ReaderReciter _reciter;
   int _surahNumber = 1;
@@ -63,6 +72,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
   int _resumePositionMs = 0;
   double _fontSize = 27.0;
   int _syncOffsetMs = 75;
+  double _playbackSpeed = 1.0;
   bool _autoScroll = true;
   bool _wordHighlightMode = true;
 
@@ -76,6 +86,14 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
   int? _lastAutoScrolledVerse;
   QuranWord? _heldWord;
   int _loadGeneration = 0;
+
+  KhatmahStreakService? _maybeKhatmah() {
+    try {
+      return Provider.of<KhatmahStreakService>(context, listen: false);
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   void initState() {
@@ -117,8 +135,14 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
         _activePositionNotifier.value = null;
         _resumePositionMs = 0;
         _persistCurrentBookmark();
+        unawaited(_maybeKhatmah()?.markSurahCompleted(_surahNumber));
       }),
     ]);
+
+    _khatmahReadTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (!mounted || !_isForeground) return;
+      unawaited(_maybeKhatmah()?.recordActivitySeconds(15, versesRead: 2));
+    });
 
     _bootstrap();
   }
@@ -147,13 +171,13 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
     }
     _anchorClockMs = _playbackClock.elapsedMilliseconds;
     _syncTicker?.cancel();
-    // 50ms (20Hz) interpolation smoothly bridges Android audioplayers' ~200ms position ticks.
+    // 50ms (20Hz) speed-aware interpolation smoothly bridges ~200ms position ticks.
     _syncTicker = Timer.periodic(const Duration(milliseconds: 50), (_) {
       if (!mounted || !_isForeground || !_isPlaying || _isBuffering) return;
       final elapsed = _playbackClock.elapsedMilliseconds - _anchorClockMs;
-      // Cap forward interpolation to 600ms so a network stall never runs ahead.
-      final clampedDelta = elapsed.clamp(0, 600);
-      final liveMs = _anchorAudioMs + clampedDelta;
+      final scaledDelta = (elapsed * _playbackSpeed).round().clamp(0, 750);
+      final liveMs = _anchorAudioMs + scaledDelta;
+      _maybeHandleHifzLoop(liveMs);
       _updateSyncedWordHighlight(liveMs);
     });
   }
@@ -180,12 +204,20 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
       _surahNumber = targetSurah;
       _fontSize = bookmark.fontSize;
       _syncOffsetMs = bookmark.syncOffsetMs;
+      _playbackSpeed = _normalizeSpeed(bookmark.playbackSpeed);
       _currentVerse = sameSurahAsSaved ? bookmark.verseNumber : 1;
       _savedScrollOffset = sameSurahAsSaved ? bookmark.scrollOffset : 0.0;
       _resumePositionMs = sameSurahAsSaved ? bookmark.positionMs : 0;
     });
 
     await _loadSurahData(restoreSavedPosition: sameSurahAsSaved);
+  }
+
+  static double _normalizeSpeed(double raw) {
+    for (final preset in _speedPresets) {
+      if ((raw - preset).abs() < 0.05) return preset;
+    }
+    return 1.0;
   }
 
   void _persistCurrentBookmark() {
@@ -211,6 +243,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
           positionMs: posMs,
           fontSize: _fontSize,
           syncOffsetMs: _syncOffsetMs,
+          playbackSpeed: _playbackSpeed,
         ),
       ),
     );
@@ -304,6 +337,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
     _resumePositionMs = _anchorAudioMs;
     _positionNotifier.value = pos;
 
+    _maybeHandleHifzLoop(_anchorAudioMs);
     _updateSyncedWordHighlight(_anchorAudioMs);
 
     final sec = pos.inSeconds;
@@ -311,6 +345,223 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
       _lastPersistedSecond = sec;
       _persistCurrentBookmark();
     }
+  }
+
+  void _maybeHandleHifzLoop(int positionMs) {
+    final data = _data;
+    if (data == null || !_hifzLoop.mode.isActive || !_isPlaying) return;
+    final clockMs = _playbackClock.isRunning
+        ? _playbackClock.elapsedMilliseconds
+        : DateTime.now().millisecondsSinceEpoch;
+    if (clockMs - _lastLoopSeekClockMs < 350) return;
+
+    final action = _hifzLoop.onPosition(positionMs, data);
+    if (action.shouldSeekBack && action.seekTargetMs != null) {
+      _lastLoopSeekClockMs = clockMs;
+      final targetMs = action.seekTargetMs!;
+      _anchorAudioMs = targetMs;
+      _anchorClockMs = _playbackClock.elapsedMilliseconds;
+      _resumePositionMs = targetMs;
+      _positionNotifier.value = Duration(milliseconds: targetMs);
+      unawaited(_backend.seek(Duration(milliseconds: targetMs)));
+      if (mounted) setState(() {});
+    } else if (action.advancedToVerse != null) {
+      _lastLoopSeekClockMs = clockMs;
+      _currentVerse = action.advancedToVerse!;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _setPlaybackSpeed(double speed) async {
+    final normalized = _normalizeSpeed(speed);
+    if ((_playbackSpeed - normalized).abs() < 0.01) return;
+    HapticFeedback.selectionClick();
+    setState(() => _playbackSpeed = normalized);
+    try {
+      await _backend.setPlaybackRate(normalized);
+    } catch (_) {}
+    _persistCurrentBookmark();
+  }
+
+  Future<void> _cyclePlaybackSpeed() async {
+    final idx = _speedPresets.indexWhere(
+      (s) => (s - _playbackSpeed).abs() < 0.05,
+    );
+    final next = _speedPresets[(idx + 1) % _speedPresets.length];
+    await _setPlaybackSpeed(next);
+  }
+
+  void _cycleHifzLoopMode() {
+    HapticFeedback.selectionClick();
+    final activeVerse =
+        _activePositionNotifier.value?.verseNumber ?? _currentVerse;
+    setState(() {
+      _hifzLoop.setMode(_hifzLoop.mode.next(), activeVerse: activeVerse);
+    });
+  }
+
+  Future<void> _toggleLoopForVerse(int verseNumber) async {
+    HapticFeedback.mediumImpact();
+    final alreadyLockedHere =
+        _hifzLoop.mode.isActive && _hifzLoop.lockedVerse == verseNumber;
+    setState(() {
+      if (alreadyLockedHere) {
+        _hifzLoop.setMode(_hifzLoop.mode.next(), activeVerse: verseNumber);
+      } else {
+        final mode = _hifzLoop.mode.isActive ? _hifzLoop.mode : HifzLoopMode.x3;
+        _hifzLoop.setMode(mode, activeVerse: verseNumber);
+      }
+    });
+    if (_hifzLoop.mode.isActive) {
+      await _jumpToVerse(verseNumber, autoPlay: true);
+    }
+  }
+
+  Future<void> _jumpToVerse(int verseNumber, {bool autoPlay = false}) async {
+    final data = _data;
+    if (data == null || data.verses.isEmpty) return;
+    final target = verseNumber.clamp(1, data.verses.length);
+    final ms = data.startMsFor(target);
+    _currentVerse = target;
+    if (_hifzLoop.mode.isActive) {
+      _hifzLoop.lockVerse(target);
+    }
+    if (ms != null) {
+      if (_hasLoadedAudio) {
+        await _backend.seek(Duration(milliseconds: ms));
+        if (autoPlay && !_isPlaying) {
+          await _backend.resume();
+        }
+        _anchorAudioMs = ms;
+        _anchorClockMs = _playbackClock.elapsedMilliseconds;
+        _resumePositionMs = ms;
+        _positionNotifier.value = Duration(milliseconds: ms);
+        _activePositionNotifier.value = SyncedPosition(verseNumber: target);
+      } else if (autoPlay) {
+        await _startPlayback(seekMs: ms);
+      } else {
+        _anchorAudioMs = ms;
+        _resumePositionMs = ms;
+        _positionNotifier.value = Duration(milliseconds: ms);
+        _activePositionNotifier.value = SyncedPosition(verseNumber: target);
+      }
+    }
+    _scrollToVerse(target);
+    if (mounted) setState(() {});
+    _persistCurrentBookmark();
+  }
+
+  void _openAyahJumpSheet() {
+    final data = _data;
+    if (data == null || data.verses.isEmpty) return;
+    HapticFeedback.selectionClick();
+    final s = AppStrings.read(context);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheetCtx) {
+        final p = AppTheme.palette(sheetCtx);
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: GlassCard(
+              borderRadius: 26,
+              blur: 16,
+              fillColor: p.isDark
+                  ? const Color(0xF20D1613)
+                  : const Color(0xFAFFFFFF),
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.sizeOf(sheetCtx).height * 0.62,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: p.textMuted.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Icon(Icons.bolt_rounded, color: p.gold, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            s.pick(
+                              'Jump to Ayah (1–${data.verses.length})',
+                              'انتقال سريع لآية (١–${toArabicIndicNumber(data.verses.length)})',
+                            ),
+                            style: TextStyle(
+                              color: p.textPrimary,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Flexible(
+                      child: GridView.builder(
+                        shrinkWrap: true,
+                        physics: const BouncingScrollPhysics(),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 6,
+                          mainAxisSpacing: 8,
+                          crossAxisSpacing: 8,
+                          childAspectRatio: 1.2,
+                        ),
+                        itemCount: data.verses.length,
+                        itemBuilder: (_, idx) {
+                          final vNum = data.verses[idx].verseNumber;
+                          final isCurrent = vNum == _currentVerse;
+                          return GestureDetector(
+                            onTap: () {
+                              Navigator.of(sheetCtx).pop();
+                              _jumpToVerse(vNum, autoPlay: _isPlaying);
+                            },
+                            child: Container(
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: isCurrent
+                                    ? p.emerald
+                                    : p.surfaceElevated.withValues(alpha: 0.7),
+                                borderRadius: BorderRadius.circular(11),
+                                border: Border.all(
+                                  color: isCurrent ? p.emerald : p.glassBorder,
+                                ),
+                              ),
+                              child: Text(
+                                s.isArabic
+                                    ? toArabicIndicNumber(vNum)
+                                    : '$vNum',
+                                style: TextStyle(
+                                  color: isCurrent ? p.onAccent : p.textPrimary,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   void _updateSyncedWordHighlight(int rawPositionMs) {
@@ -374,6 +625,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
       } else if (!_isPlaying) {
         await _backend.resume();
       }
+      if ((_playbackSpeed - 1.0).abs() > 0.01) {
+        await _backend.setPlaybackRate(_playbackSpeed);
+      }
       if (targetMs != null && targetMs > 0) {
         await _backend.seek(Duration(milliseconds: targetMs));
         _anchorAudioMs = targetMs;
@@ -406,6 +660,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
     final ms = data.startMsFor(word.verseNumber, wordPosition: word.position);
     if (ms == null) return;
     _currentVerse = word.verseNumber;
+    if (_hifzLoop.mode.isActive) {
+      _hifzLoop.lockVerse(word.verseNumber);
+    }
     if (_hasLoadedAudio && _isPlaying) {
       await _backend.seek(Duration(milliseconds: ms));
       _anchorAudioMs = ms;
@@ -430,22 +687,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
     final currentVerse =
         _activePositionNotifier.value?.verseNumber ?? _currentVerse;
     final target = (currentVerse + delta).clamp(1, data.verses.length);
-    final ms = data.startMsFor(target);
-    if (ms == null) return;
-    _currentVerse = target;
-    if (_hasLoadedAudio) {
-      await _backend.seek(Duration(milliseconds: ms));
-      _anchorAudioMs = ms;
-      _anchorClockMs = _playbackClock.elapsedMilliseconds;
-      _resumePositionMs = ms;
-      _positionNotifier.value = Duration(milliseconds: ms);
-      _activePositionNotifier.value = SyncedPosition(verseNumber: target);
-      _scrollToVerse(target);
-    } else {
-      await _startPlayback(seekMs: ms);
-      _scrollToVerse(target);
-    }
-    _persistCurrentBookmark();
+    await _jumpToVerse(target, autoPlay: _isPlaying || !_hasLoadedAudio);
   }
 
   Future<void> _switchReciter(ReaderReciter next) async {
@@ -463,13 +705,15 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
   }
 
   Future<void> _switchSurah(int surahNumber) async {
-    if (surahNumber == _surahNumber) return;
+    final safe = surahNumber.clamp(1, 114);
+    if (safe == _surahNumber) return;
     HapticFeedback.selectionClick();
     setState(() {
-      _surahNumber = surahNumber.clamp(1, 114);
+      _surahNumber = safe;
       _currentVerse = 1;
       _savedScrollOffset = 0.0;
       _resumePositionMs = 0;
+      _hifzLoop.setMode(HifzLoopMode.off, activeVerse: 1);
     });
     if (_scrollController.hasClients) {
       _scrollController.jumpTo(0);
@@ -1056,6 +1300,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _khatmahReadTimer?.cancel();
+    _khatmahReadTimer = null;
     _stopSyncTicker();
     _playbackClock.stop();
     _persistCurrentBookmark();
@@ -1070,6 +1316,165 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
     _durationNotifier.dispose();
     _activePositionNotifier.dispose();
     super.dispose();
+  }
+
+  Widget _buildQuickSurahMiniJumpBar(
+    BuildContext context,
+    SakinahColors p,
+    AppStrings s,
+    Color mushafInk,
+  ) {
+    final allSurahs = _allSurahs(context);
+    final byNum = <int, SurahInfo>{for (final item in allSurahs) item.number: item};
+    final orderedNums = <int>[
+      _surahNumber,
+      for (final n in _quickJumpSurahs)
+        if (n != _surahNumber) n,
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: SizedBox(
+        key: const Key('reader-mini-jump-bar'),
+        height: 34,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 32,
+              height: 32,
+              child: IconButton(
+                key: const Key('reader-prev-surah'),
+                padding: EdgeInsets.zero,
+                tooltip: s.pick('Previous Surah', 'السورة السابقة'),
+                onPressed: _surahNumber > 1
+                    ? () => _switchSurah(_surahNumber - 1)
+                    : null,
+                icon: Icon(
+                  Icons.chevron_left_rounded,
+                  size: 20,
+                  color: _surahNumber > 1
+                      ? mushafInk
+                      : mushafInk.withValues(alpha: 0.25),
+                ),
+              ),
+            ),
+            Expanded(
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                itemCount: orderedNums.length + 1,
+                separatorBuilder: (_, _) => const SizedBox(width: 6),
+                itemBuilder: (_, idx) {
+                  if (idx == 0) {
+                    return GestureDetector(
+                      key: const Key('reader-jump-ayah-btn'),
+                      onTap: _openAyahJumpSheet,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: p.gold.withValues(alpha: p.isDark ? 0.2 : 0.16),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: p.gold.withValues(alpha: 0.55),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.tag_rounded,
+                              size: 13,
+                              color: p.isDark ? p.goldSoft : p.gold,
+                            ),
+                            const SizedBox(width: 3),
+                            Text(
+                              s.pick(
+                                'Ayah $_currentVerse',
+                                'آية ${toArabicIndicNumber(_currentVerse)}',
+                              ),
+                              style: TextStyle(
+                                color: p.isDark ? p.goldSoft : p.gold,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+                  final num = orderedNums[idx - 1];
+                  final info = byNum[num];
+                  final selected = num == _surahNumber;
+                  final label = info != null
+                      ? (s.isArabic
+                            ? info.arabicName
+                            : '${info.number}. ${info.englishName}')
+                      : (s.isArabic ? 'سورة $num' : 'Surah $num');
+                  return GestureDetector(
+                    key: Key('reader-mini-surah-$num'),
+                    onTap: () => _switchSurah(num),
+                    child: Container(
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: selected
+                            ? p.emerald
+                            : (p.isDark
+                                  ? Colors.white.withValues(alpha: 0.08)
+                                  : const Color(0x18144232)),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: selected
+                              ? p.emerald
+                              : (p.isDark
+                                    ? Colors.white.withValues(alpha: 0.14)
+                                    : const Color(0x28144232)),
+                        ),
+                      ),
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          color: selected ? p.onAccent : mushafInk,
+                          fontSize: 11.5,
+                          fontWeight: selected
+                              ? FontWeight.w800
+                              : FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            SizedBox(
+              width: 32,
+              height: 32,
+              child: IconButton(
+                key: const Key('reader-next-surah'),
+                padding: EdgeInsets.zero,
+                tooltip: s.pick('Next Surah', 'السورة التالية'),
+                onPressed: _surahNumber < 114
+                    ? () => _switchSurah(_surahNumber + 1)
+                    : null,
+                icon: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: _surahNumber < 114
+                      ? mushafInk
+                      : mushafInk.withValues(alpha: 0.25),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -1092,7 +1497,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
             children: [
               Column(
                 children: [
-                  // Top navigation & centered Surah header
+                  // Top navigation & centered Surah header + Quick Surah Mini-Jump
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                     child: Column(
@@ -1156,18 +1561,19 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
                               const SizedBox(height: 3),
                               Text(
                                 s.pick(
-                                  'Touch any word to hold it',
-                                  'اضغط مطولاً على أي كلمة لعرض معناها',
+                                  'Hold any word for meaning • Tap Ayah # to Hifz-loop',
+                                  'اضغط مطولاً على كلمة للمعنى • اضغط رقم الآية للتكرار',
                                 ),
                                 style: TextStyle(
                                   color: p.textSecondary,
-                                  fontSize: 12.5,
+                                  fontSize: 12,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),
                             ],
                           ),
                         ),
+                        _buildQuickSurahMiniJumpBar(context, p, s, mushafInk),
                       ],
                     ),
                   ),
@@ -1195,7 +1601,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
                 Positioned(
                   left: 16,
                   right: 16,
-                  bottom: 112,
+                  bottom: 146,
                   child: _HeldWordCard(
                     word: _heldWord!,
                     onPlayFromHere: () {
@@ -1207,7 +1613,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
                   ),
                 ),
 
-              // Floating bottom Reciter & Playback pill bar
+              // Floating bottom Reciter, Speed, Hifz Loop & Playback pill bar
               Positioned(
                 left: 14,
                 right: 14,
@@ -1218,12 +1624,18 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
                   isBuffering: _isBuffering,
                   hasWordSegments:
                       _data?.hasWordSegments ?? _reciter.supportsWordSync,
+                  playbackSpeed: _playbackSpeed,
+                  hifzLoopMode: _hifzLoop.mode,
+                  hifzLockedVerse: _hifzLoop.lockedVerse,
+                  hifzCompletedRepeats: _hifzLoop.completedRepeats,
                   positionNotifier: _positionNotifier,
                   durationNotifier: _durationNotifier,
                   onTapReciter: _openReciterPicker,
                   onTogglePlay: _togglePlayPause,
                   onPrevious: () => _jumpRelativeVerse(-1),
                   onNext: () => _jumpRelativeVerse(1),
+                  onCycleSpeed: _cyclePlaybackSpeed,
+                  onCycleHifzLoop: _cycleHifzLoopMode,
                   onSeekFraction: (frac) {
                     final total = _durationNotifier.value.inMilliseconds;
                     if (total <= 0) return;
@@ -1325,7 +1737,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
           ),
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 132),
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 168),
           itemCount: data.verses.length + (showBasmalah ? 1 : 0),
           itemBuilder: (context, index) {
             if (showBasmalah && index == 0) {
@@ -1350,6 +1762,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
             final verse = data.verses[showBasmalah ? index - 1 : index];
             final isVerseActive = activePos?.verseNumber == verse.verseNumber;
             final activeWordPos = isVerseActive ? activePos?.wordPosition : null;
+            final isHifzLocked =
+                _hifzLoop.mode.isActive &&
+                _hifzLoop.lockedVerse == verse.verseNumber;
 
             return RepaintBoundary(
               child: _MushafVerseBlock(
@@ -1359,6 +1774,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
                 inkColor: mushafInk,
                 highlightColor: highlightGold,
                 isVerseActive: isVerseActive,
+                isHifzLocked: isHifzLocked,
                 activeWordPosition:
                     (_wordHighlightMode && data.hasWordSegments)
                         ? activeWordPos
@@ -1370,6 +1786,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen>
                         activeWordPos == null),
                 heldWord: _heldWord,
                 onTapWord: _seekToWord,
+                onTapVerseNumber: () => _toggleLoopForVerse(verse.verseNumber),
                 onHoldWord: (w) {
                   HapticFeedback.mediumImpact();
                   setState(() => _heldWord = w);
@@ -1391,10 +1808,12 @@ class _MushafVerseBlock extends StatelessWidget {
     required this.inkColor,
     required this.highlightColor,
     required this.isVerseActive,
+    required this.isHifzLocked,
     required this.activeWordPosition,
     required this.highlightWholeVerse,
     required this.heldWord,
     required this.onTapWord,
+    required this.onTapVerseNumber,
     required this.onHoldWord,
   });
 
@@ -1403,17 +1822,33 @@ class _MushafVerseBlock extends StatelessWidget {
   final Color inkColor;
   final Color highlightColor;
   final bool isVerseActive;
+  final bool isHifzLocked;
   final int? activeWordPosition;
   final bool highlightWholeVerse;
   final QuranWord? heldWord;
   final ValueChanged<QuranWord> onTapWord;
+  final VoidCallback onTapVerseNumber;
   final ValueChanged<QuranWord> onHoldWord;
 
   @override
   Widget build(BuildContext context) {
     final visibleWords = verse.words.where((w) => !w.isEndMarker).toList();
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+    final p = AppTheme.palette(context);
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      padding: EdgeInsets.symmetric(
+        vertical: 6,
+        horizontal: isHifzLocked ? 8 : 0,
+      ),
+      decoration: isHifzLocked
+          ? BoxDecoration(
+              color: p.emerald.withValues(alpha: p.isDark ? 0.14 : 0.10),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: p.emerald.withValues(alpha: 0.45),
+              ),
+            )
+          : null,
       child: Directionality(
         textDirection: TextDirection.rtl,
         child: Wrap(
@@ -1435,12 +1870,17 @@ class _MushafVerseBlock extends StatelessWidget {
                 onTap: () => onTapWord(word),
                 onLongPress: () => onHoldWord(word),
               ),
-            _VerseNumberOrnament(
-              verseNumber: verse.verseNumber,
-              color: isVerseActive
-                  ? highlightColor
-                  : inkColor.withValues(alpha: 0.45),
-              size: (fontSize * 0.82).clamp(18, 28),
+            GestureDetector(
+              onTap: onTapVerseNumber,
+              child: _VerseNumberOrnament(
+                verseNumber: verse.verseNumber,
+                color: isHifzLocked
+                    ? p.emerald
+                    : (isVerseActive
+                          ? highlightColor
+                          : inkColor.withValues(alpha: 0.45)),
+                size: (fontSize * 0.82).clamp(18, 28),
+              ),
             ),
           ],
         ),
@@ -1663,12 +2103,18 @@ class _ReaderPlayerBar extends StatelessWidget {
     required this.isPlaying,
     required this.isBuffering,
     required this.hasWordSegments,
+    required this.playbackSpeed,
+    required this.hifzLoopMode,
+    required this.hifzLockedVerse,
+    required this.hifzCompletedRepeats,
     required this.positionNotifier,
     required this.durationNotifier,
     required this.onTapReciter,
     required this.onTogglePlay,
     required this.onPrevious,
     required this.onNext,
+    required this.onCycleSpeed,
+    required this.onCycleHifzLoop,
     required this.onSeekFraction,
   });
 
@@ -1676,12 +2122,18 @@ class _ReaderPlayerBar extends StatelessWidget {
   final bool isPlaying;
   final bool isBuffering;
   final bool hasWordSegments;
+  final double playbackSpeed;
+  final HifzLoopMode hifzLoopMode;
+  final int? hifzLockedVerse;
+  final int hifzCompletedRepeats;
   final ValueNotifier<Duration> positionNotifier;
   final ValueNotifier<Duration> durationNotifier;
   final VoidCallback onTapReciter;
   final VoidCallback onTogglePlay;
   final VoidCallback onPrevious;
   final VoidCallback onNext;
+  final VoidCallback onCycleSpeed;
+  final VoidCallback onCycleHifzLoop;
   final ValueChanged<double> onSeekFraction;
 
   String _formatDuration(Duration d) {
@@ -1689,6 +2141,11 @@ class _ReaderPlayerBar extends StatelessWidget {
     final mins = totalSecs ~/ 60;
     final secs = (totalSecs % 60).toString().padLeft(2, '0');
     return '$mins:$secs';
+  }
+
+  String _formatSpeed(double speed) {
+    if ((speed - 1.0).abs() < 0.01) return '1.0x';
+    return '${speed.toStringAsFixed(2)}x';
   }
 
   @override
@@ -1706,10 +2163,24 @@ class _ReaderPlayerBar extends StatelessWidget {
     final playCircleIcon =
         p.isDark ? const Color(0xFF0A110E) : const Color(0xFFFAF6EE);
 
+    final speedChanged = (playbackSpeed - 1.0).abs() > 0.01;
+    final loopActive = hifzLoopMode.isActive;
+    final loopLabel = !loopActive
+        ? s.pick('Hifz: Off', 'حفظ: إيقاف')
+        : hifzLoopMode == HifzLoopMode.infinite
+        ? s.pick(
+            'Hifz A${hifzLockedVerse ?? 1} • ∞',
+            'حفظ آية ${toArabicIndicNumber(hifzLockedVerse ?? 1)} • ∞',
+          )
+        : s.pick(
+            'Hifz A${hifzLockedVerse ?? 1} • ${hifzCompletedRepeats + 1}/${hifzLoopMode.repeatCount}',
+            'حفظ آية ${toArabicIndicNumber(hifzLockedVerse ?? 1)} • ${hifzCompletedRepeats + 1}/${hifzLoopMode.repeatCount}',
+          );
+
     return DecoratedBox(
       decoration: BoxDecoration(
         color: pillBg,
-        borderRadius: BorderRadius.circular(36),
+        borderRadius: BorderRadius.circular(28),
         border: Border.all(
           color: p.isDark
               ? Colors.white.withValues(alpha: 0.12)
@@ -1724,7 +2195,7 @@ class _ReaderPlayerBar extends StatelessWidget {
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(36),
+        borderRadius: BorderRadius.circular(28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -1760,8 +2231,107 @@ class _ReaderPlayerBar extends StatelessWidget {
                 },
               ),
             ),
+            // Compact Speed (0.75x / 1.0x / 1.25x) & Hifz Loop-Ayah (3x / 5x / ∞) bar
             Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
+              padding: const EdgeInsets.fromLTRB(12, 7, 12, 2),
+              child: Row(
+                children: [
+                  GestureDetector(
+                    key: const Key('reader-speed-pill'),
+                    onTap: onCycleSpeed,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: speedChanged
+                            ? p.gold.withValues(alpha: p.isDark ? 0.22 : 0.18)
+                            : (p.isDark
+                                  ? Colors.white.withValues(alpha: 0.08)
+                                  : Colors.black.withValues(alpha: 0.06)),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: speedChanged
+                              ? p.gold.withValues(alpha: 0.6)
+                              : Colors.transparent,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.speed_rounded,
+                            size: 13,
+                            color: speedChanged
+                                ? (p.isDark ? p.goldSoft : p.gold)
+                                : secondaryInk,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _formatSpeed(playbackSpeed),
+                            style: TextStyle(
+                              color: speedChanged
+                                  ? (p.isDark ? p.goldSoft : p.gold)
+                                  : primaryInk,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  GestureDetector(
+                    key: const Key('reader-hifz-loop-pill'),
+                    onTap: onCycleHifzLoop,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: loopActive
+                            ? p.emerald.withValues(
+                                alpha: p.isDark ? 0.24 : 0.18,
+                              )
+                            : (p.isDark
+                                  ? Colors.white.withValues(alpha: 0.08)
+                                  : Colors.black.withValues(alpha: 0.06)),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: loopActive
+                              ? p.emerald.withValues(alpha: 0.65)
+                              : Colors.transparent,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.repeat_one_rounded,
+                            size: 14,
+                            color: loopActive ? p.emerald : secondaryInk,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            loopLabel,
+                            style: TextStyle(
+                              color: loopActive ? p.emerald : primaryInk,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 6, 10, 9),
               child: Row(
                 children: [
                   Expanded(
